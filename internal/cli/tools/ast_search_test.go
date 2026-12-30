@@ -104,8 +104,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("matches one shape across every formatting, and binds the metavariable", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"pattern": "console.log($$$A)", "path": root})
 		for _, want := range []string{"4 matches", "src/app.ts:", `A="hello" name`, "src/twice.ts:", "src/branch.ts:"} {
@@ -122,8 +120,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("keeps a repeated metavariable honest", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"pattern": "$A === $A", "path": root})
 		for _, want := range []string{"1 match", "src/compare.ts:1:", "A=flag"} {
@@ -137,8 +133,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("matches a statement shape with a body splat", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"pattern": "if ($A) { $$$B }", "path": root})
 		for _, want := range []string{"2 matches", "A=name", "A=flag", "B=console.log"} {
@@ -149,8 +143,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("lists nodes of a kind instead of matching a pattern", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"kind": "function_declaration", "path": root})
 		for _, want := range []string{"2 matches", "greet", "check"} {
@@ -161,8 +153,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("stops at the head limit and says so", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"pattern": "console.log($$$A)", "path": root, "head_limit": 1})
 		for _, want := range []string{"1 match", "1-match limit"} {
@@ -173,8 +163,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("honours the file pattern when narrowing", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{
 			"pattern": "console.log($$$A)", "path": root, "file_pattern": "src/twice.ts",
@@ -195,8 +183,6 @@ func TestAstSearchTool(t *testing.T) {
 	})
 
 	t.Run("answers no matches plainly when the shape is absent", func(t *testing.T) {
-		// shortcut: tree-sitter 解析后端尚未接入（core/util/tree_sitter.go），Grammar 匹配不可用。
-		t.Skip("tree-sitter 解析后端未落盘，语法树匹配用例跳过")
 		root := setupFixture(t)
 		result := astSearchRun(t, map[string]any{"pattern": "no_such_call($A)", "path": root})
 		if !strings.Contains(result, "0 matches") || strings.Contains(result, "pattern not usable") {

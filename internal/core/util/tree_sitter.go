@@ -2,21 +2,31 @@
 //
 // 来源：core/util/treeSitter.ts
 //
-// 当前仓库尚未接入 tree-sitter 的 Go 绑定/语法包（需要第三方依赖），
-// 因此这里保留完整的语言表、语法目录/查询解析与导出 API；语法解析器由
-// 后续接入树解析后端的线程替换，符号提取先用轻量启发式实现保证可用。
-// shortcut: 真实 tree-sitter 解析未接入，getSymbolsForFile 使用声明正则启发式，
-// 接入 github.com/tree-sitter/go-tree-sitter（或等价绑定）后替换。
+// 解析后端使用 github.com/tree-sitter/go-tree-sitter（cgo）与各语言的官方
+// grammar 包；语法按文件扩展名选择，未接入 grammar 的语言返回明确错误。
 package util
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strings"
+	"sync"
+	"unsafe"
+
+	sitter "github.com/tree-sitter/go-tree-sitter"
+	tree_sitter_bash "github.com/tree-sitter/tree-sitter-bash/bindings/go"
+	tree_sitter_c "github.com/tree-sitter/tree-sitter-c/bindings/go"
+	tree_sitter_cpp "github.com/tree-sitter/tree-sitter-cpp/bindings/go"
+	tree_sitter_go "github.com/tree-sitter/tree-sitter-go/bindings/go"
+	tree_sitter_java "github.com/tree-sitter/tree-sitter-java/bindings/go"
+	tree_sitter_javascript "github.com/tree-sitter/tree-sitter-javascript/bindings/go"
+	tree_sitter_json "github.com/tree-sitter/tree-sitter-json/bindings/go"
+	tree_sitter_python "github.com/tree-sitter/tree-sitter-python/bindings/go"
+	tree_sitter_rust "github.com/tree-sitter/tree-sitter-rust/bindings/go"
+	tree_sitter_typescript "github.com/tree-sitter/tree-sitter-typescript/bindings/go"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 )
@@ -53,6 +63,21 @@ const (
 	LanguageTOML             LanguageName = "toml"
 	LanguageSolidity         LanguageName = "solidity"
 )
+
+// grammarLoaders 只注册已引入的 grammar 包；其余语言在解析时返回明确错误。
+var grammarLoaders = map[LanguageName]func() unsafe.Pointer{
+	LanguageGo:         tree_sitter_go.Language,
+	LanguageTypeScript: tree_sitter_typescript.LanguageTypescript,
+	LanguageTSX:        tree_sitter_typescript.LanguageTSX,
+	LanguageJavaScript: tree_sitter_javascript.Language,
+	LanguagePython:     tree_sitter_python.Language,
+	LanguageRust:       tree_sitter_rust.Language,
+	LanguageJava:       tree_sitter_java.Language,
+	LanguageC:          tree_sitter_c.Language,
+	LanguageCPP:        tree_sitter_cpp.Language,
+	LanguageJSON:       tree_sitter_json.Language,
+	LanguageBash:       tree_sitter_bash.Language,
+}
 
 // SupportedLanguages 是扩展名到语法的映射。
 var SupportedLanguages = map[string]LanguageName{
@@ -190,67 +215,256 @@ func (n *SyntaxNode) ChildForFieldName(name string) *SyntaxNode {
 	return n.FieldNames[name]
 }
 
-// Language 是语法描述（真实解析后端未接入）。
+// Language 是语法描述，持有官方 grammar 的原生语言对象。
 type Language struct {
-	Name LanguageName
+	Name   LanguageName
+	native *sitter.Language
 }
 
-// Query 是查询源码（真实编译后端未接入）。
+// Query 是编译后的 tree-sitter 查询。
 type Query struct {
 	Source string
+	native *sitter.Query
 }
 
-// Query 创建查询；后端未接入时只保存源码。
+// QueryCapture 是查询命中里的一个捕获。
+type QueryCapture struct {
+	Name          string
+	Text          string
+	Type          string
+	StartPosition Position
+	EndPosition   Position
+}
+
+// QueryMatch 是一次查询命中。
+type QueryMatch struct {
+	Captures []QueryCapture
+}
+
+// Query 编译查询源码；语言没有 grammar 时返回错误。
 func (l *Language) Query(source string) (*Query, error) {
-	return &Query{Source: source}, nil
+	if l == nil || l.native == nil {
+		return nil, fmt.Errorf("tree-sitter grammar not available for language %q", l.Name)
+	}
+	native, queryErr := sitter.NewQuery(l.native, source)
+	if queryErr != nil {
+		return nil, fmt.Errorf("invalid tree-sitter query: %s", queryErr.Message)
+	}
+	return &Query{Source: source, native: native}, nil
+}
+
+// Delete 释放编译后的查询资源。
+func (q *Query) Delete() {
+	if q != nil && q.native != nil {
+		q.native.Close()
+		q.native = nil
+	}
+}
+
+// Matches 在解析树上执行查询，按捕获出现顺序返回每次命中。
+func (q *Query) Matches(tree *Tree) []QueryMatch {
+	if q == nil || q.native == nil || tree == nil || tree.native == nil {
+		return nil
+	}
+	source := []byte(tree.source)
+	cursor := sitter.NewQueryCursor()
+	defer cursor.Close()
+	matches := cursor.Matches(q.native, tree.native.RootNode(), source)
+	names := q.native.CaptureNames()
+	out := make([]QueryMatch, 0)
+	for match := matches.Next(); match != nil; match = matches.Next() {
+		captures := make([]QueryCapture, 0, len(match.Captures))
+		for _, capture := range match.Captures {
+			node := capture.Node
+			name := ""
+			if int(capture.Index) < len(names) {
+				name = names[capture.Index]
+			}
+			start := node.StartPosition()
+			end := node.EndPosition()
+			captures = append(captures, QueryCapture{
+				Name:          name,
+				Text:          nodeText(&node, tree.source),
+				Type:          node.Kind(),
+				StartPosition: Position{Row: int(start.Row), Column: int(start.Column)},
+				EndPosition:   Position{Row: int(end.Row), Column: int(end.Column)},
+			})
+		}
+		out = append(out, QueryMatch{Captures: captures})
+	}
+	return out
 }
 
 // Tree 是解析树。
 type Tree struct {
 	RootNode *SyntaxNode
+	native   *sitter.Tree
+	source   string
 }
 
-// Delete 释放解析树资源（占位无操作）。
-func (t *Tree) Delete() {}
+// Delete 释放解析树资源。
+func (t *Tree) Delete() {
+	if t != nil && t.native != nil {
+		t.native.Close()
+		t.native = nil
+	}
+}
 
-// Parser 是语法解析器入口；当前没有可用的解析后端。
+// Parser 是语法解析器入口。
 type Parser struct {
 	language *Language
+	native   *sitter.Parser
 }
 
 // SetLanguage 设置解析器语言。
-func (p *Parser) SetLanguage(language *Language) { p.language = language }
-
-// Parse 解析源码；后端未接入时返回错误。
-func (p *Parser) Parse(contents string) (*Tree, error) {
-	return nil, errors.New("tree-sitter grammar backend is not available")
+func (p *Parser) SetLanguage(language *Language) {
+	p.language = language
+	if language == nil || language.native == nil {
+		p.native = nil
+		return
+	}
+	if p.native == nil {
+		p.native = sitter.NewParser()
+	}
+	_ = p.native.SetLanguage(language.native)
 }
 
-var nameToLanguage = map[LanguageName]*Language{}
+// Parse 解析源码并构造简化的语法树。
+func (p *Parser) Parse(contents string) (*Tree, error) {
+	if p == nil || p.language == nil || p.language.native == nil {
+		return nil, fmt.Errorf("tree-sitter grammar backend is not available for this language")
+	}
+	if p.native == nil {
+		p.native = sitter.NewParser()
+		if err := p.native.SetLanguage(p.language.native); err != nil {
+			return nil, fmt.Errorf("failed to set tree-sitter language %q: %w", p.language.Name, err)
+		}
+	}
+	native := p.native.Parse([]byte(contents), nil)
+	if native == nil {
+		return nil, fmt.Errorf("tree-sitter failed to parse content for language %q", p.language.Name)
+	}
+	root := convertNode(native.RootNode(), contents)
+	if root == nil {
+		native.Close()
+		return nil, fmt.Errorf("tree-sitter returned an empty syntax tree for language %q", p.language.Name)
+	}
+	return &Tree{RootNode: root, native: native, source: contents}, nil
+}
 
-// GetParserForFile 返回文件对应的解析器；不支持的语言返回 nil。
+func nodeText(node *sitter.Node, source string) string {
+	start := int(node.StartByte())
+	end := int(node.EndByte())
+	if start < 0 {
+		start = 0
+	}
+	if end > len(source) {
+		end = len(source)
+	}
+	if start > end {
+		return ""
+	}
+	return source[start:end]
+}
+
+func convertNode(node *sitter.Node, source string) *SyntaxNode {
+	if node == nil {
+		return nil
+	}
+	start := node.StartPosition()
+	end := node.EndPosition()
+	converted := &SyntaxNode{
+		Type:          node.Kind(),
+		Text:          nodeText(node, source),
+		NamedNode:     node.IsNamed(),
+		ErrorNode:     node.IsError(),
+		MissingNode:   node.IsMissing(),
+		StartPosition: Position{Row: int(start.Row), Column: int(start.Column)},
+		EndPosition:   Position{Row: int(end.Row), Column: int(end.Column)},
+	}
+	count := int(node.ChildCount())
+	if count == 0 {
+		return converted
+	}
+	converted.Children = make([]*SyntaxNode, 0, count)
+	converted.NamedChildren = make([]*SyntaxNode, 0, int(node.NamedChildCount()))
+	fields := make(map[string]*SyntaxNode)
+	for i := 0; i < count; i++ {
+		child := node.Child(uint(i))
+		if child == nil {
+			continue
+		}
+		childNode := convertNode(child, source)
+		if childNode == nil {
+			continue
+		}
+		converted.Children = append(converted.Children, childNode)
+		if childNode.NamedNode {
+			converted.NamedChildren = append(converted.NamedChildren, childNode)
+		}
+		if field := node.FieldNameForChild(uint32(i)); field != "" {
+			if _, exists := fields[field]; !exists {
+				fields[field] = childNode
+			}
+		}
+	}
+	if len(fields) > 0 {
+		converted.FieldNames = fields
+	}
+	return converted
+}
+
+var (
+	languageMu     sync.Mutex
+	nameToLanguage = map[LanguageName]*Language{}
+)
+
+func languageForName(name LanguageName) *Language {
+	loader, ok := grammarLoaders[name]
+	if !ok {
+		return nil
+	}
+	languageMu.Lock()
+	defer languageMu.Unlock()
+	if cached, ok := nameToLanguage[name]; ok {
+		return cached
+	}
+	native := sitter.NewLanguage(loader())
+	if native == nil {
+		return nil
+	}
+	language := &Language{Name: name, native: native}
+	nameToLanguage[name] = language
+	return language
+}
+
+// GetParserForFile 返回文件对应的解析器；不支持或未接入 grammar 的语言返回明确错误。
 func GetParserForFile(filepath string) (*Parser, error) {
-	language, ok := GetLanguageForFile(filepath)
-	if !ok || language == nil {
-		return nil, nil
+	extension := GetURIFileExtension(filepath)
+	languageName, ok := SupportedLanguages[extension]
+	if !ok {
+		return nil, fmt.Errorf("unsupported language for file %s", filepath)
+	}
+	language := languageForName(languageName)
+	if language == nil {
+		return nil, fmt.Errorf("tree-sitter grammar not available for language %q (file %s)", languageName, filepath)
 	}
 	parser := &Parser{}
 	parser.SetLanguage(language)
 	return parser, nil
 }
 
-// GetLanguageForFile 返回文件扩展名对应的语言；不支持时返回 nil。
+// GetLanguageForFile 返回文件扩展名对应的语言；不支持或未接入 grammar 时返回 nil 与 false。
 func GetLanguageForFile(filepath string) (*Language, bool) {
 	extension := GetURIFileExtension(filepath)
 	languageName, ok := SupportedLanguages[extension]
 	if !ok {
 		return nil, false
 	}
-	if cached, ok := nameToLanguage[languageName]; ok {
-		return cached, true
+	language := languageForName(languageName)
+	if language == nil {
+		return nil, false
 	}
-	language := &Language{Name: languageName}
-	nameToLanguage[languageName] = language
 	return language, true
 }
 
@@ -329,87 +543,72 @@ func ResolveGrammarDir() string {
 	return ""
 }
 
-type symbolPattern struct {
-	re       *regexp.Regexp
-	nodeType string
+var symbolNodeTypes = map[string]struct{}{
+	"class_declaration":              {},
+	"class_definition":               {},
+	"function_item":                  {},
+	"function_declaration":           {},
+	"function_definition":            {},
+	"method_declaration":             {},
+	"method_definition":              {},
+	"generator_function_declaration": {},
 }
 
-var symbolPatterns = []symbolPattern{
-	{regexp.MustCompile(`(?m)^[\t ]*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][A-Za-z0-9_$]*)`), "function_declaration"},
-	{regexp.MustCompile(`(?m)^[\t ]*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][A-Za-z0-9_$]*)`), "class_declaration"},
-	{regexp.MustCompile(`(?m)^[\t ]*func\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)`), "function_declaration"},
-	{regexp.MustCompile(`(?m)^[\t ]*(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)`), "function_definition"},
-}
-
-func offsetToPosition(source string, offset int) Position {
-	row := 0
-	lastNewline := -1
-	for i := 0; i < offset && i < len(source); i++ {
-		if source[i] == '\n' {
-			row++
-			lastNewline = i
+func symbolIdentifier(node *SyntaxNode) *SyntaxNode {
+	if node == nil {
+		return nil
+	}
+	if identifier := node.ChildForFieldName("name"); identifier != nil {
+		return identifier
+	}
+	for i := len(node.Children) - 1; i >= 0; i-- {
+		child := node.Children[i]
+		if child.Type == "identifier" || child.Type == "property_identifier" {
+			return child
 		}
 	}
-	return Position{Row: row, Column: offset - lastNewline - 1}
+	return nil
 }
 
-func extractSymbolsHeuristic(filepath, contents string) []core.SymbolWithRange {
-	symbols := make([]core.SymbolWithRange, 0)
-	seen := make(map[int]struct{})
-	for _, pattern := range symbolPatterns {
-		for _, loc := range pattern.re.FindAllStringSubmatchIndex(contents, -1) {
-			if len(loc) < 4 || loc[2] < 0 {
-				continue
-			}
-			start := loc[0]
-			if _, dup := seen[loc[2]]; dup {
-				continue
-			}
-			seen[loc[2]] = struct{}{}
-			name := contents[loc[2]:loc[3]]
-			end := loc[1]
-			// 尝试按花括号配对取完整函数体。
-			if brace := strings.IndexByte(contents[loc[1]:], '{'); brace >= 0 {
-				open := loc[1] + brace
-				depth := 0
-				for i := open; i < len(contents); i++ {
-					switch contents[i] {
-					case '{':
-						depth++
-					case '}':
-						depth--
-						if depth == 0 {
-							end = i + 1
-							i = len(contents)
-						}
-					}
-				}
-			}
-			startPos := offsetToPosition(contents, loc[0])
-			endPos := offsetToPosition(contents, end)
-			symbols = append(symbols, core.SymbolWithRange{
+func collectSymbols(filepath string, node *SyntaxNode, out *[]core.SymbolWithRange) {
+	if node == nil {
+		return
+	}
+	if _, ok := symbolNodeTypes[node.Type]; ok {
+		if identifier := symbolIdentifier(node); identifier != nil && identifier.Text != "" {
+			*out = append(*out, core.SymbolWithRange{
 				RangeInFile: core.RangeInFile{
 					Filepath: filepath,
 					Range: core.Range{
-						Start: core.Position{Line: startPos.Row, Character: startPos.Column},
-						End:   core.Position{Line: endPos.Row + 1, Character: endPos.Column + 1},
+						Start: core.Position{Line: node.StartPosition.Row, Character: node.StartPosition.Column},
+						End:   core.Position{Line: node.EndPosition.Row + 1, Character: node.EndPosition.Column + 1},
 					},
 				},
-				Type:    pattern.nodeType,
-				Name:    name,
-				Content: contents[start:end],
+				Type:    node.Type,
+				Name:    identifier.Text,
+				Content: node.Text,
 			})
 		}
 	}
-	return symbols
+	for _, child := range node.Children {
+		collectSymbols(filepath, child, out)
+	}
 }
 
 // GetSymbolsForFile 提取文件中的类/函数符号；语言不支持时返回 nil。
 func GetSymbolsForFile(filepath, contents string) ([]core.SymbolWithRange, error) {
-	if _, ok := GetLanguageForFile(filepath); !ok {
-		return nil, nil
+	parser, err := GetParserForFile(filepath)
+	if err != nil || parser == nil {
+		return nil, err
 	}
-	return extractSymbolsHeuristic(filepath, contents), nil
+	tree, err := parser.Parse(contents)
+	if err != nil || tree == nil || tree.RootNode == nil {
+		return nil, err
+	}
+	defer tree.Delete()
+	symbols := make([]core.SymbolWithRange, 0)
+	collectSymbols(filepath, tree.RootNode, &symbols)
+	return symbols, nil
 }
 
 // FileContentReader 读取文件内容（用于批量提取符号）。

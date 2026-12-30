@@ -476,18 +476,16 @@ func nodesAreSimilar(a, b *util.SyntaxNode) bool {
 
 	// jsx_element 首行信息很少，需要单独比较标签名与整体相似度
 	if a.Type == "jsx_element" && b.Type == "jsx_element" {
-		if optionalTextEqual(a.NamedChildren, 0, b.NamedChildren, 0) {
-			var aTagChildren, bTagChildren []*util.SyntaxNode
-			if len(a.NamedChildren) > 0 && a.NamedChildren[0] != nil {
-				aTagChildren = a.NamedChildren[0].Children
-			}
-			if len(b.NamedChildren) > 0 && b.NamedChildren[0] != nil {
-				bTagChildren = b.NamedChildren[0].Children
-			}
-			if optionalTextEqual(aTagChildren, 1, bTagChildren, 1) &&
-				stringsWithinLevDistThreshold(a.Text, b.Text, 0.3) {
-				return true
-			}
+		var aTagChildren, bTagChildren []*util.SyntaxNode
+		if len(a.NamedChildren) > 0 && a.NamedChildren[0] != nil {
+			aTagChildren = a.NamedChildren[0].Children
+		}
+		if len(b.NamedChildren) > 0 && b.NamedChildren[0] != nil {
+			bTagChildren = b.NamedChildren[0].Children
+		}
+		if optionalTextEqual(aTagChildren, 1, bTagChildren, 1) &&
+			stringsWithinLevDistThreshold(a.Text, b.Text, 0.3) {
+			return true
 		}
 	}
 

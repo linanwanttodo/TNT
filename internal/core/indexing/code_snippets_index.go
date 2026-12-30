@@ -124,10 +124,57 @@ func createCodeSnippetTables(ctx context.Context, db *sql.DB) error {
 	}, nil)
 }
 
+// snippetFromMatch 把一次查询命中整理成标题、签名和正文。
+func snippetFromMatch(match util.QueryMatch) SnippetChunk {
+	bodyTypesToTreatAsSignatures := map[string]struct{}{
+		"interface_declaration": {},
+		"struct_item":           {},
+		"type_spec":             {},
+	}
+	bodyCaptureGroupPrefixes := map[string]struct{}{
+		"definition": {},
+		"reference":  {},
+	}
+	title := ""
+	content := ""
+	signature := ""
+	startLine := 0
+	endLine := 0
+	hasSeenBody := false
+	for _, capture := range match.Captures {
+		trimmedCaptureName := strings.Split(capture.Name, ".")[0]
+		if _, isBody := bodyCaptureGroupPrefixes[trimmedCaptureName]; isBody {
+			if _, signatureType := bodyTypesToTreatAsSignatures[capture.Type]; signatureType {
+				signature = capture.Text
+				hasSeenBody = true
+			}
+			content = capture.Text
+			startLine = capture.StartPosition.Row
+			endLine = capture.EndPosition.Row
+		} else {
+			if trimmedCaptureName == "name" {
+				title = capture.Text
+			}
+			if !hasSeenBody {
+				signature += capture.Text + " "
+				if trimmedCaptureName == "comment" {
+					signature += "\n"
+				}
+			}
+		}
+	}
+	return SnippetChunk{
+		ChunkWithoutID: core.ChunkWithoutID{
+			Content:   content,
+			StartLine: startLine,
+			EndLine:   endLine,
+		},
+		Title:     title,
+		Signature: signature,
+	}
+}
+
 // GetSnippetsInFile 用语法查询提取文件中的代码片段。
-//
-// shortcut: util/treeSitter 的 Go 移植尚未接入语法后端（Parser.Parse 返回错误、Query 无匹配接口），
-// 解析失败按 TS 语义向上返回错误；后端接入后再接 code-snippet-queries 的匹配结果。
 func (c *CodeSnippetsCodebaseIndex) GetSnippetsInFile(ctx context.Context, filepath, contents string) ([]SnippetChunk, error) {
 	parser, err := util.GetParserForFile(filepath)
 	if err != nil {
@@ -136,9 +183,14 @@ func (c *CodeSnippetsCodebaseIndex) GetSnippetsInFile(ctx context.Context, filep
 	if parser == nil {
 		return []SnippetChunk{}, nil
 	}
-	if _, err := parser.Parse(contents); err != nil {
+	tree, err := parser.Parse(contents)
+	if err != nil {
 		return nil, err
 	}
+	if tree == nil {
+		return []SnippetChunk{}, nil
+	}
+	defer tree.Delete()
 	language := util.GetFullLanguageName(filepath)
 	if language == "" {
 		return []SnippetChunk{}, nil
@@ -147,7 +199,13 @@ func (c *CodeSnippetsCodebaseIndex) GetSnippetsInFile(ctx context.Context, filep
 	if !ok || query == nil {
 		return []SnippetChunk{}, nil
 	}
-	return []SnippetChunk{}, nil
+	defer query.Delete()
+	matches := query.Matches(tree)
+	snippets := make([]SnippetChunk, 0, len(matches))
+	for _, match := range matches {
+		snippets = append(snippets, snippetFromMatch(match))
+	}
+	return snippets, nil
 }
 
 func (c *CodeSnippetsCodebaseIndex) computeAndStoreSnippets(ctx context.Context, db *sql.DB, tagString string, item PathAndCacheKey, markComplete MarkCompleteCallback, resultType IndexResultType) error {
