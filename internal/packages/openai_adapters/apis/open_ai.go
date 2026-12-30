@@ -122,7 +122,7 @@ func (a *OpenAIApi) ChatCompletionNonStream(ctx context.Context, body ChatComple
 	}
 	modified := a.ModifyChatBody(body)
 	modified.Stream = false
-	// TS 发送显式的 stream:false；omitempty 会丢掉它，接收端就当成流式分支。
+	// 显式发送 stream:false，避免 omitempty 把它丢掉让对端走流式分支。
 	if modified.Extra == nil {
 		modified.Extra = map[string]any{}
 	}

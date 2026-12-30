@@ -91,6 +91,9 @@ func TestCachePrefixStability(t *testing.T) {
 	}
 
 	t.Run("sends each round as the previous one plus an extension", func(t *testing.T) {
+		mu.Lock()
+		captured = nil
+		mu.Unlock()
 		ctx := createTestContext(t)
 		setupMockLLMTest(t, ctx, MockLLMServerOptions{CustomHandler: scriptedProvider})
 
@@ -121,6 +124,9 @@ func TestCachePrefixStability(t *testing.T) {
 	})
 
 	t.Run("keeps the prefix across a resume, which is where drift shows up", func(t *testing.T) {
+		mu.Lock()
+		captured = nil
+		mu.Unlock()
 		ctx := createTestContext(t)
 		setupMockLLMTest(t, ctx, MockLLMServerOptions{CustomHandler: scriptedProvider})
 		env := map[string]string{

@@ -18,9 +18,11 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/protocol"
+	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/attachments"
 	"github.com/linanwanttodo/TNT/internal/core/edit/liveedit"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/permissions"
 )
 
 // ACP 权限模式（与 acp/configOptions.ts 的 ACP_MODES 对齐）。
@@ -109,16 +111,16 @@ func audioFormat(mimeType string) (string, error) {
 }
 
 func promptContent(blocks []ACPContentBlock) (workerPrompt, error) {
-	var parts []any
+	parts := make([]core.MessagePart, 0, len(blocks))
 	var textParts []string
 	for _, block := range blocks {
 		switch block.Type {
 		case "text":
-			parts = append(parts, map[string]any{"type": "text", "text": block.Text})
+			parts = append(parts, core.MessagePart{Type: "text", Text: block.Text})
 			textParts = append(textParts, block.Text)
 		case "resource_link":
 			text := "@" + block.URI
-			parts = append(parts, map[string]any{"type": "text", "text": text})
+			parts = append(parts, core.MessagePart{Type: "text", Text: text})
 			textParts = append(textParts, text)
 		case "resource":
 			text := "@"
@@ -127,12 +129,12 @@ func promptContent(blocks []ACPContentBlock) (workerPrompt, error) {
 			} else if uri, ok := block.Resource["uri"].(string); ok {
 				text = "@" + uri
 			}
-			parts = append(parts, map[string]any{"type": "text", "text": text})
+			parts = append(parts, core.MessagePart{Type: "text", Text: text})
 			textParts = append(textParts, text)
 		case "image":
 			data, err := base64.StdEncoding.DecodeString(block.Data)
 			var attachErr error
-			var ref any
+			var ref core.AttachmentRef
 			if err == nil {
 				ref, attachErr = attachments.PutAttachment(data, attachments.PutAttachmentOptions{Mime: block.MimeType})
 			} else {
@@ -140,33 +142,29 @@ func promptContent(blocks []ACPContentBlock) (workerPrompt, error) {
 			}
 			if attachErr != nil {
 				text := "[Image not attached: " + attachErr.Error() + "]"
-				parts = append(parts, map[string]any{"type": "text", "text": text})
+				parts = append(parts, core.MessagePart{Type: "text", Text: text})
 				textParts = append(textParts, text)
 			} else {
-				parts = append(parts, map[string]any{"type": "attachment", "attachment": ref})
+				attachment := ref
+				parts = append(parts, core.MessagePart{Type: "attachment", Attachment: &attachment})
 			}
 		case "audio":
 			format, err := audioFormat(block.MimeType)
 			if err != nil {
 				return workerPrompt{}, err
 			}
-			parts = append(parts, map[string]any{
-				"type":  "audio",
-				"audio": map[string]any{"data": block.Data, "format": format},
-			})
+			parts = append(parts, core.MessagePart{Type: "audio", Audio: &core.AudioPart{Data: block.Data, Format: format}})
 		}
 	}
 	if len(parts) == 0 {
 		return workerPrompt{}, acpInvalidParams("Prompt contains no content")
 	}
-	if len(parts) == 1 {
-		if record, ok := parts[0].(map[string]any); ok && record["type"] == "text" {
-			text := ""
-			if len(textParts) > 0 {
-				text = textParts[0]
-			}
-			return workerPrompt{Content: record["text"], Text: text}, nil
+	if len(parts) == 1 && parts[0].Type == "text" {
+		text := ""
+		if len(textParts) > 0 {
+			text = textParts[0]
 		}
+		return workerPrompt{Content: parts[0].Text, Text: text}, nil
 	}
 	return workerPrompt{Content: parts, Text: strings.Join(textParts, "\n\n")}, nil
 }
@@ -182,18 +180,17 @@ type acpWorkerPromptParams struct {
 	Prompt    []ACPContentBlock `json:"prompt"`
 }
 
-// acpWorkerHooks 是 worker 需要的会话/服务接口。
-// shortcut: core/session、core/services、core/hooks 等（batch 14/15/16）未落盘，
-// 这里把依赖收成钩子；默认钩子返回 not-ported 错误，落盘后接入真实实现。
+// acpWorkerHooks 是 worker 需要的会话/服务接口；默认实现接入真实会话与服务。
 type acpWorkerHooks struct {
 	EnsureBooted      func(state *acpWorkerState) error
 	PrepareSession    func(state *acpWorkerState, kind, cwd string, mcpServers []ACPMcpServer, additionalDirectories []string, client ACPClient) error
-	RunTurn           func(ctx context.Context, state *acpWorkerState, prompt workerPrompt, client ACPClient, onEvent func(protocol.AgentEvent)) (string, bool, *SessionUsageTotals, error)
+	RunTurn           func(ctx context.Context, state *acpWorkerState, prompt workerPrompt, client ACPClient, onEvent func(protocol.AgentEvent), queueSegment func(toolCallID, toolName, argumentsStr string)) (string, string, *SessionUsageTotals, error)
 	ReplayHistory     func(state *acpWorkerState, client ACPClient) error
 	ConfigOptions     func(mode string) []any
 	ApplyConfigOption func(configID string, value any, state *acpWorkerState) (string, error)
 	SessionMeta       func(sessionID string) map[string]any
 	Cleanup           func(state *acpWorkerState)
+	DeleteSession     func(state *acpWorkerState)
 	LoadSessionExists func(sessionID string) bool
 	GetSessionUsage   func() *SessionUsageTotals
 	CountTokens       func() (used float64, limit float64)
@@ -217,25 +214,7 @@ type acpWorkerState struct {
 }
 
 func defaultAcpWorkerHooks() acpWorkerHooks {
-	notPorted := errors.New("ACP worker session services are not ported yet")
-	return acpWorkerHooks{
-		EnsureBooted: func(state *acpWorkerState) error { return notPorted },
-		PrepareSession: func(state *acpWorkerState, kind, cwd string, mcpServers []ACPMcpServer, additionalDirectories []string, client ACPClient) error {
-			return notPorted
-		},
-		RunTurn: func(ctx context.Context, state *acpWorkerState, prompt workerPrompt, client ACPClient, onEvent func(protocol.AgentEvent)) (string, bool, *SessionUsageTotals, error) {
-			return "", false, nil, notPorted
-		},
-		ReplayHistory:     func(state *acpWorkerState, client ACPClient) error { return nil },
-		ConfigOptions:     func(mode string) []any { return []any{} },
-		ApplyConfigOption: func(configID string, value any, state *acpWorkerState) (string, error) { return configID, notPorted },
-		SessionMeta:       func(sessionID string) map[string]any { return nil },
-		Cleanup:           func(state *acpWorkerState) {},
-		LoadSessionExists: func(sessionID string) bool { return false },
-		GetSessionUsage:   func() *SessionUsageTotals { return nil },
-		CountTokens:       func() (float64, float64) { return 0, 0 },
-		TitleSession:      func(response string) error { return nil },
-	}
+	return realAcpWorkerHooks()
 }
 
 func (s *acpWorkerState) clientCapability(path ...string) bool {
@@ -271,6 +250,11 @@ func (s *acpWorkerState) awaitUpdates() {
 
 var dataURLImage = regexp.MustCompile(`(?s)^data:([^;]+);base64,(.*)$`)
 
+func stringOf(value any) string {
+	text, _ := value.(string)
+	return text
+}
+
 func userContentBlocks(content any) []map[string]any {
 	if text, ok := content.(string); ok {
 		if text == "" {
@@ -304,6 +288,20 @@ func userContentBlocks(content any) []map[string]any {
 			label := "[File]"
 			name, _ := attach["name"].(string)
 			if kindValue, _ := attach["kind"].(string); kindValue == "image" {
+				ref := core.AttachmentRef{
+					Kind: kindValue,
+					Mime: stringOf(attach["mime"]),
+					Name: name,
+				}
+				ref.Ref = stringOf(attach["ref"])
+				ref.Path = stringOf(attach["path"])
+				if bytes := attachments.ReadAttachment(ref); bytes != nil {
+					blocks = append(blocks, map[string]any{
+						"type": "image", "mimeType": ref.Mime,
+						"data": base64.StdEncoding.EncodeToString(bytes),
+					})
+					continue
+				}
 				label = "[Image"
 				if name != "" {
 					label += ": " + name
@@ -486,17 +484,14 @@ func (s *acpWorkerState) runPromptRequest(ctx context.Context, params acpWorkerP
 	if err != nil {
 		return nil, err
 	}
-	_ = prompt
 	// 钩子负责启动真实回合；这里按事件映射并把用量与 stopReason 组装成 ACP 响应。
-	aborted := false
-	stopReason := "end_turn"
 	editSnapshots := map[string]*EditSnapshot{}
 	queue := createEditSegmentQueue(func(update map[string]any) {
 		if err := SendUpdate(client, s.sessionID, update); err != nil {
 			_ = err
 		}
 	})
-	response, interrupted, usage, runErr := s.hooks.RunTurn(ctx, s, prompt, client, func(event protocol.AgentEvent) {
+	response, stopReason, usage, runErr := s.hooks.RunTurn(ctx, s, prompt, client, func(event protocol.AgentEvent) {
 		if event.Type == "tool.finished" {
 			queue.flush()
 		}
@@ -513,7 +508,7 @@ func (s *acpWorkerState) runPromptRequest(ctx context.Context, params acpWorkerP
 				queue.queueUpdate(plan)
 			}
 		}
-	})
+	}, queue.queueSegment)
 	if runErr != nil {
 		if ctx.Err() != nil {
 			stopReason = "cancelled"
@@ -521,11 +516,12 @@ func (s *acpWorkerState) runPromptRequest(ctx context.Context, params acpWorkerP
 			return nil, acpInternalError(runErr.Error())
 		}
 	}
+	if stopReason == "" {
+		stopReason = "end_turn"
+	}
 	s.awaitUpdates()
 	queue.flush()
-	if interrupted {
-		aborted = true
-	}
+	aborted := stopReason == "cancelled"
 	if usage == nil {
 		usage = s.hooks.GetSessionUsage()
 	}
@@ -677,6 +673,7 @@ func (w *AcpWorker) register() {
 			return nil, err
 		}
 		state.mode = mode
+		applyACPMode(permissions.PermissionMode(mode))
 		_ = SendUpdate(currentClient, state.sessionID, map[string]any{
 			"sessionUpdate": "current_mode_update", "currentModeId": mode,
 		})
@@ -720,6 +717,9 @@ func (w *AcpWorker) register() {
 	app.OnRequest(acpMethodSessionDelete, func(ctx context.Context, raw json.RawMessage) (any, error) {
 		state.cancelActive()
 		state.hooks.Cleanup(state)
+		if state.hooks.DeleteSession != nil {
+			state.hooks.DeleteSession(state)
+		}
 		return map[string]any{}, nil
 	})
 }

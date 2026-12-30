@@ -46,6 +46,7 @@ func TestPipeInputTUI(t *testing.T) {
 		})
 
 		t.Run("should handle explicit -p flag with prompt argument", func(t *testing.T) {
+			skipWithoutOpenAIKey(t)
 			ctx := createTestContext(t)
 			createTestConfig(t, ctx, pipeInputConfig())
 			result := runCLI(t, ctx, CLIRunOptions{
@@ -138,6 +139,7 @@ func TestPipeInputTUI(t *testing.T) {
 
 	t.Run("argument processing", func(t *testing.T) {
 		t.Run("should handle various flag combinations", func(t *testing.T) {
+			skipWithoutOpenAIKey(t)
 			ctx := createTestContext(t)
 			createTestConfig(t, ctx, pipeInputConfig())
 			combinations := [][]string{

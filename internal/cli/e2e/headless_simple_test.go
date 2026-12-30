@@ -68,6 +68,7 @@ func TestHeadlessSimple(t *testing.T) {
 	})
 
 	t.Run("should combine piped input with prompt argument", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		createTestConfig(t, ctx, headlessSimpleConfig())
 		result := runCLI(t, ctx, CLIRunOptions{
@@ -85,6 +86,7 @@ func TestHeadlessSimple(t *testing.T) {
 	})
 
 	t.Run("should work with only prompt argument", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		createTestConfig(t, ctx, headlessSimpleConfig())
 		result := runCLI(t, ctx, CLIRunOptions{

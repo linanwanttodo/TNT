@@ -250,6 +250,9 @@ func NewCodebaseIndexer(
 
 	go func() {
 		defer close(idx.initPromise)
+		if configHandler == nil {
+			return
+		}
 		idx.init()
 	}()
 	return idx

@@ -43,13 +43,20 @@ type ChatCompletionMessageParam struct {
 
 // messageConversionAttachmentBackend 是附件物化的宿主后端；
 // 真实后端由 core/attachments 注册，这里保留同名注入点供消息转换使用。
-type messageConversionAttachmentBackend interface {
+type MessageConversionAttachmentBackend interface {
 	FilePathIfExists(ref core.AttachmentRef) *string
 	ReadAsDataURL(ref core.AttachmentRef) *string
 	PutDataURL(dataURL string) *core.AttachmentRef
 }
 
+type messageConversionAttachmentBackend = MessageConversionAttachmentBackend
+
 var messageConversionBackend messageConversionAttachmentBackend
+
+// SetMessageConversionAttachmentBackend 供宿主接入真实附件存储。
+func SetMessageConversionAttachmentBackend(backend MessageConversionAttachmentBackend) {
+	messageConversionBackend = backend
+}
 
 // setMessageConversionAttachmentBackend 供测试注入附件后端。
 func setMessageConversionAttachmentBackend(backend messageConversionAttachmentBackend) {

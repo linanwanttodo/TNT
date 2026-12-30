@@ -17,6 +17,7 @@ func writeMinimalConfigFile(t *testing.T, ctx *CLITestContext) string {
 
 func TestHeadlessMinimal(t *testing.T) {
 	t.Run("should accept a config file path", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		configPath := writeMinimalConfigFile(t, ctx)
 		// 没有真实 LLM 时会连不上 OpenAI，这里只验证能走过配置加载。
@@ -28,6 +29,7 @@ func TestHeadlessMinimal(t *testing.T) {
 	})
 
 	t.Run("should run in TTY-less environment with supplied prompt", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		configPath := writeMinimalConfigFile(t, ctx)
 		result := runCLI(t, ctx, CLIRunOptions{

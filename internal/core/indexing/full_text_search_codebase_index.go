@@ -79,56 +79,66 @@ func (f *FullTextSearchCodebaseIndex) Update(
 			return err
 		}
 
-		for i, item := range results.Compute {
+		const updateBatchSize = 200
+		for start := 0; start < len(results.Compute); start += updateBatchSize {
+			end := start + updateBatchSize
+			if end > len(results.Compute) {
+				end = len(results.Compute)
+			}
+			batch := results.Compute[start:end]
 			err := RunInTransaction(ctx, db, func(ctx context.Context) error {
-				rows, err := queryInCtx(ctx, db, "SELECT id, content FROM chunks WHERE path = ? AND cacheKey = ?", item.Path, item.CacheKey)
-				if err != nil {
-					return err
-				}
 				type chunkRow struct {
 					id      int64
 					content string
 				}
-				chunks := []chunkRow{}
-				for rows.Next() {
-					var row chunkRow
-					if err := rows.Scan(&row.id, &row.content); err != nil {
-						rows.Close()
-						return err
-					}
-					chunks = append(chunks, row)
-				}
-				rows.Close()
-
-				for _, chunk := range chunks {
-					res, err := execInCtx(ctx, db,
-						"INSERT INTO fts (path, content) VALUES (?, ?)",
-						item.Path, chunk.content,
-					)
+				for _, item := range batch {
+					rows, err := queryInCtx(ctx, db, "SELECT id, content FROM chunks WHERE path = ? AND cacheKey = ?", item.Path, item.CacheKey)
 					if err != nil {
 						return err
 					}
-					lastID, _ := res.LastInsertId()
-					if _, err := execInCtx(ctx, db, `INSERT INTO fts_metadata (id, path, cacheKey, chunkId)
+					chunks := []chunkRow{}
+					for rows.Next() {
+						var row chunkRow
+						if err := rows.Scan(&row.id, &row.content); err != nil {
+							rows.Close()
+							return err
+						}
+						chunks = append(chunks, row)
+					}
+					rows.Close()
+
+					for _, chunk := range chunks {
+						res, err := execInCtx(ctx, db,
+							"INSERT INTO fts (path, content) VALUES (?, ?)",
+							item.Path, chunk.content,
+						)
+						if err != nil {
+							return err
+						}
+						lastID, _ := res.LastInsertId()
+						if _, err := execInCtx(ctx, db, `INSERT INTO fts_metadata (id, path, cacheKey, chunkId)
              VALUES (?, ?, ?, ?)
              ON CONFLICT(id) DO UPDATE SET
              path = excluded.path,
              cacheKey = excluded.cacheKey,
              chunkId = excluded.chunkId`,
-						lastID, item.Path, item.CacheKey, chunk.id); err != nil {
-						return err
+							lastID, item.Path, item.CacheKey, chunk.id); err != nil {
+							return err
+						}
 					}
 				}
-				return markComplete(ctx, []PathAndCacheKey{item}, IndexResultTypeCompute)
+				return markComplete(ctx, batch, IndexResultTypeCompute)
 			})
 			if err != nil {
 				return err
 			}
-			emit(core.IndexingProgressUpdate{
-				Progress: float64(i) / float64(len(results.Compute)),
-				Desc:     "Indexing " + util.GetURIPathBasename(item.Path),
-				Status:   "indexing",
-			})
+			for i := start; i < end; i++ {
+				emit(core.IndexingProgressUpdate{
+					Progress: float64(i) / float64(len(results.Compute)),
+					Desc:     "Indexing " + util.GetURIPathBasename(results.Compute[i].Path),
+					Status:   "indexing",
+				})
+			}
 		}
 
 		if len(results.AddTag) > 0 {
@@ -142,18 +152,25 @@ func (f *FullTextSearchCodebaseIndex) Update(
 			}
 		}
 
-		for _, item := range results.Del {
+		for start := 0; start < len(results.Del); start += updateBatchSize {
+			end := start + updateBatchSize
+			if end > len(results.Del) {
+				end = len(results.Del)
+			}
+			batch := results.Del[start:end]
 			err := RunInTransaction(ctx, db, func(ctx context.Context) error {
-				if _, err := execInCtx(ctx, db, `
+				for _, item := range batch {
+					if _, err := execInCtx(ctx, db, `
           DELETE FROM fts WHERE rowid IN (
             SELECT id FROM fts_metadata WHERE path = ? AND cacheKey = ?
           )`, item.Path, item.CacheKey); err != nil {
-					return err
+						return err
+					}
+					if _, err := execInCtx(ctx, db, "DELETE FROM fts_metadata WHERE path = ? AND cacheKey = ?", item.Path, item.CacheKey); err != nil {
+						return err
+					}
 				}
-				if _, err := execInCtx(ctx, db, "DELETE FROM fts_metadata WHERE path = ? AND cacheKey = ?", item.Path, item.CacheKey); err != nil {
-					return err
-				}
-				return markComplete(ctx, []PathAndCacheKey{item}, IndexResultTypeDelete)
+				return markComplete(ctx, batch, IndexResultTypeDelete)
 			})
 			if err != nil {
 				return err

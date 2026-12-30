@@ -21,6 +21,7 @@ type lo18Key struct {
 	Escape     bool
 	Ctrl       bool
 	Meta       bool
+	Shift      bool
 	Return     bool
 	Backspace  bool
 	Delete     bool
@@ -33,6 +34,8 @@ type lo18Key struct {
 	PageUp     bool
 	PageDown   bool
 	CtrlEnd    bool
+	Home       bool
+	End        bool
 	WheelUp    bool
 	WheelDown  bool
 	Click      bool

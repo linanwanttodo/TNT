@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
 
 const outputByteLimit = 200_000
@@ -184,23 +186,31 @@ func (s *AcpBackgroundJobService) CancelPolledJobs(sessionID string) error {
 // AcpTerminalRunnerOptions 是终端运行器选项。
 type AcpTerminalRunnerOptions struct {
 	Jobs *AcpBackgroundJobService
+	// CoreJobs 是宿主后台作业服务；设置后超时命令登记到它名下，
+	// CheckBackgroundJob 等工具才能按 job id 轮询到。
+	CoreJobs *coreservices.BackgroundJobService
 }
 
 type acpTerminalRunner struct {
 	client    ACPClient
 	sessionID string
 	jobs      *AcpBackgroundJobService
+	coreJobs  *coreservices.BackgroundJobService
 }
 
 // CreateAcpTerminalRunner 创建基于 ACP 客户端终端的运行器。
 func CreateAcpTerminalRunner(client ACPClient, sessionID string, options ...AcpTerminalRunnerOptions) TerminalRunner {
 	jobs := (*AcpBackgroundJobService)(nil)
+	coreJobs := (*coreservices.BackgroundJobService)(nil)
 	if len(options) > 0 && options[0].Jobs != nil {
 		jobs = options[0].Jobs
 	} else {
 		jobs = NewACPBackgroundJobService()
 	}
-	return &acpTerminalRunner{client: client, sessionID: sessionID, jobs: jobs}
+	if len(options) > 0 && options[0].CoreJobs != nil {
+		coreJobs = options[0].CoreJobs
+	}
+	return &acpTerminalRunner{client: client, sessionID: sessionID, jobs: jobs, coreJobs: coreJobs}
 }
 
 func mapString(m map[string]any, key string) string {
@@ -324,6 +334,46 @@ func (r *acpTerminalRunner) Run(options TerminalRunOptions, signal context.Conte
 		cancelWait()
 		output := readOutput()
 		command := strings.Join(append([]string{options.Shell}, options.Args...), " ")
+		if r.coreJobs != nil {
+			job := r.coreJobs.RegisterPolledJob(command, coreservices.PolledJob{
+				Poll: func() (coreservices.PolledJobResult, error) {
+					current, err := r.client.Request(context.Background(), "terminal/output", map[string]any{
+						"sessionId":  r.sessionID,
+						"terminalId": terminalID,
+					})
+					if err != nil {
+						return coreservices.PolledJobResult{}, err
+					}
+					currentMap, _ := current.(map[string]any)
+					if exit, ok := currentMap["exitStatus"].(map[string]any); ok && exit != nil {
+						release()
+						return coreservices.PolledJobResult{
+							Done:     true,
+							Output:   mapString(currentMap, "output"),
+							ExitCode: mapInt(exit, "exitCode"),
+							Signal:   mapStringPtr(exit, "signal"),
+						}, nil
+					}
+					return coreservices.PolledJobResult{Done: false, Output: mapString(currentMap, "output")}, nil
+				},
+				Cancel: func() error {
+					_, _ = r.client.Request(context.Background(), "terminal/kill", map[string]any{
+						"sessionId":  r.sessionID,
+						"terminalId": terminalID,
+					})
+					release()
+					return nil
+				},
+			}, r.sessionID, output, coreservices.BackgroundJobPolled)
+			if job != nil {
+				background = true
+				return TerminalRunResult{
+					Output:          output,
+					TimedOut:        true,
+					BackgroundJobID: job.ID,
+				}, nil
+			}
+		}
 		job := r.jobs.RegisterPolledJob(command, PolledJobHooks{
 			Poll: func() (PolledJobResult, error) {
 				current, err := r.client.Request(context.Background(), "terminal/output", map[string]any{

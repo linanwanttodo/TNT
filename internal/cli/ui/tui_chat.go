@@ -11,10 +11,13 @@ import (
 	"strings"
 	"time"
 
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
+	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/cli/voice"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
 
@@ -70,12 +73,28 @@ type TUIChat struct {
 	SlashSelected int
 	HistoryIndex  int
 
+	buf     *TextBuffer
+	history *coreutils.InputHistory
+
+	// 状态栏与全局折叠偏好。
+	TotalCost          float64
+	UnpricedRequests   int
+	RunningJobs        int
+	SessionSaveWarning string
+
+	// 导航屏幕（ScreenRenderers 注入的视图模型）；为空时显示聊天界面。
+	navModel navScreenModel
+
+	// statusMessageAt 记录状态消息写入时间，用于 TTL 过期清理。
+	statusMessageAt time.Time
+
 	// Voice 是输入框的语音输入控制器；转写文本经 voiceResults 交回输入框。
 	Voice        *VoiceController
 	voiceResults chan string
 
-	EditSelectorOpen bool
-	ExpandedTools    map[string]bool
+	EditSelectorOpen  bool
+	ExpandedTools     map[string]bool
+	ExpandedReasoning map[string]bool
 
 	// 等待回答的交互请求（优先级：问答 > 命令输入 > 权限确认，与 ChatScreenContent 一致）。
 	ActivePermission   *PermissionRequestView
@@ -122,16 +141,17 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 		modelName = "test:test"
 	}
 	chat := &TUIChat{
-		Props:            props,
-		Mode:             mode,
-		IsRemoteMode:     props.RemoteURL != "",
-		ShowIntroMessage: props.RemoteURL == "",
-		ExpandedTools:    map[string]bool{},
-		following:        true,
-		now:              time.Now,
-		OnInterrupt:      func() {},
-		SlashCommands:    defaultTUIChatCommands(props.RemoteURL == ""),
-		voiceResults:     make(chan string, 4),
+		Props:             props,
+		Mode:              mode,
+		IsRemoteMode:      props.RemoteURL != "",
+		ShowIntroMessage:  props.RemoteURL == "",
+		ExpandedTools:     map[string]bool{},
+		ExpandedReasoning: map[string]bool{},
+		following:         true,
+		now:               time.Now,
+		OnInterrupt:       func() {},
+		SlashCommands:     defaultTUIChatCommands(props.RemoteURL == ""),
+		voiceResults:      make(chan string, 4),
 	}
 	chat.Props.Directory = directory
 	chat.Props.ModelName = modelName
@@ -176,8 +196,8 @@ func (c *TUIChat) drainVoiceText() {
 		select {
 		case text := <-c.voiceResults:
 			if text != "" {
-				c.InputBuffer += text
-				c.SlashSelected = 0
+				c.inputBuffer().InsertText(text)
+				c.syncInput()
 			}
 		default:
 			return
@@ -269,7 +289,8 @@ func (c *TUIChat) cycleMode() {
 	c.Mode = order[(index+1)%len(order)]
 }
 
-// visibleHistoryLines 展开对话历史，保留 user/assistant 文案与工具面板摘要。
+// visibleHistoryLines 展开对话历史：助手文本按 markdown 渲染，思考块与工具面板
+// 按各自的全局折叠偏好显示，点击行可单独切换。
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*2)
 	for index, item := range c.ChatHistory {
@@ -278,6 +299,22 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		}
 		role := item.Message.Role
 		content := messageContentString(item.Message.Content)
+		reasoning := ""
+		reasoningStreaming := false
+		if item.Reasoning != nil {
+			reasoning = item.Reasoning.Text
+			reasoningStreaming = item.Reasoning.Active
+		}
+		if role == "assistant" && content != "" {
+			extracted := cliutils.ExtractThinkingContent(content)
+			if extracted.Thinking != "" && reasoning == "" {
+				reasoning = extracted.Thinking
+			}
+			content = strings.TrimSpace(extracted.CleanedText)
+		}
+		if reasoning != "" {
+			lines = append(lines, c.reasoningLines(itoa(index), reasoning, reasoningStreaming)...)
+		}
 		if len(item.ToolCallStates) > 0 {
 			for toolIndex, state := range item.ToolCallStates {
 				key := itoa(index) + ":" + itoa(toolIndex) + ":" + state.ToolCallID
@@ -286,14 +323,13 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 				if name == "" {
 					name = "tool"
 				}
-				if c.ExpandedTools[key] {
-					lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
+				lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
+				if c.toolExpanded(key) {
 					for _, outputLine := range outputLines {
 						lines = append(lines, tuiTranscriptLine{text: outputLine})
 					}
 					lines = append(lines, tuiTranscriptLine{text: "click to collapse", clickKey: key})
 				} else {
-					lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
 					remaining := maxInt(0, len(outputLines)-1)
 					lines = append(lines, tuiTranscriptLine{text: "… " + itoa(remaining) + " earlier lines, click to expand", clickKey: key})
 				}
@@ -303,7 +339,11 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		if content == "" {
 			continue
 		}
-		parts := strings.Split(content, "\n")
+		rendered := content
+		if role == "assistant" {
+			rendered = RenderMarkdownString(content, nil)
+		}
+		parts := strings.Split(rendered, "\n")
 		prefix := "⏺ "
 		if role == "user" {
 			prefix = "❯ "
@@ -317,14 +357,12 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		}
 	}
 	if c.StreamingText != "" {
-		for _, line := range strings.Split(c.StreamingText, "\n") {
+		for _, line := range strings.Split(RenderMarkdownString(c.StreamingText, nil), "\n") {
 			lines = append(lines, tuiTranscriptLine{text: "⏺ " + line})
 		}
 	}
 	if c.StreamingReasoning != "" {
-		for _, line := range strings.Split(c.StreamingReasoning, "\n") {
-			lines = append(lines, tuiTranscriptLine{text: line})
-		}
+		lines = append(lines, c.reasoningLines("streaming", c.StreamingReasoning, true)...)
 	}
 	if c.IsWaitingForResponse {
 		lines = append(lines, tuiTranscriptLine{text: lo18Symbols().Thinking + " " + i18n.T("action.thinking", nil)})
@@ -337,6 +375,45 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		lines = append(lines, tuiTranscriptLine{text: ""})
 	}
 	return lines
+}
+
+// reasoningLines 渲染思考块：流式时展开，已结束块按全局偏好折叠，点击单独切换。
+func (c *TUIChat) reasoningLines(key, text string, streaming bool) []tuiTranscriptLine {
+	thought := strings.TrimRight(strings.ReplaceAll(text, "\r", ""), "\n")
+	if strings.TrimSpace(thought) == "" {
+		return nil
+	}
+	if !c.reasoningExpanded(key, streaming) {
+		label := i18n.T("ui.reasoningFoldedHint", nil)
+		if streaming {
+			label = i18n.T("ui.reasoningFolded", nil)
+		}
+		return []tuiTranscriptLine{{text: label, clickKey: "reasoning:" + key}}
+	}
+	lines := make([]tuiTranscriptLine, 0, 4)
+	for _, line := range strings.Split(thought, "\n") {
+		if line == "" {
+			line = " "
+		}
+		lines = append(lines, tuiTranscriptLine{text: line})
+	}
+	k := "reasoning:" + key
+	lines = append(lines, tuiTranscriptLine{text: "click to collapse", clickKey: k})
+	return lines
+}
+
+func (c *TUIChat) reasoningExpanded(key string, streaming bool) bool {
+	if expanded, ok := c.ExpandedReasoning[key]; ok {
+		return expanded
+	}
+	return streaming || IsReasoningExpanded()
+}
+
+func (c *TUIChat) toolExpanded(key string) bool {
+	if expanded, ok := c.ExpandedTools[key]; ok {
+		return expanded
+	}
+	return IsToolOutputExpanded()
 }
 
 func messageContentString(content any) string {
@@ -409,9 +486,31 @@ func (c *TUIChat) statusLines() []string {
 		lines = append(lines, i18n.T("action.compacting", nil))
 	}
 	if c.StatusMessage != "" {
-		lines = append(lines, c.StatusMessage)
+		if !c.statusMessageAt.IsZero() {
+			ttl := 3 * time.Second
+			if len(c.StatusMessage) > 60 {
+				ttl = 20 * time.Second
+			}
+			if now := c.now(); now.Sub(c.statusMessageAt) > ttl {
+				c.StatusMessage = ""
+				c.statusMessageAt = time.Time{}
+			}
+		}
+		if c.StatusMessage != "" {
+			lines = append(lines, c.StatusMessage)
+		}
 	}
 	return lines
+}
+
+// SetStatusMessage 写入状态消息并开始 TTL 计时（短消息 3s，长消息 20s）。
+func (c *TUIChat) SetStatusMessage(message string) {
+	c.StatusMessage = message
+	if message == "" {
+		c.statusMessageAt = time.Time{}
+		return
+	}
+	c.statusMessageAt = c.now()
 }
 
 func (c *TUIChat) composerLines() []string {
@@ -419,19 +518,7 @@ func (c *TUIChat) composerLines() []string {
 		return strings.Split(c.modal.Render(), "\n")
 	}
 	rule := strings.Repeat("─", maxInt(10, c.Props.Columns))
-	placeholder := i18n.T("composer.placeholder", nil)
-	inputText := c.InputBuffer
-	if inputText == "" {
-		inputText = placeholder
-	}
-	inputLine := "> " + inputText
-	if c.InputMode || c.InputBuffer == "" {
-		inputLine += "▌"
-	}
-	footer := c.modeLabel() + "  " + c.Props.Directory + "  " + c.Props.ModelName
-	if c.IsWaitingForResponse || c.IsCompacting {
-		footer += "  " + i18n.T("composer.interruptHint", nil)
-	}
+	footer := c.statusBarText()
 	lines := make([]string, 0, 5)
 	if c.Voice != nil && !c.IsRemoteMode {
 		switch c.Voice.Phase() {
@@ -453,7 +540,105 @@ func (c *TUIChat) composerLines() []string {
 			}
 		}
 	}
-	return append(lines, rule, inputLine, rule, footer)
+	if len(c.QueuedMessages) > 0 {
+		label := i18n.T("composer.queuedLabel", nil)
+		for _, message := range c.QueuedMessages {
+			lines = append(lines, label+" "+message)
+		}
+	}
+	lines = append(lines, rule)
+	lines = append(lines, c.inputLines(i18n.T("composer.placeholder", nil))...)
+	lines = append(lines, rule, footer)
+	return lines
+}
+
+// inputLines 渲染输入框：多行按行缩进，聚焦时在光标处显示块状光标。
+func (c *TUIChat) inputLines(placeholder string) []string {
+	text := c.InputBuffer
+	cursor := len([]rune(text))
+	showCursor := c.InputMode || c.InputBuffer == ""
+	if text == "" {
+		text = placeholder
+		cursor = len([]rune(text))
+	}
+	runes := []rune(text)
+	if showCursor {
+		if cursor < 0 || cursor > len(runes) {
+			cursor = len(runes)
+		}
+		runes = append(append(append([]rune{}, runes[:cursor]...), '▌'), runes[cursor:]...)
+	}
+	parts := strings.Split(string(runes), "\n")
+	for index := range parts {
+		if index == 0 {
+			parts[index] = "> " + parts[index]
+		} else {
+			parts[index] = "  " + parts[index]
+		}
+	}
+	return parts
+}
+
+// statusBarText 组装页脚状态栏：模式、目录、模型、思考深度，以及费用、
+// 后台任务与保存警告；等待响应时追加中断提示。
+func (c *TUIChat) statusBarText() string {
+	parts := []string{c.modeLabel(), c.Props.Directory, c.Props.ModelName}
+	if c.TotalCost > 0 || c.UnpricedRequests > 0 {
+		amount := uiutils.FormatCostAmount(c.TotalCost)
+		cost := i18n.T("status.cost", nil) + " " + amount
+		if c.UnpricedRequests > 0 {
+			cost += " (+" + itoa(c.UnpricedRequests) + " " + i18n.T("status.unpriced", nil) + ")"
+		}
+		parts = append(parts, cost)
+	}
+	if c.RunningJobs > 0 {
+		parts = append(parts, i18n.T("action.background", nil)+": "+itoa(c.RunningJobs))
+	}
+	footer := strings.Join(parts, "  ")
+	if c.SessionSaveWarning != "" {
+		footer += "  " + c.SessionSaveWarning
+	}
+	if c.IsRemoteMode {
+		footer += "  ◉ Remote"
+	}
+	if c.IsWaitingForResponse || c.IsCompacting {
+		footer += "  " + i18n.T("composer.interruptHint", nil)
+	}
+	return footer
+}
+
+func (c *TUIChat) inputBuffer() *TextBuffer {
+	if c.buf == nil {
+		c.buf = NewTextBuffer(c.InputBuffer)
+	}
+	return c.buf
+}
+
+func (c *TUIChat) syncInput() {
+	c.InputBuffer = c.inputBuffer().Text()
+	c.SlashSelected = 0
+}
+
+func (c *TUIChat) setInput(text string) {
+	c.inputBuffer().SetText(text)
+	c.InputBuffer = text
+	c.SlashSelected = 0
+}
+
+func (c *TUIChat) inputHistory() *coreutils.InputHistory {
+	if c.history == nil {
+		c.history = coreutils.NewInputHistory()
+	}
+	return c.history
+}
+
+// ClearInput 清空输入框（Ctrl+C 先清输入再退出）。
+func (c *TUIChat) ClearInput() {
+	c.setInput("")
+	c.inputBuffer().SetCursor(0)
+	if c.history != nil {
+		c.history.ResetNavigation()
+	}
 }
 
 // slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示。
@@ -503,6 +688,14 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.modal.HandleKey(input, key)
 		return
 	}
+	if c.ActiveScreen() {
+		if key.Escape {
+			c.CloseScreen()
+			return
+		}
+		c.navModel.HandleKey(input, key)
+		return
+	}
 	if key.Escape {
 		if c.Voice != nil && !c.IsRemoteMode && c.Voice.Cancel() {
 			return
@@ -543,37 +736,81 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.Return {
+		if key.Shift || key.Meta {
+			c.inputBuffer().InsertText("\n")
+			c.syncInput()
+			return
+		}
 		c.submitInput()
 		return
 	}
+	if key.LeftArrow {
+		c.inputBuffer().MoveLeft()
+		return
+	}
+	if key.RightArrow {
+		c.inputBuffer().MoveRight()
+		return
+	}
+	if key.Home {
+		c.inputBuffer().MoveToStart()
+		return
+	}
+	if key.End {
+		c.inputBuffer().MoveToEnd()
+		return
+	}
+	multiline := strings.Contains(c.InputBuffer, "\n")
 	if key.UpArrow {
-		if len(c.slashPaletteLines()) > 0 && c.SlashSelected > 0 {
-			c.SlashSelected--
+		if len(c.slashPaletteLines()) > 0 {
+			if c.SlashSelected > 0 {
+				c.SlashSelected--
+			}
+			return
+		}
+		if !multiline {
+			if entry := c.inputHistory().NavigateUp(c.InputBuffer); entry != nil {
+				c.setInput(*entry)
+			}
 		}
 		return
 	}
 	if key.DownArrow {
 		if len(c.slashPaletteLines()) > 0 {
 			c.SlashSelected++
+			return
+		}
+		if !multiline {
+			if entry := c.inputHistory().NavigateDown(); entry != nil {
+				c.setInput(*entry)
+			} else {
+				c.setInput("")
+			}
 		}
 		return
 	}
-	if key.Backspace || key.Delete {
-		runes := []rune(c.InputBuffer)
-		if len(runes) > 0 {
-			c.InputBuffer = string(runes[:len(runes)-1])
-			c.SlashSelected = 0
-		}
+	if key.Backspace {
+		c.inputBuffer().DeleteBackward()
+		c.syncInput()
+		return
+	}
+	if key.Delete {
+		c.inputBuffer().DeleteForward()
+		c.syncInput()
 		return
 	}
 	if key.Ctrl && input == "u" {
-		c.InputBuffer = ""
-		c.SlashSelected = 0
+		c.ClearInput()
+		return
+	}
+	if key.Ctrl && input == "o" {
+		ToggleReasoningExpanded()
+		ToggleToolOutputExpanded()
 		return
 	}
 	if !key.Ctrl && !key.Meta && input != "" {
-		c.InputBuffer += input
-		c.SlashSelected = 0
+		c.inputBuffer().InsertText(input)
+		c.syncInput()
 	}
 }
 
@@ -590,8 +827,7 @@ func (c *TUIChat) handleEscape() {
 		return
 	}
 	if len(c.slashPaletteLines()) > 0 {
-		c.InputBuffer = ""
-		c.SlashSelected = 0
+		c.setInput("")
 		return
 	}
 	now := c.now()
@@ -610,8 +846,7 @@ func (c *TUIChat) completeSlashCommand() {
 	query := strings.ToLower(strings.TrimPrefix(c.InputBuffer, "/"))
 	for _, command := range c.SlashCommands {
 		if strings.HasPrefix(strings.ToLower(command.Name), query) {
-			c.InputBuffer = "/" + command.Name + " "
-			c.SlashSelected = 0
+			c.setInput("/" + command.Name + " ")
 			return
 		}
 	}
@@ -623,13 +858,12 @@ func (c *TUIChat) submitInput() {
 		return
 	}
 	if text == "/voice" && c.Voice != nil && !c.IsRemoteMode {
-		c.InputBuffer = ""
-		c.SlashSelected = 0
+		c.ClearInput()
 		c.Voice.Toggle()
 		return
 	}
-	c.InputBuffer = ""
-	c.SlashSelected = 0
+	c.inputHistory().AddEntry(text)
+	c.ClearInput()
 	c.EditSelectorOpen = false
 	if c.OnSubmit != nil {
 		c.OnSubmit(text)
@@ -681,12 +915,22 @@ func (c *TUIChat) ClickRow(row int) {
 	if key == "" {
 		return
 	}
-	c.ExpandedTools[key] = !c.ExpandedTools[key]
+	if strings.HasPrefix(key, "reasoning:") {
+		base := strings.TrimPrefix(key, "reasoning:")
+		c.ExpandedReasoning[base] = !c.reasoningExpanded(base, base == "streaming")
+		return
+	}
+	c.ExpandedTools[key] = !c.toolExpanded(key)
 }
 
 // View 渲染整个界面文本，并记录每行可点击区域。
 func (c *TUIChat) View() string {
 	c.drainVoiceText()
+	if c.ActiveScreen() {
+		c.lastRowMeta = nil
+		c.lastRendered = true
+		return c.navModel.Render()
+	}
 	banner := c.bannerLines()
 	intro := c.introLines()
 	status := c.statusLines()

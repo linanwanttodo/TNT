@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -354,7 +355,7 @@ func (s *RetrievalService) reconcileIndexInBackground(ctx context.Context) {
 		return
 	}
 
-	intervalMs := int64(util.ParseEnvNumber("TNT_INDEX_RECONCILE_INTERVAL_MS", defaultReconcileIntervalMS))
+	intervalMs := int64(util.ParseEnvNumber(os.Getenv("TNT_INDEX_RECONCILE_INTERVAL_MS"), defaultReconcileIntervalMS))
 	s.mu.Lock()
 	lastUpdate := s.lastSuccessfulUpdateAt
 	lastReconcile := s.lastReconcileAt

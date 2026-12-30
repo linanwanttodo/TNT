@@ -1,0 +1,145 @@
+// 导航屏幕接线：把 screens 注册表里的渲染结果渲染到 TUIChat，并接上
+// 用量面板（/usage）等已在 ui 层落地的屏幕模型。
+//
+// 来源：extensions/cli/src/ui/screens/registry.tsx 与 AppRoot 的 NavigationContext。
+package ui
+
+import (
+	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
+	cliusage "github.com/linanwanttodo/TNT/internal/cli/usage"
+	corei18n "github.com/linanwanttodo/TNT/internal/core/i18n"
+	coresession "github.com/linanwanttodo/TNT/internal/core/session"
+	coreusage "github.com/linanwanttodo/TNT/internal/core/usage"
+)
+
+// navScreenModel 是导航屏幕视图模型需要实现的最小接口。
+type navScreenModel interface {
+	Render() string
+	HandleKey(input string, key lo18Key)
+}
+
+// navScreenAdapter 把导航屏幕注册表返回的 any 适配成 navScreenModel。
+type navScreenAdapter struct {
+	render func() string
+	handle func(input string, key lo18Key)
+}
+
+func (a *navScreenAdapter) Render() string                      { return a.render() }
+func (a *navScreenAdapter) HandleKey(input string, key lo18Key) { a.handle(input, key) }
+
+// OpenScreen 打开注册表里的导航屏幕；没有注册渲染函数时保持聊天界面。
+func (c *TUIChat) OpenScreen(id string) {
+	renderer, ok := screens.ScreenRenderers[screens.ScreenID(id)]
+	if !ok || renderer == nil {
+		return
+	}
+	view := renderer(screens.ScreenProps{
+		CloseCurrentScreen: func() { c.CloseScreen() },
+		HandleUserMessage: func(message string) {
+			if c.OnSubmit != nil && strings.TrimSpace(message) != "" {
+				c.OnSubmit(strings.TrimSpace(message))
+			}
+		},
+		ShowSystemMessage: func(message string) { c.SetStatusMessage(message) },
+	})
+	model, ok := view.(navScreenModel)
+	if !ok || model == nil {
+		return
+	}
+	c.navModel = model
+	c.NavScreen = id
+	c.following = true
+	c.scrollTop = 0
+}
+
+// CloseScreen 关闭当前导航屏幕，回到聊天界面。
+func (c *TUIChat) CloseScreen() {
+	c.NavScreen = ""
+	c.navModel = nil
+}
+
+// ActiveScreen 报告当前是否有导航屏幕覆盖聊天界面。
+func (c *TUIChat) ActiveScreen() bool {
+	return c.NavScreen != "" && c.NavScreen != "chat" && c.navModel != nil
+}
+
+// usageNavModel 把 UsageScreen 适配成导航屏幕模型。
+type usageNavModel struct {
+	screen *UsageScreen
+}
+
+func (m *usageNavModel) Render() string { return strings.Join(m.screen.Lines(), "\n") }
+
+func (m *usageNavModel) HandleKey(input string, key lo18Key) {
+	converted := InputKey{
+		Name:       key.Input,
+		Ctrl:       key.Ctrl,
+		Alt:        key.Meta,
+		Insertable: !key.Ctrl && !key.Meta,
+		Sequence:   input,
+	}
+	switch {
+	case key.Escape:
+		converted.Name = "escape"
+	case key.LeftArrow:
+		converted.Name = "left"
+	case key.RightArrow:
+		converted.Name = "right"
+	case key.UpArrow:
+		converted.Name = "up"
+	case key.DownArrow:
+		converted.Name = "down"
+	case key.Tab:
+		converted.Name = "tab"
+	case input != "":
+		converted.Name = input
+	}
+	m.screen.HandleKey(input, converted)
+}
+
+func usageSessionLines() []string {
+	usage := coresession.GetSessionUsage()
+	lines := []string{}
+	if usage.CompletionTokens > 0 {
+		lines = append(lines, corei18n.T("cost.output", map[string]any{
+			"tokens": uiutils.CompactTokenCount(usage.CompletionTokens),
+		}))
+	}
+	if usage.TotalCost > 0 {
+		entry := corei18n.T("cost.cost", map[string]any{"amount": uiutils.FormatCostAmount(usage.TotalCost)})
+		if usage.UnpricedRequests > 0 {
+			entry += corei18n.T("cost.unpriced", map[string]any{"count": usage.UnpricedRequests})
+		}
+		lines = append(lines, entry)
+	}
+	if len(lines) == 0 {
+		return []string{corei18n.T("cost.none", nil)}
+	}
+	return lines
+}
+
+func newUsageNavModel(props screens.ScreenProps) navScreenModel {
+	screen := NewUsageScreen(UsageScreenOptions{
+		OnCancel: props.CloseCurrentScreen,
+		Columns:  func() int { return 100 },
+		LoadPages: func(width int) UsageScreenData {
+			summary := coreusage.ReadUsageSummary(coreusage.ReadUsageSummaryOptions{})
+			tabs := cliusage.RenderUsageTabs(summary, cliusage.UsageReportOptions{
+				Width:     width,
+				LedgerDir: coreusage.UsageLedgerDir(),
+			})
+			return UsageScreenData{Overview: tabs.Overview, Models: tabs.Models, Sessions: tabs.Sessions}
+		},
+		LoadSession: usageSessionLines,
+	})
+	return &usageNavModel{screen: screen}
+}
+
+func init() {
+	screens.ScreenRenderers[screens.ScreenUsage] = func(props screens.ScreenProps) any {
+		return newUsageNavModel(props)
+	}
+}

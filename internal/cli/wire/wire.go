@@ -17,8 +17,8 @@ import (
 	clistream "github.com/linanwanttodo/TNT/internal/cli/stream"
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	uicommands "github.com/linanwanttodo/TNT/internal/cli/ui/commands"
-	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
 	uihandlers "github.com/linanwanttodo/TNT/internal/cli/ui/commands/handlers"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/hooks"
 	"github.com/linanwanttodo/TNT/internal/core"
 	corecommands "github.com/linanwanttodo/TNT/internal/core/commands"
@@ -400,14 +400,42 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		default:
 		}
 	}
+	var bridge *ui.ChatBridge
 	controller.OnChange = notify
+	controller.Props.OnShowStatusMessage = func(message string) {
+		if bridge.ShowStatusMessage != nil {
+			bridge.ShowStatusMessage(message)
+		}
+	}
+	// 斜杠命令里的开屏请求交给 TUI 的导航屏幕；未注册渲染函数的屏幕会自动忽略。
+	openScreen := func(id string) {
+		if bridge.OpenScreen != nil {
+			bridge.OpenScreen(id)
+		}
+	}
+	controller.Props.OnShowUsageScreen = func() { openScreen("usage") }
+	controller.Props.OnShowModelSelector = func() { openScreen("model") }
+	controller.Props.OnShowThemeSelector = func() { openScreen("theme") }
+	controller.Props.OnShowConfigSelector = func() { openScreen("config") }
+	controller.Props.OnShowMCPSelector = func() { openScreen("mcp") }
+	controller.Props.OnShowMcpMarketplace = func() { openScreen("mcpMarket") }
+	controller.Props.OnShowPluginsBrowser = func() { openScreen("plugins") }
+	controller.Props.OnShowSkillsBrowser = func() { openScreen("skills") }
+	controller.Props.OnShowSessionSelector = func() { openScreen("session") }
+	controller.Props.OnShowSubagentsSelector = func() { openScreen("subagents") }
+	controller.Props.OnShowTreeSelector = func() { openScreen("tree") }
+	controller.Props.OnShowTeamTasksSelector = func() { openScreen("teamTasks") }
+	controller.Props.OnShowJobsSelector = func() { openScreen("jobs") }
+	controller.Props.OnShowTaskBoard = func() { openScreen("taskBoard") }
+	controller.Props.OnShowUpdateSelector = func() { openScreen("update") }
+	controller.Props.OnShowExportSelector = func() { openScreen("export") }
 	if services.Services.ChatHistory != nil {
 		services.Services.ChatHistory.On("stateChanged", func(_ ...any) { notify() })
 	}
 	for _, event := range []string{"messageQueued", "messageDequeued", "messageRemoved", "messageUpdated", "messageCleared"} {
 		clistream.MessageQueueInstance.On(event, func(any) { notify() })
 	}
-	bridge := &ui.ChatBridge{
+	bridge = &ui.ChatBridge{
 		Start: func() {
 			if props.InitialPrompt != "" {
 				go controller.HandleUserMessage(props.InitialPrompt, nil)
@@ -434,6 +462,9 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			chat.ChatHistory = controller.ChatHistory
 			chat.IsWaitingForResponse = controller.IsWaitingForResponse
 			chat.IsCompacting = controller.IsCompacting
+			sessionUsage := session.GetSessionUsage()
+			chat.TotalCost = sessionUsage.TotalCost
+			chat.UnpricedRequests = sessionUsage.UnpricedRequests
 			chat.QueuedMessages = queuedTexts(controller.QueuedMessages)
 			if controller.StreamingText != nil {
 				chat.StreamingText = *controller.StreamingText

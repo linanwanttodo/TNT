@@ -325,10 +325,25 @@ func CurrentEngineConversationID(ctx context.Context) string {
 // CurrentEngineSessionID 返回当前轮所属会话 id：宿主给了会话端口就用它，
 // 否则取服务集合上的会话 id、SessionID 回调或历史服务。
 func CurrentEngineSessionID(ctx context.Context) string {
+	return engineSessionID(ctx, GetEngineServices(ctx))
+}
+
+// TryCurrentEngineSessionID 与 CurrentEngineSessionID 相同，但不在引擎服务作用域内时返回空串。
+func TryCurrentEngineSessionID(ctx context.Context) string {
 	if hosted := currentHostedSession(ctx); hosted != nil && hosted.sessionID != "" {
 		return hosted.sessionID
 	}
-	services := GetEngineServices(ctx)
+	services, ok := TryEngineServices(ctx)
+	if !ok {
+		return ""
+	}
+	return engineSessionID(ctx, services)
+}
+
+func engineSessionID(ctx context.Context, services *EngineServices) string {
+	if hosted := currentHostedSession(ctx); hosted != nil && hosted.sessionID != "" {
+		return hosted.sessionID
+	}
 	if services.Session != nil {
 		if id := services.Session.SessionID(); id != "" {
 			return id

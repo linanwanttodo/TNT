@@ -240,7 +240,7 @@ func compactionRestoreOptions(ctx context.Context, session engine.SessionPort) *
 	if session != nil {
 		sessionID = session.SessionID()
 	} else {
-		sessionID = engine.CurrentEngineSessionID(ctx)
+		sessionID = engine.TryCurrentEngineSessionID(ctx)
 	}
 	options := &compaction.RestoreOptions{
 		SessionID: sessionID,

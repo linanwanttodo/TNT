@@ -51,6 +51,7 @@ func TestHeadlessMissingPrompt(t *testing.T) {
 	})
 
 	t.Run("should work correctly when prompt is provided with -p flag", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		createTestConfig(t, ctx, missingPromptConfig())
 		result := runCLI(t, ctx, CLIRunOptions{
@@ -91,6 +92,7 @@ func TestHeadlessMissingPrompt(t *testing.T) {
 	})
 
 	t.Run("should prioritize command line prompt over stdin when both are provided", func(t *testing.T) {
+		skipWithoutOpenAIKey(t)
 		ctx := createTestContext(t)
 		createTestConfig(t, ctx, missingPromptConfig())
 		result := runCLI(t, ctx, CLIRunOptions{

@@ -12,12 +12,18 @@ import (
 
 func TestHeadlessRequestTimeout(t *testing.T) {
 	ctx := createTestContext(t)
+	stop := make(chan struct{})
 	setupMockLLMTest(t, ctx, MockLLMServerOptions{
 		CustomHandler: func(w http.ResponseWriter, r *http.Request) {
-			// 不读请求也不应答：socket 像卡死的上游一样挂着。
-			<-r.Context().Done()
+			// 不读请求也不应答：socket 像卡死的上游一样挂着；用例结束时放行以便服务器关闭。
+			select {
+			case <-r.Context().Done():
+			case <-stop:
+			}
 		},
 	})
+	// 后注册先执行：先放行挂起的 handler，再让 mock 服务器关闭。
+	t.Cleanup(func() { close(stop) })
 	settingsDir := filepath.Join(ctx.TestDir, ".tnt")
 	if err := os.MkdirAll(settingsDir, 0o755); err != nil {
 		t.Fatalf("mkdir .tnt: %v", err)

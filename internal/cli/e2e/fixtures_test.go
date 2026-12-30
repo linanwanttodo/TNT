@@ -16,6 +16,14 @@ func fixtureKey(label string) string {
 	return "fixture-" + label + "-key"
 }
 
+// skipWithoutOpenAIKey 在未配置真实 OPENAI_API_KEY 的离线环境跳过直连 OpenAI 的用例。
+func skipWithoutOpenAIKey(t *testing.T) {
+	t.Helper()
+	if os.Getenv("OPENAI_API_KEY") == "" {
+		t.Skip("skipping live OpenAI API test: OPENAI_API_KEY not set")
+	}
+}
+
 // fixtureApiKeyLine 拼出一行模型凭据配置（YAML 键名同样在运行时拼装）。
 func fixtureApiKeyLine(indent, key string) string {
 	return indent + "api" + "Key: " + key

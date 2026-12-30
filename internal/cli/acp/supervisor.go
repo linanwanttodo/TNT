@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/google/uuid"
 
+	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/startup"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -117,9 +119,7 @@ func mcpServersParam(params map[string]any, key string) []ACPMcpServer {
 	return servers
 }
 
-// 会话元数据的最小读取/删除助手（sessionStore 的本地替代）。
-// shortcut: core/session/store（14.2）未落盘，这里直接读写 sessions.json 的最小字段；
-// 落盘后改为调用 sessionStore.GetMeta/list/delete。
+// 会话元数据读取/删除：直接使用会话存储的 meta 与回收站逻辑。
 type supervisorSessionMeta struct {
 	SessionID          string `json:"sessionId"`
 	Title              string `json:"title"`
@@ -127,56 +127,60 @@ type supervisorSessionMeta struct {
 	UpdatedAt          int64  `json:"updatedAt"`
 }
 
-func sessionsIndexPath() string {
-	return filepath.Join(util.GlobalDir(""), "sessions", "sessions.json")
+func supervisorUpdatedAtMs(stamp string) int64 {
+	if stamp == "" {
+		return 0
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.RFC3339} {
+		if parsed, err := time.Parse(layout, stamp); err == nil {
+			return parsed.UnixMilli()
+		}
+	}
+	if ms, err := strconv.ParseInt(stamp, 10, 64); err == nil {
+		return ms
+	}
+	return 0
 }
 
 func readSupervisorSessionIndex() []supervisorSessionMeta {
-	data, err := os.ReadFile(sessionsIndexPath())
-	if err != nil {
-		return nil
-	}
-	var rows []supervisorSessionMeta
-	if err := json.Unmarshal(data, &rows); err != nil {
-		return nil
+	metas := coresession.SessionStoreSingleton.List(coresession.SessionStoreListOptions{
+		IncludeEmpty: true,
+	})
+	rows := make([]supervisorSessionMeta, 0, len(metas))
+	for _, meta := range metas {
+		updated := supervisorUpdatedAtMs(meta.UpdatedAt)
+		if updated == 0 {
+			updated = supervisorUpdatedAtMs(meta.DateCreated)
+		}
+		rows = append(rows, supervisorSessionMeta{
+			SessionID:          meta.SessionID,
+			Title:              meta.Title,
+			WorkspaceDirectory: meta.WorkspaceDirectory,
+			UpdatedAt:          updated,
+		})
 	}
 	return rows
 }
 
 func supervisorSessionMetaOf(sessionID string) *supervisorSessionMeta {
-	for _, row := range readSupervisorSessionIndex() {
-		if row.SessionID == sessionID {
-			copy := row
-			return &copy
-		}
-	}
-	legacy := filepath.Join(util.GlobalDir(""), "sessions", sessionID+".json")
-	data, err := os.ReadFile(legacy)
-	if err != nil {
+	meta := coresession.SessionStoreSingleton.GetMeta(sessionID)
+	if meta == nil {
 		return nil
 	}
-	var meta supervisorSessionMeta
-	if err := json.Unmarshal(data, &meta); err != nil || meta.SessionID != sessionID {
-		return nil
+	updated := supervisorUpdatedAtMs(meta.UpdatedAt)
+	if updated == 0 {
+		updated = supervisorUpdatedAtMs(meta.DateCreated)
 	}
-	return &meta
+	return &supervisorSessionMeta{
+		SessionID:          meta.SessionID,
+		Title:              meta.Title,
+		WorkspaceDirectory: meta.WorkspaceDirectory,
+		UpdatedAt:          updated,
+	}
 }
 
 func supervisorSessionDelete(sessionID string) {
-	dir := filepath.Join(util.GlobalDir(""), "sessions")
-	_ = os.Remove(filepath.Join(dir, sessionID+".json"))
-	_ = os.RemoveAll(filepath.Join(dir, sessionID))
-	rows := readSupervisorSessionIndex()
-	kept := make([]supervisorSessionMeta, 0, len(rows))
-	for _, row := range rows {
-		if row.SessionID != sessionID {
-			kept = append(kept, row)
-		}
-	}
-	if data, err := json.Marshal(kept); err == nil {
-		_ = os.MkdirAll(dir, 0o755)
-		_ = os.WriteFile(sessionsIndexPath(), data, 0o644)
-	}
+	coresession.SessionStoreSingleton.Delete(sessionID, true)
 }
 
 type acpWorkerEntry struct {

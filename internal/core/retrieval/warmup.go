@@ -103,7 +103,7 @@ func WarmRetrieval(ctx context.Context, workspaceDir string) bool {
 		return false
 	}
 
-	maxFiles := util.ParseEnvNumber("TNT_AUTO_INDEX_MAX_FILES", DefaultAutoIndexMaxFiles)
+	maxFiles := util.ParseEnvNumber(os.Getenv("TNT_AUTO_INDEX_MAX_FILES"), DefaultAutoIndexMaxFiles)
 	delayMs := parseDelayMs(envString("TNT_AUTO_INDEX_DELAY_MS"))
 	start := func() {
 		service := GetRetrievalService(ctx, workspaceDir)

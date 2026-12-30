@@ -8,8 +8,8 @@ import (
 
 	"github.com/charmbracelet/bubbletea"
 
-	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 )
 
 // ChatBridge 是 TUI 与聊天状态机之间的回调集合；wire 包用 hooks.UseChat 实现。
@@ -32,6 +32,10 @@ type ChatBridge struct {
 	CommandInputCancel func(requestID string)
 	// Updates 在有状态变化时发出信号（容量 1，非阻塞）；nil 时退回定时轮询。
 	Updates <-chan struct{}
+	// OpenScreen 打开导航屏幕（由 TUI 模型实现）。
+	OpenScreen func(id string)
+	// ShowStatusMessage 显示会过期的状态消息（由 TUI 模型实现）。
+	ShowStatusMessage func(message string)
 }
 
 // ChatBridgeFactory 由 wire 包装配。
@@ -78,6 +82,10 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 		bridge = ChatBridgeFactory(props)
 	}
 	model := &chatTUIModel{props: props, chat: chat, bridge: bridge}
+	if bridge != nil {
+		bridge.OpenScreen = chat.OpenScreen
+		bridge.ShowStatusMessage = chat.SetStatusMessage
+	}
 	chat.OnSubmit = func(text string) {
 		if bridge != nil && bridge.Submit != nil {
 			bridge.Submit(text)
@@ -139,11 +147,15 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.chat.OnInterrupt()
 				return m, nil
 			}
+			if m.chat.InputBuffer != "" {
+				m.chat.ClearInput()
+				return m, nil
+			}
 			if time.Since(m.lastCtrlC) <= time.Second {
 				return m, tea.Quit
 			}
 			m.lastCtrlC = time.Now()
-			m.chat.StatusMessage = "Press Ctrl+C again to exit"
+			m.chat.SetStatusMessage("Press Ctrl+C again to exit")
 			return m, nil
 		}
 		input, key := keyMsgToLo18(msg)
@@ -187,6 +199,7 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		return " ", lo18Key{Input: " "}
 	case tea.KeyEnter:
 		key.Return = true
+		key.Meta = msg.Alt
 	case tea.KeyEsc:
 		key.Escape = true
 	case tea.KeyBackspace, tea.KeyCtrlH:
@@ -201,6 +214,10 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.LeftArrow = true
 	case tea.KeyRight:
 		key.RightArrow = true
+	case tea.KeyHome:
+		key.Home = true
+	case tea.KeyEnd:
+		key.End = true
 	case tea.KeyTab:
 		key.Tab = true
 	case tea.KeyShiftTab:
@@ -210,8 +227,8 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.PageUp = true
 	case tea.KeyPgDown:
 		key.PageDown = true
-	case tea.KeyEnd:
-		key.CtrlEnd = true
+	case tea.KeyCtrlO:
+		return "o", lo18Key{Input: "o", Ctrl: true}
 	case tea.KeyCtrlU:
 		return "u", lo18Key{Input: "u", Ctrl: true}
 	case tea.KeyCtrlQ:
