@@ -109,16 +109,16 @@ func carryLeftBranch(sessionID string, fromLeafID *string, leaving []string, car
 	if !ok {
 		return nil, i18n.T("tree.noSession", nil), true
 	}
-	// shortcut: Go 的 ChatHistoryItem 不携带 messageId，离开的分支对应叶子链最后 len(leaving) 条
-	// （AbandonedIDS 返回的正是该链在公共祖先之后的条目）；落盘后若条目带 id 可按 id 过滤。
-	if len(leaving) == 0 || len(chain) == 0 {
-		return nil, "", false
+	wanted := map[string]bool{}
+	for _, id := range leaving {
+		wanted[id] = true
 	}
-	start := len(chain) - len(leaving)
-	if start < 0 {
-		start = 0
+	items := make([]core.ChatHistoryItem, 0, len(leaving))
+	for _, item := range chain {
+		if item.MessageID != "" && wanted[item.MessageID] {
+			items = append(items, item)
+		}
 	}
-	items := chain[start:]
 	if len(items) == 0 {
 		return nil, "", false
 	}

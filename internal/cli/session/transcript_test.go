@@ -116,14 +116,55 @@ func TestTranscript(t *testing.T) {
 	})
 
 	t.Run("keeps a copied item's id when a replace follows an update", func(t *testing.T) {
-		t.Skip("skip: Go transcript 无 messageId 字段（shortcut 见 core/session/transcript.go）；携带 id 的复制条目路径不可测")
+		transcript := coresession.NewTranscript()
+		original := transcriptItem("one", "assistant")
+		transcript.Append(original)
+		id := transcript.EntriesSnapshot()[0].ID
+
+		// updateToolCallState 做的是"复制条目并保留被替换条目的 id"；丢了 id 每次更新
+		// 都会被 store 当成一条新消息，从而重写整段历史。
+		copyItem := transcript.Snapshot(coresession.SnapshotOptions{})[0]
+		copyItem.MessageID = id
+		transcript.Replace([]core.ChatHistoryItem{copyItem}, "sync")
+
+		if got := transcript.EntriesSnapshot()[0].ID; got != id {
+			t.Fatalf("entry id = %q, want %q", got, id)
+		}
+		if got := transcript.Snapshot(coresession.SnapshotOptions{})[0].MessageID; got != id {
+			t.Fatalf("snapshot item messageId = %q, want %q", got, id)
+		}
 	})
 
 	t.Run("gives two copies with one carried id distinct ids", func(t *testing.T) {
-		t.Skip("skip: Go ChatHistoryItem 无 messageId 字段（shortcut 见 core/session/transcript.go）")
+		transcript := coresession.NewTranscript()
+		first := transcriptItem("a", "assistant")
+		first.MessageID = "msg-5"
+		second := transcriptItem("b", "assistant")
+		second.MessageID = "msg-5"
+
+		transcript.Replace([]core.ChatHistoryItem{first, second}, "load")
+		entries := transcript.EntriesSnapshot()
+
+		if entries[0].ID != "msg-5" {
+			t.Fatalf("ids[0] = %q, want msg-5", entries[0].ID)
+		}
+		if entries[1].ID == "msg-5" {
+			t.Fatalf("ids[1] = %q, want a fresh id", entries[1].ID)
+		}
 	})
 
 	t.Run("reuses a carried message id on reload", func(t *testing.T) {
-		t.Skip("skip: Go ChatHistoryItem 无 messageId 字段（shortcut 见 core/session/transcript.go）")
+		transcript := coresession.NewTranscript()
+		carried := transcriptItem("persisted", "user")
+		carried.MessageID = "msg-7"
+
+		entry := transcript.Append(carried)
+		if entry.ID != "msg-7" {
+			t.Fatalf("entry.id = %q, want msg-7", entry.ID)
+		}
+		next := transcript.Append(transcriptItem("next", "user"))
+		if next.ID != "msg-8" {
+			t.Fatalf("next.id = %q, want msg-8", next.ID)
+		}
 	})
 }

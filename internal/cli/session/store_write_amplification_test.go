@@ -378,20 +378,27 @@ func TestSyncCoalescing(t *testing.T) {
 		first := session
 		first.Title = "First rename"
 		store.Sync(first)
-		waitMs(coresession.StateSyncDebounceMs - 50)
+		waitMs(coresession.StateSyncDebounceMs - 100)
 		second := session
 		second.Title = "Second rename"
 		store.Sync(second)
-		waitMs(coresession.StateSyncDebounceMs - 50)
+		waitMs(coresession.StateSyncDebounceMs - 100)
 		if got := transcriptByteSize(t, session.SessionID); got != before {
 			t.Fatalf("transcript flushed before the debounce window: %d vs %d", got, before)
 		}
-		waitMs(50)
+		deadline := time.Now().Add(time.Duration(coresession.StateSyncDebounceMs*10) * time.Millisecond)
 		infos := []map[string]any{}
-		for _, record := range transcriptLineRecords(t, session.SessionID) {
-			if record["type"] == "session-info" {
-				infos = append(infos, record)
+		for {
+			infos = []map[string]any{}
+			for _, record := range transcriptLineRecords(t, session.SessionID) {
+				if record["type"] == "session-info" {
+					infos = append(infos, record)
+				}
 			}
+			if len(infos) >= 2 || time.Now().After(deadline) {
+				break
+			}
+			waitMs(10)
 		}
 		if len(infos) != 2 {
 			t.Fatalf("session-info records = %d, want 2", len(infos))

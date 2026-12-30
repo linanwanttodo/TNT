@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -205,6 +207,20 @@ func (m *SessionManager) UpdateTitle(title string) {
 	SaveSession()
 }
 
+// UpdateCurrent 原地修改当前会话字段并保存（TS getCurrentSession 返回活对象引用）。
+func (m *SessionManager) UpdateCurrent(mutate func(*core.Session)) {
+	m.mu.Lock()
+	if m.currentSession == nil {
+		m.mu.Unlock()
+		m.GetCurrentSession()
+		m.mu.Lock()
+	}
+	mutate(m.currentSession)
+	m.historyGeneration++
+	m.mu.Unlock()
+	SaveSession()
+}
+
 // Clear 清空当前会话状态。
 func (m *SessionManager) Clear() {
 	m.mu.Lock()
@@ -386,6 +402,7 @@ func (m *SessionManager) recordAgentUsageRowLocked(cost float64, usage core.Usag
 
 // NoteUnreportedUsage 记录一次拿不到用量的请求。
 func (m *SessionManager) NoteUnreportedUsage() {
+	m.GetCurrentSession()
 	m.mu.Lock()
 	m.sessionUsage.UnreportedUsageRequests++
 	if m.currentSession != nil {
@@ -880,10 +897,9 @@ func GetSessionOutputStyle() string {
 
 // SetSessionOutputStyle 设置或清除输出风格。
 func SetSessionOutputStyle(name string) {
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
-	session.OutputStyle = strings.TrimSpace(name)
-	manager.UpdateHistory(session.History)
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		session.OutputStyle = strings.TrimSpace(name)
+	})
 }
 
 // GetSessionPromptProfile 返回会话提示词 profile。
@@ -893,10 +909,9 @@ func GetSessionPromptProfile() string {
 
 // SetSessionPromptProfile 设置或清除提示词 profile。
 func SetSessionPromptProfile(name string) {
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
-	session.PromptProfile = strings.TrimSpace(name)
-	manager.UpdateHistory(session.History)
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		session.PromptProfile = strings.TrimSpace(name)
+	})
 }
 
 // GetSessionActiveTeam 返回本会话激活的团队名。
@@ -906,10 +921,9 @@ func GetSessionActiveTeam() string {
 
 // SetSessionActiveTeam 设置或清除激活的团队。
 func SetSessionActiveTeam(name string) {
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
-	session.ActiveTeam = strings.TrimSpace(name)
-	manager.UpdateHistory(session.History)
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		session.ActiveTeam = strings.TrimSpace(name)
+	})
 }
 
 // SetSessionChatModel 记录会话当前聊天模型并立即持久化。
@@ -945,36 +959,37 @@ func GetSessionTeamModelOverride(memberName string) string {
 func SetSessionTeamModelOverride(memberName, modelName string) {
 	member := strings.TrimSpace(memberName)
 	model := strings.TrimSpace(modelName)
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
-	next := map[string]string{}
-	for key, value := range session.TeamModelOverrides {
-		next[key] = value
-	}
-	next[member] = model
-	session.TeamModelOverrides = next
-	manager.UpdateHistory(session.History)
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		next := map[string]string{}
+		for key, value := range session.TeamModelOverrides {
+			next[key] = value
+		}
+		next[member] = model
+		session.TeamModelOverrides = next
+	})
 }
 
 // ClearSessionTeamModelOverride 移除一个成员或全部成员覆盖；保留空对象。
 func ClearSessionTeamModelOverride(memberName string) {
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
-	if session.TeamModelOverrides == nil {
+	if GetSessionManager().GetCurrentSession().TeamModelOverrides == nil {
 		return
 	}
-	if strings.TrimSpace(memberName) == "" {
-		session.TeamModelOverrides = map[string]string{}
-	} else {
-		next := map[string]string{}
-		for key, value := range session.TeamModelOverrides {
-			if key != strings.TrimSpace(memberName) {
-				next[key] = value
-			}
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		if session.TeamModelOverrides == nil {
+			return
 		}
-		session.TeamModelOverrides = next
-	}
-	manager.UpdateHistory(session.History)
+		if strings.TrimSpace(memberName) == "" {
+			session.TeamModelOverrides = map[string]string{}
+		} else {
+			next := map[string]string{}
+			for key, value := range session.TeamModelOverrides {
+				if key != strings.TrimSpace(memberName) {
+					next[key] = value
+				}
+			}
+			session.TeamModelOverrides = next
+		}
+	})
 }
 
 const (
@@ -1003,23 +1018,66 @@ type teamRunScopeValue struct {
 
 type teamRunScopeKey struct{}
 
+// goroutine 作用域栈模拟 TS 的 AsyncLocalStorage：Go 没有环境上下文，
+// 而调用方（以及 get 系列函数）多数不传 ctx，只能按 goroutine 记住当前运行作用域。
+var (
+	teamRunScopeMu  sync.Mutex
+	goroutineScopes = map[int64][]*teamRunScopeValue{}
+)
+
+func currentGoroutineID() int64 {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	fields := strings.Fields(string(buf[:n]))
+	if len(fields) >= 2 {
+		if id, err := strconv.ParseInt(fields[1], 10, 64); err == nil {
+			return id
+		}
+	}
+	return 0
+}
+
 // RunInTeamRunScope 在团队运行作用域下运行任务。
 func RunInTeamRunScope[T any](ctx context.Context, runID string, task func(context.Context) T) T {
 	sessionID := GetSessionManager().GetCurrentSession().SessionID
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return task(context.WithValue(ctx, teamRunScopeKey{}, &teamRunScopeValue{runID: runID, sessionID: sessionID}))
+	scope := &teamRunScopeValue{runID: runID, sessionID: sessionID}
+	gid := currentGoroutineID()
+	teamRunScopeMu.Lock()
+	goroutineScopes[gid] = append(goroutineScopes[gid], scope)
+	teamRunScopeMu.Unlock()
+	defer func() {
+		teamRunScopeMu.Lock()
+		stack := goroutineScopes[gid]
+		if len(stack) > 0 {
+			stack = stack[:len(stack)-1]
+		}
+		if len(stack) == 0 {
+			delete(goroutineScopes, gid)
+		} else {
+			goroutineScopes[gid] = stack
+		}
+		teamRunScopeMu.Unlock()
+	}()
+	return task(context.WithValue(ctx, teamRunScopeKey{}, scope))
 }
 
 func currentTeamRunScope(ctx context.Context) *teamRunScopeValue {
-	if ctx == nil {
+	if ctx != nil {
+		if value, ok := ctx.Value(teamRunScopeKey{}).(*teamRunScopeValue); ok {
+			return value
+		}
+	}
+	gid := currentGoroutineID()
+	teamRunScopeMu.Lock()
+	defer teamRunScopeMu.Unlock()
+	stack := goroutineScopes[gid]
+	if len(stack) == 0 {
 		return nil
 	}
-	if value, ok := ctx.Value(teamRunScopeKey{}).(*teamRunScopeValue); ok {
-		return value
-	}
-	return nil
+	return stack[len(stack)-1]
 }
 
 // SubscribeTeamRunChanges 订阅账本变更；返回取消函数。
@@ -1073,6 +1131,11 @@ func notifyTeamRunsChanged(sessionID string, teamRuns []core.TeamRunRecord) {
 
 func mutateTeamRuns(mutate func(runs []core.TeamRunRecord) []core.TeamRunRecord, targetSessionID string) {
 	scopedSessionID := targetSessionID
+	if scopedSessionID == "" {
+		if scope := currentTeamRunScope(nil); scope != nil {
+			scopedSessionID = scope.sessionID
+		}
+	}
 	session := GetSessionManager().GetCurrentSession()
 	if scopedSessionID != "" {
 		loaded := LoadSessionByID(scopedSessionID)
@@ -1087,7 +1150,13 @@ func mutateTeamRuns(mutate func(runs []core.TeamRunRecord) []core.TeamRunRecord,
 	}
 	session.TeamRuns = next
 	if scopedSessionID != "" {
-		SessionStoreSingleton.Sync(GetSessionPersistenceSnapshot(session))
+		manager := GetSessionManager()
+		manager.mu.Lock()
+		if current := manager.currentSession; current != nil && current.SessionID == session.SessionID {
+			current.TeamRuns = next
+		}
+		manager.mu.Unlock()
+		_ = SessionStoreSingleton.Sync(GetSessionPersistenceSnapshot(session))
 	} else {
 		GetSessionManager().mu.Lock()
 		if current := GetSessionManager().currentSession; current != nil {
@@ -1102,13 +1171,28 @@ func mutateTeamRuns(mutate func(runs []core.TeamRunRecord) []core.TeamRunRecord,
 // GetTeamRunSessionID 返回某次运行所属会话 id。
 func GetTeamRunSessionID(runID string) string {
 	teamRunMu.Lock()
-	defer teamRunMu.Unlock()
-	return teamRunSessions[runID]
+	owner := teamRunSessions[runID]
+	teamRunMu.Unlock()
+	if owner != "" {
+		return owner
+	}
+	if scope := currentTeamRunScope(nil); scope != nil {
+		return scope.sessionID
+	}
+	return ""
 }
 
 // GetTeamBriefs 返回某次运行的简报。
 func GetTeamBriefs(runID string) []core.TeamBrief {
-	session := GetSessionManager().GetCurrentSession()
+	var session core.Session
+	if scope := currentTeamRunScope(nil); scope != nil {
+		if loaded := LoadSessionByID(scope.sessionID); loaded != nil {
+			session = *loaded
+		}
+	}
+	if session.SessionID == "" {
+		session = GetSessionManager().GetCurrentSession()
+	}
 	for _, run := range session.TeamRuns {
 		if run.RunID == runID {
 			return append([]core.TeamBrief{}, run.Briefs...)
@@ -1492,6 +1576,9 @@ func BeginTeamRun(options BeginTeamRunOptions) core.TeamRunRecord {
 		RememberTeamWorkflowGraph(run.RunID, *options.WorkflowGraph)
 	}
 	sessionID := GetSessionManager().GetCurrentSession().SessionID
+	if scope := currentTeamRunScope(nil); scope != nil {
+		sessionID = scope.sessionID
+	}
 	mutateTeamRuns(func(runs []core.TeamRunRecord) []core.TeamRunRecord {
 		return append(runs, run)
 	}, sessionID)
@@ -1508,14 +1595,22 @@ func GetSessionTeamRuns() []core.TeamRunRecord {
 	return cloneTeamRuns(runs)
 }
 
-// GetCurrentTeamRunID 返回当前运行 id。
+// GetCurrentTeamRunID 返回当前运行 id。sessionID 为空时优先取当前运行作用域。
 func GetCurrentTeamRunID(sessionID string) string {
-	teamRunMu.Lock()
-	defer teamRunMu.Unlock()
+	scope := currentTeamRunScope(nil)
+	if scope != nil && sessionID == "" {
+		return scope.runID
+	}
 	target := sessionID
 	if target == "" {
-		target = GetSessionManager().GetSessionID()
+		if scope != nil {
+			target = scope.sessionID
+		} else {
+			target = GetSessionManager().GetSessionID()
+		}
 	}
+	teamRunMu.Lock()
+	defer teamRunMu.Unlock()
 	return currentTeamRunIDs[target]
 }
 
@@ -1568,11 +1663,11 @@ func StartTeamMemberRun(runID, memberName, model string) {
 
 // FinishTeamMemberRunOutcome 是成员结束结果。
 type FinishTeamMemberRunOutcome struct {
-	Success           bool
+	Report            *string
 	SubagentSessionID string
 	Error             string
+	Success           bool
 	Cancelled         bool
-	Report            *string
 }
 
 // FinishTeamMemberRun 记录成员结束。
@@ -1708,25 +1803,25 @@ func settleStaleTeamRuns(runs []core.TeamRunRecord, activeRunID string) []core.T
 
 // SetSessionGoal 设置或清除会话目标（目标改变时重置目标生命周期）。
 func SetSessionGoal(goal string) {
-	manager := GetSessionManager()
-	session := manager.GetCurrentSession()
 	normalized := strings.TrimSpace(goal)
-	previous := strings.TrimSpace(session.Goal)
-	session.Goal = normalized
-	if normalized != previous {
-		session.GoalState = nil
-	}
-	manager.UpdateHistory(session.History)
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		previous := strings.TrimSpace(session.Goal)
+		session.Goal = normalized
+		if normalized != previous {
+			session.GoalState = nil
+		}
+	})
 }
 
-// GetLiveSession 返回本进程正在运行的活动会话。
+// GetLiveSession 返回本进程正在运行的活动会话（指向管理器持有的活对象）。
 func GetLiveSession(sessionID string) *core.Session {
 	manager := GetSessionManager()
-	if !manager.HasSession() || manager.GetSessionID() != sessionID {
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	if manager.currentSession == nil || manager.currentSession.SessionID != sessionID {
 		return nil
 	}
-	current := manager.GetCurrentSession()
-	return &current
+	return manager.currentSession
 }
 
 // PersistSessionGoalState 持久化目标生命周期（nil 表示清除）。
@@ -1739,10 +1834,7 @@ func PersistSessionGoalState(sessionID string, goalState *core.SessionGoalState)
 		return
 	}
 	session.GoalState = goalState
-	if err := SessionStoreSingleton.withWriteLease(sessionID, func() error {
-		SessionStoreSingleton.Sync(*session)
-		return nil
-	}); err != nil {
+	if err := SessionStoreSingleton.Sync(*session); err != nil {
 		coreutil.Logger.Error("Error persisting goal state:", err)
 	}
 }

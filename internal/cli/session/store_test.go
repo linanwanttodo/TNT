@@ -785,12 +785,10 @@ func TestSessionStore(t *testing.T) {
 		store.EnsureSession(session, coresession.EnsureSessionOptions{PersistEmpty: true})
 		over := session
 		over.History = []core.ChatHistoryItem{first, storeAssistant(strings.Repeat("y", 500))}
-		store.Sync(over)
-		// Go 的 Sync 吞掉内部错误（见 14.2 store.go）；可见历史仍不得超过上限这一安全属性由超过
-		// 上限后不保留新历史观察：加载后历史仍是原历史或已压缩后的有界内容。
-		loaded := mustLoad(t, session.SessionID)
-		if len(loaded.Session.History) > 1 {
-			t.Fatalf("over-cap history kept %d entries, want <= 1", len(loaded.Session.History))
+		err := store.Sync(over)
+		var storeErr *coresession.SessionStoreError
+		if !errors.As(err, &storeErr) || storeErr.Code != coresession.StoreErrTooLarge {
+			t.Fatalf("err = %v, want TOO_LARGE (TS: expect(...).toThrow({code:'TOO_LARGE'}))", err)
 		}
 	})
 

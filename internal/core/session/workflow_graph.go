@@ -123,11 +123,11 @@ type WorkflowDisplayFill struct {
 
 // ToolCallCreateWorkflowDisplay 是 create_workflow 显示包装；ok 是运行自身结果。
 type ToolCallCreateWorkflowDisplay struct {
-	Kind           string                                `json:"kind"`
-	OK             bool                                  `json:"ok"`
-	ErrorCount     int                                   `json:"errorCount"`
-	Diagnostics    []WorkflowDiagnostic                  `json:"diagnostics"`
 	CausalityGraph *ToolCallCreateWorkflowCausalityGraph `json:"causalityGraph,omitempty"`
-	Truncated      bool                                  `json:"truncated,omitempty"`
 	Fill           *WorkflowDisplayFill                  `json:"fill,omitempty"`
+	Kind           string                                `json:"kind"`
+	Diagnostics    []WorkflowDiagnostic                  `json:"diagnostics"`
+	ErrorCount     int                                   `json:"errorCount"`
+	OK             bool                                  `json:"ok"`
+	Truncated      bool                                  `json:"truncated,omitempty"`
 }

@@ -103,6 +103,10 @@ func PrepareTurn(ctx context.Context, options PrepareTurnOptions) PreparedTurn {
 			}}, session.History...)
 		}
 	}
+	if options.Session != nil {
+		// TS 原地 unshift 调用方传入的 session.history，调用方随后能看到种子消息。
+		options.Session.History = session.History
+	}
 	if options.InitializeChatHistory {
 		if services, ok := engine.TryEngineServices(ctx); ok && services.ChatHistory != nil {
 			if initializer, ok := services.ChatHistory.(interface {

@@ -138,12 +138,31 @@ func (t *SessionTreeTracker) Has(id string) bool {
 	return ok
 }
 
+// MessageIDOf 返回条目携带的 messageId（空串表示没有）。
+func MessageIDOf(item core.ChatHistoryItem) string {
+	if item.MessageID != "" {
+		return item.MessageID
+	}
+	return ""
+}
+
 // Seed 把作为可见历史到达、从未成为节点的条目串成链。
-// shortcut: Go 条目无 messageId，仅靠 store 显式提供的 id 路径（message/replace）；
-// seed 无法从条目本身取 id，跳过（TS 中无 id 的条目同样跳过）。
 func (t *SessionTreeTracker) Seed(history []core.ChatHistoryItem, timestamp string) {
-	_ = history
-	_ = timestamp
+	parent := t.currentLeaf
+	for _, item := range history {
+		id := MessageIDOf(item)
+		if id == "" {
+			continue
+		}
+		if _, ok := t.entries[id]; ok {
+			t.update(id, item, &timestamp)
+		} else {
+			t.add(id, parent, item, timestamp)
+		}
+		value := id
+		parent = &value
+	}
+	t.currentLeaf = parent
 }
 
 // Message 记录一条 message 记录；parentID 为 nil 时挂到当前叶子。
@@ -172,9 +191,13 @@ func (t *SessionTreeTracker) Patch(id string, item core.ChatHistoryItem) {
 // Replace 用替换链的可见历史替换当前链（压缩、快照、导入）。
 func (t *SessionTreeTracker) Replace(history []core.ChatHistoryItem, timestamp string, ids []string) {
 	parent := t.currentLeaf
-	if len(ids) > 0 {
-		if entry, ok := t.entries[ids[0]]; ok {
+	for index := 1; index < len(history) && index < len(ids); index++ {
+		if ids[index] == "" {
+			continue
+		}
+		if entry, ok := t.entries[ids[index]]; ok {
 			parent = entry.parentID
+			break
 		}
 	}
 	previous := parent

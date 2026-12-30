@@ -155,10 +155,10 @@ func (e *SessionLeaseError) ErrorCode() string { return string(StoreErrLeased) }
 // SessionStoreListOptions 是列表过滤参数。
 type SessionStoreListOptions struct {
 	Cwd              *string
+	ParentSessionID  *string
 	Limit            int
 	Offset           int
 	IncludeSubagents bool
-	ParentSessionID  *string
 	IncludeEmpty     bool
 	IncludeArchived  bool
 	ExcludeLeased    bool
@@ -305,6 +305,48 @@ func ensureMessageIDMap(item map[string]any) string {
 	id := "msg-" + uuid.NewString()
 	item["messageId"] = id
 	return id
+}
+
+// messageIdentityKey 忽略身份、时间戳与工具状态，得到"同一条消息"的内容指纹。
+// Go 值拷贝无法像 TS 那样把 messageId 挂在原对象上一路传递，缺失 id 的副本靠它认回原条目。
+func messageIdentityKey(item map[string]any) string {
+	copied := make(map[string]any, len(item))
+	for key, value := range item {
+		if key == "messageId" || key == "messageTimestamp" || key == "toolCallStates" {
+			continue
+		}
+		copied[key] = value
+	}
+	return canonicalJSON(copied)
+}
+
+func resolveMissingMessageIDs(next, previous []map[string]any) {
+	prevIDs := make([]string, len(previous))
+	prevKeys := make([]string, len(previous))
+	for index, item := range previous {
+		prevIDs[index] = ensureMessageIDMap(item)
+		prevKeys[index] = messageIdentityKey(item)
+	}
+	used := make([]bool, len(previous))
+	for index, item := range next {
+		if current, ok := item["messageId"].(string); ok && current != "" {
+			continue
+		}
+		key := messageIdentityKey(item)
+		if index < len(previous) && !used[index] && prevKeys[index] == key {
+			item["messageId"] = prevIDs[index]
+			used[index] = true
+			continue
+		}
+		for candidate := range previous {
+			if used[candidate] || prevKeys[candidate] != key {
+				continue
+			}
+			item["messageId"] = prevIDs[candidate]
+			used[candidate] = true
+			break
+		}
+	}
 }
 
 func normalizeItemForPersistMap(item map[string]any) map[string]any {
@@ -1089,6 +1131,7 @@ func projectRecords(records []map[string]any, base *snapshotFile) (projectionRes
 				compactionIDs[id] = true
 			}
 		}
+		tree.Seed(mapsToItems(base.History), base.Timestamp)
 	}
 	rebuildIndex()
 	for _, record := range records {
@@ -1595,9 +1638,13 @@ func (s *SessionStore) EnsureSession(session core.Session, options EnsureSession
 		return nil
 	}
 	meta := s.buildMeta(session, source, nil, metaOverrides{})
+	bound := normalizeHistoryForPersistMaps(itemsToMaps(session.History))
+	for _, item := range bound {
+		ensureMessageIDMap(item)
+	}
 	s.mu.Lock()
 	s.bound[session.SessionID] = &boundSession{
-		history:              normalizeHistoryForPersistMaps(itemsToMaps(session.History)),
+		history:              bound,
 		scalars:              scalarOf(session),
 		meta:                 meta,
 		origin:               "v2",
@@ -1974,7 +2021,14 @@ func (s *SessionStore) checkoutLocked(session core.Session, options SessionCheck
 	}
 	tree := s.replayTree(transcriptPath, true)
 	leafID := migratedTarget(tree, options.LeafID)
-	path, ok := tree.HistoryAt(leafID)
+	var path []core.ChatHistoryItem
+	ok := true
+	if leafID == nil {
+		// leafId:null 是"清空可见历史"的显式请求，不是"当前位置"。
+		path = []core.ChatHistoryItem{}
+	} else {
+		path, ok = tree.HistoryAt(leafID)
+	}
 	if !ok {
 		label := "(empty)"
 		if options.LeafID != nil {
@@ -2051,9 +2105,9 @@ func mapValues(history []map[string]any) []core.ChatHistoryItem {
 	return items
 }
 
-// Sync 持久化一个活动会话。
-func (s *SessionStore) Sync(session core.Session) {
-	_ = s.syncInternal(session, false)
+// Sync 持久化一个活动会话；租约冲突、过期快照与超限都会作为错误返回给调用方。
+func (s *SessionStore) Sync(session core.Session) error {
+	return s.syncInternal(session, false)
 }
 
 // FlushPending 立即写出指定会话（空串表示全部）的延迟状态与限流 meta。
@@ -2138,6 +2192,7 @@ func (s *SessionStore) syncLocked(session core.Session, force bool) error {
 	}
 	timestamp := nowISO()
 	live := itemsToMaps(session.History)
+	resolveMissingMessageIDs(live, previous.history)
 	for _, item := range live {
 		ensureMessageIDMap(item)
 	}
@@ -3108,6 +3163,14 @@ func (s *SessionStore) createFromSession(session core.Session, source SessionSou
 	records := []map[string]any{header}
 	var parentID any
 	compactionIDs := map[string]bool{}
+	for index := range session.History {
+		if session.History[index].MessageID == "" {
+			session.History[index].MessageID = "msg-" + uuid.NewString()
+		}
+		if session.History[index].MessageTimestamp == "" {
+			session.History[index].MessageTimestamp = timestamp
+		}
+	}
 	history := itemsToMaps(session.History)
 	for _, item := range history {
 		ensureMessageIDMap(item)

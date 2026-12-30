@@ -529,15 +529,15 @@ type ContextItemUri struct {
 }
 
 type ContextItem struct {
+	URI         *ContextItemUri `json:"uri,omitempty"`
 	Content     string          `json:"content"`
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
+	Icon        string          `json:"icon,omitempty"`
+	Status      string          `json:"status,omitempty"`
 	Editing     bool            `json:"editing,omitempty"`
 	Editable    bool            `json:"editable,omitempty"`
-	Icon        string          `json:"icon,omitempty"`
-	URI         *ContextItemUri `json:"uri,omitempty"`
 	Hidden      bool            `json:"hidden,omitempty"`
-	Status      string          `json:"status,omitempty"`
 }
 
 type ContextItemWithID struct {
@@ -640,6 +640,10 @@ type ChatHistoryItem struct {
 	AppliedRules         []RuleMetadata        `json:"appliedRules,omitempty"`
 	ConversationSummary  string                `json:"conversationSummary,omitempty"`
 	CompactionCheckpoint *CompactionCheckpoint `json:"compactionCheckpoint,omitempty"`
+	// MessageID 与 MessageTimestamp 是 transcript/store 附加在消息上的稳定身份与时间戳
+	// （TS 里通过运行时附加属性挂在对象上）。
+	MessageID        string `json:"messageId,omitempty"`
+	MessageTimestamp string `json:"messageTimestamp,omitempty"`
 }
 
 // ToastType 是通知类型。
@@ -685,37 +689,30 @@ type ILLMLogger interface {
 
 // LLMOptions 是模型实例的配置。
 type LLMOptions struct {
+	Logger                       ILLMLogger                          `json:"-"`
+	AutocompleteOptions          *TabAutocompleteOptions             `json:"autocompleteOptions,omitempty"`
+	CompletionOptions            *CompletionOptions                  `json:"completionOptions,omitempty"`
+	RequestOptions               *RequestOptions                     `json:"requestOptions,omitempty"`
+	PromptTemplates              map[string]PromptTemplate           `json:"promptTemplates,omitempty"`
+	TemplateMessages             func(messages []ChatMessage) string `json:"-"`
+	LLMRequestHook               func(model, prompt string) any      `json:"-"`
+	EnvSecretLocations           map[string]string                   `json:"envSecretLocations,omitempty"`
+	OnPremProxyURL               *string                             `json:"onPremProxyUrl,omitempty"`
+	CacheBehavior                *CacheBehavior                      `json:"cacheBehavior,omitempty"`
+	Capabilities                 *ModelCapability                    `json:"capabilities,omitempty"`
+	Env                          map[string]any                      `json:"env,omitempty"`
 	Model                        string                              `json:"model"`
 	Title                        string                              `json:"title,omitempty"`
 	UniqueID                     string                              `json:"uniqueId,omitempty"`
 	BaseAgentSystemMessage       string                              `json:"baseAgentSystemMessage,omitempty"`
 	BasePlanSystemMessage        string                              `json:"basePlanSystemMessage,omitempty"`
 	BaseChatSystemMessage        string                              `json:"baseChatSystemMessage,omitempty"`
-	AutocompleteOptions          *TabAutocompleteOptions             `json:"autocompleteOptions,omitempty"`
-	ContextLength                int                                 `json:"contextLength,omitempty"`
-	MaxStopWords                 int                                 `json:"maxStopWords,omitempty"`
-	CompletionOptions            *CompletionOptions                  `json:"completionOptions,omitempty"`
-	RequestOptions               *RequestOptions                     `json:"requestOptions,omitempty"`
 	Template                     TemplateType                        `json:"template,omitempty"`
-	PromptTemplates              map[string]PromptTemplate           `json:"promptTemplates,omitempty"`
-	TemplateMessages             func(messages []ChatMessage) string `json:"-"`
-	Logger                       ILLMLogger                          `json:"-"`
-	LLMRequestHook               func(model, prompt string) any      `json:"-"`
 	APIKey                       string                              `json:"apiKey,omitempty"`
 	APIKeyLocation               string                              `json:"apiKeyLocation,omitempty"`
-	EnvSecretLocations           map[string]string                   `json:"envSecretLocations,omitempty"`
 	APIBase                      string                              `json:"apiBase,omitempty"`
-	OnPremProxyURL               *string                             `json:"onPremProxyUrl,omitempty"`
 	AIGatewaySlug                string                              `json:"aiGatewaySlug,omitempty"`
-	CacheBehavior                *CacheBehavior                      `json:"cacheBehavior,omitempty"`
-	Capabilities                 *ModelCapability                    `json:"capabilities,omitempty"`
-	Roles                        []ModelRole                         `json:"roles,omitempty"`
-	UseLegacyCompletionsEndpoint bool                                `json:"useLegacyCompletionsEndpoint,omitempty"`
-	UseResponsesAPI              bool                                `json:"useResponsesApi,omitempty"`
-	StreamOptions                bool                                `json:"streamOptions,omitempty"`
 	EmbeddingID                  string                              `json:"embeddingId,omitempty"`
-	MaxEmbeddingChunkSize        int                                 `json:"maxEmbeddingChunkSize,omitempty"`
-	MaxEmbeddingBatchSize        int                                 `json:"maxEmbeddingBatchSize,omitempty"`
 	AccountID                    string                              `json:"accountId,omitempty"`
 	Deployment                   string                              `json:"deployment,omitempty"`
 	APIVersion                   string                              `json:"apiVersion,omitempty"`
@@ -727,10 +724,17 @@ type LLMOptions struct {
 	Region                       string                              `json:"region,omitempty"`
 	ProjectID                    string                              `json:"projectId,omitempty"`
 	DeploymentID                 string                              `json:"deploymentId,omitempty"`
-	Env                          map[string]any                      `json:"env,omitempty"`
 	SourceFile                   string                              `json:"sourceFile,omitempty"`
-	IsFromAutoDetect             bool                                `json:"isFromAutoDetect,omitempty"`
+	Roles                        []ModelRole                         `json:"roles,omitempty"`
 	ToolOverrides                []ToolOverride                      `json:"toolOverrides,omitempty"`
+	ContextLength                int                                 `json:"contextLength,omitempty"`
+	MaxStopWords                 int                                 `json:"maxStopWords,omitempty"`
+	MaxEmbeddingChunkSize        int                                 `json:"maxEmbeddingChunkSize,omitempty"`
+	MaxEmbeddingBatchSize        int                                 `json:"maxEmbeddingBatchSize,omitempty"`
+	UseLegacyCompletionsEndpoint bool                                `json:"useLegacyCompletionsEndpoint,omitempty"`
+	UseResponsesAPI              bool                                `json:"useResponsesApi,omitempty"`
+	StreamOptions                bool                                `json:"streamOptions,omitempty"`
+	IsFromAutoDetect             bool                                `json:"isFromAutoDetect,omitempty"`
 }
 
 // CustomLLM 是用户自定义模型回调集合。
@@ -1198,28 +1202,28 @@ type RerankerDescription struct {
 
 // TabAutocompleteOptions 是 Tab 自动补全选项。
 type TabAutocompleteOptions struct {
-	Disable                                   bool     `json:"disable"`
+	ExperimentalIncludeClipboard              any      `json:"experimental_includeClipboard"`
+	ExperimentalIncludeRecentlyVisitedRanges  any      `json:"experimental_includeRecentlyVisitedRanges"`
+	ExperimentalIncludeRecentlyEditedRanges   any      `json:"experimental_includeRecentlyEditedRanges"`
+	ExperimentalIncludeDiff                   any      `json:"experimental_includeDiff"`
+	Transform                                 *bool    `json:"transform,omitempty"`
+	UseImports                                *bool    `json:"useImports,omitempty"`
+	ShowWhateverWeHaveAtXMs                   *int     `json:"showWhateverWeHaveAtXMs,omitempty"`
+	Template                                  string   `json:"template,omitempty"`
+	MultilineCompletions                      string   `json:"multilineCompletions"`
+	DisableInFiles                            []string `json:"disableInFiles,omitempty"`
 	MaxPromptTokens                           int      `json:"maxPromptTokens"`
 	DebounceDelay                             int      `json:"debounceDelay"`
 	ModelTimeout                              int      `json:"modelTimeout"`
 	MaxSuffixPercentage                       float64  `json:"maxSuffixPercentage"`
 	PrefixPercentage                          float64  `json:"prefixPercentage"`
-	Transform                                 *bool    `json:"transform,omitempty"`
-	Template                                  string   `json:"template,omitempty"`
-	MultilineCompletions                      string   `json:"multilineCompletions"`
 	SlidingWindowPrefixPercentage             float64  `json:"slidingWindowPrefixPercentage"`
 	SlidingWindowSize                         int      `json:"slidingWindowSize"`
+	Disable                                   bool     `json:"disable"`
 	UseCache                                  bool     `json:"useCache"`
 	OnlyMyCode                                bool     `json:"onlyMyCode"`
 	UseRecentlyEdited                         bool     `json:"useRecentlyEdited"`
 	UseRecentlyOpened                         bool     `json:"useRecentlyOpened"`
-	DisableInFiles                            []string `json:"disableInFiles,omitempty"`
-	UseImports                                *bool    `json:"useImports,omitempty"`
-	ShowWhateverWeHaveAtXMs                   *int     `json:"showWhateverWeHaveAtXMs,omitempty"`
-	ExperimentalIncludeClipboard              any      `json:"experimental_includeClipboard"`
-	ExperimentalIncludeRecentlyVisitedRanges  any      `json:"experimental_includeRecentlyVisitedRanges"`
-	ExperimentalIncludeRecentlyEditedRanges   any      `json:"experimental_includeRecentlyEditedRanges"`
-	ExperimentalIncludeDiff                   any      `json:"experimental_includeDiff"`
 	ExperimentalEnableStaticContextualization bool     `json:"experimental_enableStaticContextualization"`
 }
 
@@ -1441,15 +1445,15 @@ type DefaultContextProvider struct {
 type ExperimentalConfig struct {
 	ContextMenuPrompts            *ContextMenuConfig       `json:"contextMenuPrompts,omitempty"`
 	ModelRoles                    *ExperimentalModelRoles  `json:"modelRoles,omitempty"`
-	DefaultContext                []DefaultContextProvider `json:"defaultContext,omitempty"`
 	PromptPath                    string                   `json:"promptPath,omitempty"`
+	DefaultContext                []DefaultContextProvider `json:"defaultContext,omitempty"`
+	QuickActions                  []QuickActionConfig      `json:"quickActions,omitempty"`
+	ModelContextProtocolServers   []ExperimentalMCPOptions `json:"modelContextProtocolServers,omitempty"`
 	EnableExperimentalTools       bool                     `json:"enableExperimentalTools,omitempty"`
 	CodeMode                      bool                     `json:"codeMode,omitempty"`
 	OnlyUseSystemMessageTools     bool                     `json:"onlyUseSystemMessageTools,omitempty"`
-	QuickActions                  []QuickActionConfig      `json:"quickActions,omitempty"`
 	ReadResponseTTS               bool                     `json:"readResponseTTS,omitempty"`
 	UseChromiumForDocsCrawling    bool                     `json:"useChromiumForDocsCrawling,omitempty"`
-	ModelContextProtocolServers   []ExperimentalMCPOptions `json:"modelContextProtocolServers,omitempty"`
 	UseCurrentFileAsContext       bool                     `json:"useCurrentFileAsContext,omitempty"`
 	CodebaseToolCallingOnly       bool                     `json:"codebaseToolCallingOnly,omitempty"`
 	EnableStaticContextualization bool                     `json:"enableStaticContextualization,omitempty"`
@@ -1464,20 +1468,18 @@ type AnalyticsConfig struct {
 
 // JSONModelDescription 是 config.json 里的模型描述。
 type JSONModelDescription struct {
+	CompletionOptions            *BaseCompletionOptions `json:"completionOptions,omitempty"`
+	Capabilities                 *ModelCapability       `json:"capabilities,omitempty"`
+	RequestOptions               *RequestOptions        `json:"requestOptions,omitempty"`
+	CacheBehavior                *CacheBehavior         `json:"cacheBehavior,omitempty"`
 	Title                        string                 `json:"title"`
 	Provider                     string                 `json:"provider"`
 	UnderlyingProviderName       string                 `json:"underlyingProviderName"`
 	Model                        string                 `json:"model"`
 	APIKey                       string                 `json:"apiKey,omitempty"`
 	APIBase                      string                 `json:"apiBase,omitempty"`
-	ContextLength                int                    `json:"contextLength,omitempty"`
-	MaxStopWords                 int                    `json:"maxStopWords,omitempty"`
 	Template                     TemplateType           `json:"template,omitempty"`
-	CompletionOptions            *BaseCompletionOptions `json:"completionOptions,omitempty"`
-	Capabilities                 *ModelCapability       `json:"capabilities,omitempty"`
 	SystemMessage                string                 `json:"systemMessage,omitempty"`
-	RequestOptions               *RequestOptions        `json:"requestOptions,omitempty"`
-	CacheBehavior                *CacheBehavior         `json:"cacheBehavior,omitempty"`
 	Region                       string                 `json:"region,omitempty"`
 	Profile                      string                 `json:"profile,omitempty"`
 	ModelARN                     string                 `json:"modelArn,omitempty"`
@@ -1487,10 +1489,12 @@ type JSONModelDescription struct {
 	ProjectID                    string                 `json:"projectId,omitempty"`
 	AccountID                    string                 `json:"accountId,omitempty"`
 	AIGatewaySlug                string                 `json:"aiGatewaySlug,omitempty"`
+	DeploymentID                 string                 `json:"deploymentId,omitempty"`
+	ContextLength                int                    `json:"contextLength,omitempty"`
+	MaxStopWords                 int                    `json:"maxStopWords,omitempty"`
 	UseLegacyCompletionsEndpoint bool                   `json:"useLegacyCompletionsEndpoint,omitempty"`
 	UseResponsesAPI              bool                   `json:"useResponsesApi,omitempty"`
 	StreamOptions                bool                   `json:"streamOptions,omitempty"`
-	DeploymentID                 string                 `json:"deploymentId,omitempty"`
 	IsFromAutoDetect             bool                   `json:"isFromAutoDetect,omitempty"`
 }
 
@@ -1646,8 +1650,8 @@ type PackageDocsResult struct {
 
 // TerminalOptions 是终端命令选项。
 type TerminalOptions struct {
-	ReuseTerminal     bool   `json:"reuseTerminal,omitempty"`
 	TerminalName      string `json:"terminalName,omitempty"`
+	ReuseTerminal     bool   `json:"reuseTerminal,omitempty"`
 	WaitForCompletion bool   `json:"waitForCompletion,omitempty"`
 }
 

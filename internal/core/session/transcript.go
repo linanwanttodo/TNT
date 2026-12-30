@@ -32,8 +32,8 @@ type SnapshotOptions struct {
 }
 
 // Transcript 是有序转录与暂存批。
-// shortcut: TS 用 WeakMap/自带 messageId 记忆条目 id，Go 值类型无处挂 id，
-// 因此 id 只保存在条目里，getMessageId 按内容相等匹配。
+// 条目 id 存在 core.ChatHistoryItem.MessageID 上（TS 里是对象运行时属性），
+// 复制出来的条目因此能带着 id 回到 replace。
 type Transcript struct {
 	mu               sync.Mutex
 	entries          []TranscriptEntry
@@ -59,6 +59,12 @@ func (t *Transcript) adoptCounter(id string) {
 }
 
 func (t *Transcript) idFor(item core.ChatHistoryItem) MessageID {
+	carried := item.MessageID
+	t.adoptCounter(carried)
+	if carried != "" && !t.usedIDs[carried] {
+		t.usedIDs[carried] = true
+		return carried
+	}
 	id := fmt.Sprintf("msg-%d", t.counter+1)
 	t.counter++
 	for t.usedIDs[id] {
@@ -73,7 +79,9 @@ func (t *Transcript) idFor(item core.ChatHistoryItem) MessageID {
 func (t *Transcript) Append(item core.ChatHistoryItem) TranscriptEntry {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	entry := TranscriptEntry{ID: t.idFor(item), Item: item}
+	id := t.idFor(item)
+	item.MessageID = id
+	entry := TranscriptEntry{ID: id, Item: item}
 	t.entries = append(t.entries, entry)
 	return entry
 }
@@ -93,7 +101,9 @@ func (t *Transcript) Stage(items []core.ChatHistoryItem) []TranscriptEntry {
 	defer t.mu.Unlock()
 	t.staged = make([]TranscriptEntry, 0, len(items))
 	for _, item := range items {
-		t.staged = append(t.staged, TranscriptEntry{ID: t.idFor(item), Item: item})
+		id := t.idFor(item)
+		item.MessageID = id
+		t.staged = append(t.staged, TranscriptEntry{ID: id, Item: item})
 	}
 	result := make([]TranscriptEntry, len(t.staged))
 	copy(result, t.staged)
@@ -122,9 +132,31 @@ func (t *Transcript) DiscardStaged() {
 func (t *Transcript) Replace(items []core.ChatHistoryItem, reason ReplaceReason) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	previous := t.entries
+	taken := map[MessageID]bool{}
 	t.entries = make([]TranscriptEntry, 0, len(items))
 	for _, item := range items {
-		id := t.idFor(item)
+		id := MessageID("")
+		if carried := item.MessageID; carried != "" && !taken[carried] {
+			id = carried
+			t.adoptCounter(carried)
+		}
+		if id == "" {
+			key := canonicalItemKey(item)
+			for _, entry := range previous {
+				if !taken[entry.ID] && canonicalItemKey(entry.Item) == key {
+					id = entry.ID
+					break
+				}
+			}
+		}
+		if id == "" {
+			id = t.idFor(item)
+		} else {
+			t.usedIDs[id] = true
+		}
+		taken[id] = true
+		item.MessageID = id
 		t.entries = append(t.entries, TranscriptEntry{ID: id, Item: item})
 	}
 	t.staged = nil
@@ -181,10 +213,24 @@ func (t *Transcript) GetCompactionIndex() *int {
 	return nil
 }
 
-// GetMessageID 按内容相等查找条目 id。
+// GetMessageID 先按条目携带的 id 查找，再回退到内容相等。
 func (t *Transcript) GetMessageID(item core.ChatHistoryItem) *MessageID {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if carried := item.MessageID; carried != "" {
+		for _, entry := range t.entries {
+			if entry.ID == carried {
+				id := entry.ID
+				return &id
+			}
+		}
+		for _, entry := range t.staged {
+			if entry.ID == carried {
+				id := entry.ID
+				return &id
+			}
+		}
+	}
 	needle := canonicalItemKey(item)
 	for _, entry := range t.entries {
 		if canonicalItemKey(entry.Item) == needle {
@@ -201,8 +247,12 @@ func (t *Transcript) GetMessageID(item core.ChatHistoryItem) *MessageID {
 	return nil
 }
 
+// canonicalItemKey 忽略 messageId/messageTimestamp，只比较消息内容。
 func canonicalItemKey(item core.ChatHistoryItem) string {
-	payload, _ := json.Marshal(item)
+	copied := item
+	copied.MessageID = ""
+	copied.MessageTimestamp = ""
+	payload, _ := json.Marshal(copied)
 	return string(payload)
 }
 
