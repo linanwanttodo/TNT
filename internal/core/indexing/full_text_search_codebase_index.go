@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -162,8 +163,27 @@ func (f *FullTextSearchCodebaseIndex) Update(
 	})
 }
 
+// FTSHit 是全文命中：BM25Rank 为 sqlite bm25() 原始分，越小越相关。
+type FTSHit struct {
+	Chunk    core.Chunk
+	BM25Rank float64
+}
+
 // Retrieve 按 BM25 检索分块。
 func (f *FullTextSearchCodebaseIndex) Retrieve(ctx context.Context, config RetrieveConfig) ([]core.Chunk, error) {
+	hits, err := f.RetrieveScored(ctx, config)
+	if err != nil {
+		return nil, err
+	}
+	chunks := make([]core.Chunk, len(hits))
+	for i, hit := range hits {
+		chunks[i] = hit.Chunk
+	}
+	return chunks, nil
+}
+
+// RetrieveScored 按 BM25 检索分块并返回原始 BM25 分，结果按相关度从高到低排序。
+func (f *FullTextSearchCodebaseIndex) RetrieveScored(ctx context.Context, config RetrieveConfig) ([]FTSHit, error) {
 	db, err := SqliteDb.Get(ctx)
 	if err != nil {
 		return nil, err
@@ -175,15 +195,12 @@ func (f *FullTextSearchCodebaseIndex) Retrieve(ctx context.Context, config Retri
 	if err != nil {
 		return nil, err
 	}
-	type hit struct {
-		chunkID int64
-		rank    float64
-	}
 	threshold := util.RetrievalParams.Bm25Threshold
 	if config.BM25Threshold != nil {
 		threshold = *config.BM25Threshold
 	}
-	hits := []hit{}
+	rankByChunk := map[int64]float64{}
+	ids := []int64{}
 	for rows.Next() {
 		var chunkID int64
 		var path string
@@ -194,26 +211,32 @@ func (f *FullTextSearchCodebaseIndex) Retrieve(ctx context.Context, config Retri
 			return nil, err
 		}
 		if rank <= threshold {
-			hits = append(hits, hit{chunkID: chunkID, rank: rank})
+			if _, seen := rankByChunk[chunkID]; !seen {
+				ids = append(ids, chunkID)
+			}
+			rankByChunk[chunkID] = rank
 		}
 	}
 	rows.Close()
-
-	if len(hits) == 0 {
-		return []core.Chunk{}, nil
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
-	ids := make([]any, len(hits))
-	for i, h := range hits {
-		ids[i] = h.chunkID
+
+	if len(ids) == 0 {
+		return []FTSHit{}, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
 	}
 	chunkRows, err := queryInCtx(ctx, db,
-		fmt.Sprintf("SELECT id, path, idx, startLine, endLine, content, cacheKey FROM chunks WHERE id IN (%s)", placeholdersFor(len(hits))),
-		ids...)
+		fmt.Sprintf("SELECT id, path, idx, startLine, endLine, content, cacheKey FROM chunks WHERE id IN (%s)", placeholdersFor(len(ids))),
+		args...)
 	if err != nil {
 		return nil, err
 	}
 	defer chunkRows.Close()
-	chunks := []core.Chunk{}
+	byID := map[int64]core.Chunk{}
 	for chunkRows.Next() {
 		var id int64
 		var path, content, cacheKey string
@@ -221,14 +244,35 @@ func (f *FullTextSearchCodebaseIndex) Retrieve(ctx context.Context, config Retri
 		if err := chunkRows.Scan(&id, &path, &idx, &startLine, &endLine, &content, &cacheKey); err != nil {
 			return nil, err
 		}
-		chunks = append(chunks, core.Chunk{
+		byID[id] = core.Chunk{
 			ChunkWithoutID: core.ChunkWithoutID{Content: content, StartLine: startLine, EndLine: endLine},
 			Digest:         cacheKey,
 			Filepath:       path,
 			Index:          idx,
-		})
+		}
 	}
-	return chunks, nil
+	if err := chunkRows.Err(); err != nil {
+		return nil, err
+	}
+	hits := make([]FTSHit, 0, len(byID))
+	for id, rank := range rankByChunk {
+		chunk, ok := byID[id]
+		if !ok {
+			continue
+		}
+		hits = append(hits, FTSHit{Chunk: chunk, BM25Rank: rank})
+	}
+	// bm25() 越小越相关；同分时按文件路径与行号保持稳定顺序。
+	sort.SliceStable(hits, func(i, j int) bool {
+		if hits[i].BM25Rank != hits[j].BM25Rank {
+			return hits[i].BM25Rank < hits[j].BM25Rank
+		}
+		if hits[i].Chunk.Filepath != hits[j].Chunk.Filepath {
+			return hits[i].Chunk.Filepath < hits[j].Chunk.Filepath
+		}
+		return hits[i].Chunk.StartLine < hits[j].Chunk.StartLine
+	})
+	return hits, nil
 }
 
 func (f *FullTextSearchCodebaseIndex) buildTagFilter(tags []core.BranchAndDir) string {

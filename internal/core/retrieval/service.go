@@ -15,6 +15,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/config"
+	_ "github.com/linanwanttodo/TNT/internal/core/config/profile"
 	"github.com/linanwanttodo/TNT/internal/core/llm"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -504,17 +505,36 @@ func (s *RetrievalService) RefreshFile(ctx context.Context, filePath string) err
 
 // Search 对已索引的分块做全文检索，最匹配的在前；n<=0 时按 TS 默认取 10 条。
 func (s *RetrievalService) Search(ctx context.Context, text string, n int) []RetrievalHit {
+	return s.SearchWithMeta(ctx, text, n).Hits
+}
+
+// SearchResult 是一次检索的命中与降级信息：向量不可用时仍返回全文命中，
+// FTSOnly 为 true 且 DegradedReason 说明原因。
+type SearchResult struct {
+	Hits           []RetrievalHit
+	FTSOnly        bool
+	DegradedReason string
+}
+
+// SearchWithMeta 与 Search 相同，但同时报告是否降级为纯全文检索。
+func (s *RetrievalService) SearchWithMeta(ctx context.Context, text string, n int) SearchResult {
 	if n <= 0 {
 		n = 10
 	}
 	query := strings.TrimSpace(text)
 	if query == "" {
-		return []RetrievalHit{}
+		return SearchResult{Hits: []RetrievalHit{}}
 	}
 	ftsHits := s.fullTextSearch(ctx, query, n)
-	vectorHits := s.vectorSearch(ctx, query, n)
+	vectorHits, vectorErr := s.vectorSearch(ctx, query, n)
+	result := SearchResult{}
+	if vectorErr != nil {
+		result.FTSOnly = true
+		result.DegradedReason = vectorErr.Error()
+	}
 	merged := MergeHits(ftsHits, vectorHits, n)
-	return RerankHits(ctx, s.getReranker(ctx), query, merged)
+	result.Hits = RerankHits(ctx, s.getReranker(ctx), query, merged)
+	return result
 }
 
 // getReranker 返回配置里选中 rerank 角色的模型。没点名重排器的配置保持合并顺序，
@@ -543,18 +563,18 @@ func (s *RetrievalService) fullTextSearch(ctx context.Context, query string, n i
 }
 
 // vectorSearch 是向量检索那一半，只在配置选了 embeddings 模型时才有。
-func (s *RetrievalService) vectorSearch(ctx context.Context, query string, n int) []RetrievalHit {
+func (s *RetrievalService) vectorSearch(ctx context.Context, query string, n int) ([]RetrievalHit, error) {
 	index := s.getVectorIndex(ctx)
 	if index == nil {
-		return []RetrievalHit{}
+		return nil, errors.New("no embedding model configured")
 	}
 	branch := s.branch(ctx)
 	chunks, err := index.Retrieve(ctx, query, n, []core.BranchAndDir{{Directory: s.workspaceDir, Branch: branch}})
 	if err != nil {
 		util.SessionLog.Debug("Vector search failed", map[string]any{"error": err.Error()})
-		return []RetrievalHit{}
+		return nil, err
 	}
-	return toHits(chunks)
+	return toHits(chunks), nil
 }
 
 // HasEmbeddingsModel 报告配置是否为向量索引选了 embeddings 模型。
@@ -654,6 +674,11 @@ func (s *RetrievalService) getVectorIndex(ctx context.Context) VectorIndex {
 	var embedModel core.ILLM
 	if result.Config != nil {
 		embedModel = result.Config.SelectedModelByRole["embed"]
+	}
+	if embedModel != nil && embedModel.GetConfigurationStatus() != llm.LLMConfigurationStatusValid {
+		// 没有可用凭据时不建向量索引，检索继续只靠全文索引工作。
+		util.SessionLog.Debug("Embedding model is not configured; using full-text search only", map[string]any{})
+		embedModel = nil
 	}
 	if embedModel != nil {
 		created, err := CreateVectorIndexHook(ctx, embedModel, func(filepath string) (string, error) {

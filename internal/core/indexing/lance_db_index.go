@@ -62,12 +62,23 @@ type LanceDBConnection interface {
 	CreateTable(name string, rows []map[string]any) (LanceDBTable, error)
 }
 
-// shortcut: Go 侧尚未接入 LanceDB 原生绑定；通过注册后端钩子接入，未注册时 CreateLanceDbIndex 返回 nil（对应 TS 平台不支持/加载失败）。
+// 原生 LanceDB 绑定可通过该钩子接入；未注册时使用 SQLite 向量表实现（见 sqlite_vector_store.go）。
 var lanceConnectHook func(path string) (LanceDBConnection, error)
 
 // RegisterLanceDBBackend 注册向量库连接工厂。
 func RegisterLanceDBBackend(fn func(path string) (LanceDBConnection, error)) {
 	lanceConnectHook = fn
+}
+
+func connectLanceDB(ctx context.Context) (LanceDBConnection, error) {
+	if lanceConnectHook != nil {
+		return lanceConnectHook(util.GetLanceDbPath())
+	}
+	db, err := SqliteDb.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return newSQLiteVectorStore(ctx, db), nil
 }
 
 // escapeSQL literal 转义单引号（LanceDB 过滤串不支持绑定参数）。
@@ -88,9 +99,9 @@ type LanceDbIndex struct {
 	readFile           func(filepath string) (string, error)
 }
 
-// CreateLanceDbIndex 创建向量索引器；后端未注册时返回 nil。
+// CreateLanceDbIndex 创建向量索引器；未注册原生后端时走 SQLite 向量表。
 func CreateLanceDbIndex(embeddingsProvider EmbeddingsProvider, readFile func(filepath string) (string, error)) (*LanceDbIndex, error) {
-	if lanceConnectHook == nil {
+	if embeddingsProvider == nil {
 		return nil, nil
 	}
 	return &LanceDbIndex{embeddingsProvider: embeddingsProvider, readFile: readFile}, nil
@@ -174,7 +185,7 @@ func (l *LanceDbIndex) getChunks(ctx context.Context, item PathAndCacheKey, cont
 	if chunkDocumentHook == nil {
 		return []core.Chunk{}, nil
 	}
-	chunks := chunkDocumentHook(ctx, item.Path, content, l.embeddingsProvider.MaxEmbeddingChunkSize(), item.CacheKey)
+	chunks := chunkDocumentHook(ctx, item.Path, content, l.maxChunkSize(), item.CacheKey)
 	for _, chunk := range chunks {
 		if len(chunk.Content) == 0 {
 			return nil, fmt.Errorf("did not chunk properly")
@@ -279,7 +290,7 @@ func (l *LanceDbIndex) Update(
 	repoName *string,
 ) <-chan core.IndexingProgressUpdate {
 	return RunUpdate(ctx, func(ctx context.Context, emit func(core.IndexingProgressUpdate)) error {
-		if lanceConnectHook == nil {
+		if l.embeddingsProvider == nil {
 			return fmt.Errorf("LanceDB not initialized")
 		}
 		sqliteDb, err := SqliteDb.Get(ctx)
@@ -291,7 +302,7 @@ func (l *LanceDbIndex) Update(
 		}
 
 		tableName := l.TableNameForTag(tag)
-		lanceDb, err := lanceConnectHook(util.GetLanceDbPath())
+		lanceDb, err := connectLanceDB(ctx)
 		if err != nil {
 			return err
 		}
@@ -517,14 +528,34 @@ func (l *LanceDbIndex) retrieveForTag(
 	return results, nil
 }
 
+// VectorHit 是向量检索命中：Cosine 越大越相关。
+type VectorHit struct {
+	Chunk  core.Chunk
+	Cosine float64
+}
+
 // Retrieve 按标签检索最近邻分块。
 func (l *LanceDbIndex) Retrieve(ctx context.Context, query string, n int, tags []core.BranchAndDir, filterDirectory string) ([]core.Chunk, error) {
-	if l.embeddingsProvider == nil || lanceConnectHook == nil {
-		return []core.Chunk{}, nil
+	hits, err := l.RetrieveScored(ctx, query, n, tags, filterDirectory)
+	if err != nil {
+		return nil, err
 	}
+	chunks := make([]core.Chunk, len(hits))
+	for i, hit := range hits {
+		chunks[i] = hit.Chunk
+	}
+	return chunks, nil
+}
+
+// RetrieveScored 按标签检索最近邻分块并返回余弦相似度。
+func (l *LanceDbIndex) RetrieveScored(ctx context.Context, query string, n int, tags []core.BranchAndDir, filterDirectory string) ([]VectorHit, error) {
+	if l.embeddingsProvider == nil {
+		return []VectorHit{}, nil
+	}
+	maxChunkSize := l.maxChunkSize()
 	queryChunks := []core.ChunkWithoutID{}
 	if basicChunkerHook != nil {
-		queryChunks = basicChunkerHook(query, l.embeddingsProvider.MaxEmbeddingChunkSize())
+		queryChunks = basicChunkerHook(query, maxChunkSize)
 	}
 	var vector []float64
 	texts := make([]string, len(queryChunks))
@@ -542,7 +573,7 @@ func (l *LanceDbIndex) Retrieve(ctx context.Context, query string, n int, tags [
 		vector = embeddings[0]
 	}
 
-	db, err := lanceConnectHook(util.GetLanceDbPath())
+	db, err := connectLanceDB(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -576,35 +607,62 @@ func (l *LanceDbIndex) Retrieve(ctx context.Context, query string, n int, tags [
 		return nil, err
 	}
 	if len(allResults) == 0 {
-		return []core.Chunk{}, nil
+		return []VectorHit{}, nil
 	}
-	uuids := make([]string, len(allResults))
-	for i, row := range allResults {
-		if s, ok := row["uuid"].(string); ok {
-			uuids[i] = "'" + s + "'"
+	uuids := make([]string, 0, len(allResults))
+	distanceByUUID := make(map[string]float64, len(allResults))
+	for _, row := range allResults {
+		if s, ok := row["uuid"].(string); ok && s != "" {
+			uuids = append(uuids, "'"+s+"'")
+			distanceByUUID[s] = distanceOf(row)
 		}
 	}
+	if len(uuids) == 0 {
+		return []VectorHit{}, nil
+	}
 	rows, err := queryInCtx(ctx, sqliteDb,
-		fmt.Sprintf("SELECT cacheKey, path, startLine, endLine, contents FROM lance_db_cache WHERE uuid in (%s)", strings.Join(uuids, ",")))
+		fmt.Sprintf("SELECT uuid, cacheKey, path, startLine, endLine, contents FROM lance_db_cache WHERE uuid in (%s)", strings.Join(uuids, ",")))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	chunks := []core.Chunk{}
+	// 保持近邻顺序：按 distance 升序给出命中。
+	ordered := make([]VectorHit, 0, len(allResults))
+	byUUID := map[string]core.Chunk{}
 	for rows.Next() {
-		var cacheKey, path, contents string
+		var uuid, cacheKey, path, contents string
 		var startLine, endLine int
-		if err := rows.Scan(&cacheKey, &path, &startLine, &endLine, &contents); err != nil {
+		if err := rows.Scan(&uuid, &cacheKey, &path, &startLine, &endLine, &contents); err != nil {
 			return nil, err
 		}
-		chunks = append(chunks, core.Chunk{
+		byUUID[uuid] = core.Chunk{
 			ChunkWithoutID: core.ChunkWithoutID{Content: contents, StartLine: startLine, EndLine: endLine},
 			Digest:         cacheKey,
 			Filepath:       path,
 			Index:          0,
-		})
+		}
 	}
-	return chunks, nil
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, row := range allResults {
+		uuid, _ := row["uuid"].(string)
+		chunk, ok := byUUID[uuid]
+		if !ok {
+			continue
+		}
+		ordered = append(ordered, VectorHit{Chunk: chunk, Cosine: 1 - distanceByUUID[uuid]})
+	}
+	return ordered, nil
+}
+
+func (l *LanceDbIndex) maxChunkSize() int {
+	if l.embeddingsProvider != nil {
+		if size := l.embeddingsProvider.MaxEmbeddingChunkSize(); size > 0 {
+			return size
+		}
+	}
+	return DefaultMaxEmbeddingChunkSize
 }
 
 func (l *LanceDbIndex) insertRows(ctx context.Context, db *sql.DB, rows []map[string]any) error {
