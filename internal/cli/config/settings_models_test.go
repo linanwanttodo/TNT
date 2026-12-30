@@ -45,6 +45,7 @@ func TestSettingsModelsInCLIRuntimeTable(t *testing.T) {
 	setup := func(t *testing.T) {
 		t.Helper()
 		t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TNT_DISABLE_SETTINGS_MIGRATION", "1")
 	}
 	writeSettings := func(t *testing.T, value any) {

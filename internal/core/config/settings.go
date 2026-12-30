@@ -1,27 +1,27 @@
 // 统一设置（settings.json）的加载、合并、上下文/缓存阈值解析与环境桥接。
 //
-// 分层设置服务（core/settings/service.ts 等，属 batch 03.3）尚未落盘；
-// 本文件先内联一个等价的最小合并实现：六层文件（.claude 兼容层只读）、
-// 信任门禁（未信任项目只吃 user 层）、字段级容错与原子写。
+// 分层加载、别名归一、逐字段校验与合并都委托给 core/settings 的
+// SettingsService；权限规则仓库委托给 core/permissions；本文件只保留
+// 上下文/缓存阈值解析与热路径注册。
 //
 // 来源：core/config/settings.ts
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
-	"gopkg.in/yaml.v3"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 
 	"github.com/linanwanttodo/TNT/internal/core/compaction"
+	"github.com/linanwanttodo/TNT/internal/core/permissions"
+	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
@@ -119,203 +119,51 @@ func IsValidSettings(value any) bool {
 	return true
 }
 
-func settingsLayerDescriptors(globalDir, cwd string) []SettingsLayerDescriptor {
-	home, _ := os.UserHomeDir()
-	return []SettingsLayerDescriptor{
-		{Kind: "claudeUser", Path: filepath.Join(home, ".claude", "settings.json"), Scope: "user", Readonly: true},
-		{Kind: "user", Path: filepath.Join(globalDir, "settings.json"), Scope: "user"},
-		{Kind: "claudeProject", Path: filepath.Join(cwd, ".claude", "settings.json"), Scope: "project", Readonly: true},
-		{Kind: "project", Path: filepath.Join(cwd, ".tnt", "settings.json"), Scope: "project"},
-		{Kind: "claudeLocal", Path: filepath.Join(cwd, ".claude", "settings.local.json"), Scope: "local", Readonly: true},
-		{Kind: "local", Path: filepath.Join(cwd, ".tnt", "settings.local.json"), Scope: "local"},
-	}
+func settingsServiceFor(cwd, globalDir string) *settings.SettingsService {
+	return settings.NewSettingsService(settings.SettingsServiceOptions{
+		GlobalDir:        globalDir,
+		Cwd:              cwd,
+		IsProjectTrusted: func(candidate string) bool { return IsProjectTrusted(candidate) },
+	})
 }
 
-func effectiveLayers(globalDir, cwd string) []SettingsLayerDescriptor {
-	all := settingsLayerDescriptors(globalDir, cwd)
-	if IsProjectTrusted(cwd) {
-		return all
-	}
-	var userLayers []SettingsLayerDescriptor
-	for _, layer := range all {
-		if layer.Scope == "user" {
-			userLayers = append(userLayers, layer)
-		}
-	}
-	return userLayers
-}
-
-func jsonErrorMessage(err error) string {
-	// 只暴露位置，不暴露可能内嵌 apiKey 的原始解析消息（审计 G5）。
-	msg := err.Error()
-	if match := regexp.MustCompile(`at position (\d+)`).FindStringSubmatch(msg); match != nil {
-		return "invalid JSON at position " + match[1]
-	}
-	return "invalid JSON"
-}
-
-// mergeSettingsMap 递归合并两层设置（高优先级覆盖低优先级）。
-func mergeSettingsMap(base, overlay map[string]any) map[string]any {
-	out := make(map[string]any, len(base)+len(overlay))
-	for key, value := range base {
-		out[key] = value
-	}
-	for key, value := range overlay {
-		if overlayMap, ok := value.(map[string]any); ok {
-			if baseMap, ok := out[key].(map[string]any); ok {
-				out[key] = mergeSettingsMap(baseMap, overlayMap)
-				continue
-			}
-		}
-		out[key] = value
-	}
-	return out
-}
-
-func readSettingsLayer(path string) (map[string]any, error, bool) {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil, false
-		}
-		return nil, err, true
-	}
-	var parsed any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, err, true
-	}
-	object, ok := parsed.(map[string]any)
-	if !ok {
-		return nil, fmt.Errorf("invalid JSON"), true
-	}
-	return object, nil, true
-}
-
+// loadSettingsResult 通过分层设置服务读取六层设置（信任门禁、逐字段校验、统一合并）。
 func loadSettingsResult(globalDir, cwd string) SettingsLoadResult {
-	var errors []SettingsLoadError
-	var layers []map[string]any
-	merged := map[string]any{}
-	result := SettingsLoadResult{}
-	descriptors := settingsLayerDescriptors(globalDir, cwd)
-	effective := effectiveLayers(globalDir, cwd)
-	effectiveSet := map[string]bool{}
-	for _, layer := range effective {
-		effectiveSet[layer.Kind] = true
+	loaded := settingsServiceFor(cwd, globalDir).Load()
+	result := SettingsLoadResult{
+		Settings:   TntSettings(loaded.Settings),
+		Errors:     make([]SettingsLoadError, 0, len(loaded.Errors)),
+		Layers:     make([]map[string]any, 0, len(loaded.Layers)),
+		Sources:    map[string]map[string]any{},
+		LayerInfos: make([]SettingsLayerDescriptor, 0, len(loaded.LayerInfos)),
 	}
-	for _, descriptor := range effective {
-		settings, err, exists := readSettingsLayer(descriptor.Path)
-		if !exists {
-			continue
-		}
-		if err != nil {
-			errors = append(errors, SettingsLoadError{
-				Path: descriptor.Path, Key: "", Message: jsonErrorMessage(err),
-			})
-			continue
-		}
-		layers = append(layers, map[string]any{
-			"descriptor": descriptor,
-			"settings":   settings,
+	for _, entry := range loaded.Errors {
+		result.Errors = append(result.Errors, SettingsLoadError{Path: entry.Path, Key: entry.Key, Message: entry.Message})
+	}
+	for _, layer := range loaded.Layers {
+		result.Layers = append(result.Layers, map[string]any{
+			"descriptor": SettingsLayerDescriptor{
+				Kind:     string(layer.Descriptor.Kind),
+				Path:     layer.Descriptor.Path,
+				Scope:    string(layer.Descriptor.Scope),
+				Readonly: layer.Descriptor.Readonly,
+			},
+			"settings": layer.Settings,
 		})
-		merged = mergeSettingsMap(merged, settings)
 	}
-	for i := range descriptors {
-		_, err := os.Stat(descriptors[i].Path)
-		descriptors[i].Exists = err == nil && effectiveSet[descriptors[i].Kind]
+	for key, source := range loaded.Sources {
+		result.Sources[key] = map[string]any{"kind": string(source.Kind), "path": source.Path}
 	}
-	result.Settings = TntSettings(merged)
-	result.Errors = errors
-	result.Layers = layers
-	result.LayerInfos = descriptors
-	result.Sources = computeSimpleSources(layers)
+	for _, info := range loaded.LayerInfos {
+		result.LayerInfos = append(result.LayerInfos, SettingsLayerDescriptor{
+			Kind:     string(info.Kind),
+			Path:     info.Path,
+			Scope:    string(info.Scope),
+			Readonly: info.Readonly,
+			Exists:   info.Exists,
+		})
+	}
 	return result
-}
-
-func computeSimpleSources(layers []map[string]any) map[string]map[string]any {
-	sources := map[string]map[string]any{}
-	for _, layer := range layers {
-		descriptor, _ := layer["descriptor"].(SettingsLayerDescriptor)
-		settings, _ := layer["settings"].(map[string]any)
-		for key := range settings {
-			sources[key] = map[string]any{
-				"kind": descriptor.Kind,
-				"path": descriptor.Path,
-			}
-		}
-	}
-	return sources
-}
-
-// legacyConfigModels 读取旧 config.yaml 的 models/model/providers，供设置视图合并。
-func legacyConfigModels(globalDir string) (models []any, model string, providers map[string]any) {
-	raw, err := os.ReadFile(filepath.Join(globalDir, "config.yaml"))
-	if err != nil {
-		return nil, "", nil
-	}
-	var parsed map[string]any
-	if err := yamlUnmarshal(raw, &parsed); err != nil {
-		return nil, "", nil
-	}
-	if list, ok := parsed["models"].([]any); ok {
-		for _, item := range list {
-			if entry, ok := item.(map[string]any); ok {
-				if _, ok := entry["name"].(string); ok {
-					models = append(models, entry)
-				}
-			}
-		}
-	}
-	if rawModel, ok := parsed["model"].(string); ok && strings.TrimSpace(rawModel) != "" {
-		model = strings.TrimSpace(rawModel)
-	}
-	if rawProviders, ok := parsed["providers"].(map[string]any); ok {
-		providers = rawProviders
-	}
-	return
-}
-
-func mergeLegacyConfigModels(settings TntSettings, globalDir string) TntSettings {
-	legacyModels, legacyModel, legacyProviders := legacyConfigModels(globalDir)
-	merged := TntSettings{}
-	for key, value := range settings {
-		merged[key] = value
-	}
-	if len(legacyModels) > 0 {
-		byName := map[string]map[string]any{}
-		for _, raw := range legacyModels {
-			if entry, ok := raw.(map[string]any); ok {
-				if name, ok := entry["name"].(string); ok {
-					byName[name] = entry
-				}
-			}
-		}
-		if existing, ok := merged["models"].([]any); ok {
-			for _, raw := range existing {
-				if entry, ok := raw.(map[string]any); ok {
-					if name, ok := entry["name"].(string); ok {
-						byName[name] = entry
-					}
-				}
-			}
-		}
-		names := make([]string, 0, len(byName))
-		for name := range byName {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		list := make([]any, 0, len(names))
-		for _, name := range names {
-			list = append(list, byName[name])
-		}
-		merged["models"] = list
-	}
-	if current, _ := merged["model"].(string); current == "" && legacyModel != "" {
-		merged["model"] = legacyModel
-	}
-	if _, exists := merged["providers"]; !exists && legacyProviders != nil {
-		merged["providers"] = legacyProviders
-	}
-	return merged
 }
 
 func applySettingsEnv(settingsEnv any, target map[string]string) []string {
@@ -350,7 +198,23 @@ func migrateOnceForSettings(cwd string) {
 		if os.Getenv("TNT_DISABLE_SETTINGS_MIGRATION") == "1" {
 			return
 		}
-		// 统一设置迁移（03.3）未落盘前不做迁移；失败也不阻塞启动。
+		// 迁移失败不阻塞启动：旧文件继续生效，只记 warning。
+		defer func() { _ = recover() }()
+		report := settings.MigrateUnifiedSettings(settings.MigrateUnifiedSettingsOptions{
+			GlobalDir:        util.Env.ContinueHome(),
+			Cwd:              cwd,
+			IsProjectTrusted: func(candidate string) bool { return IsProjectTrusted(candidate) },
+		})
+		if report.Status == "migrated" {
+			util.Logger.Info("Migrated legacy configuration into settings.json", map[string]any{
+				"migratedKeys": report.MigratedKeys, "dropped": report.Dropped, "backupDir": report.BackupDir,
+			})
+			for _, warning := range report.Warnings {
+				fmt.Fprintln(os.Stderr, warning)
+			}
+		} else if report.Status == "failed" {
+			util.Logger.Warn("Unified settings migration failed; legacy files kept", map[string]any{"error": report.Error})
+		}
 	})
 }
 
@@ -365,7 +229,7 @@ func LoadSettings(cwd string) TntSettings {
 	for _, err := range result.Errors {
 		util.Logger.Warn("Ignoring invalid settings field", map[string]any{"path": err.Path, "message": err.Message})
 	}
-	merged := mergeLegacyConfigModels(result.Settings, util.Env.ContinueHome())
+	merged := TntSettings(settings.MergeLegacyConfigModels(result.Settings, util.Env.ContinueHome()))
 	processEnv := map[string]string{}
 	for _, entry := range os.Environ() {
 		if idx := strings.IndexByte(entry, '='); idx > 0 {
@@ -511,6 +375,10 @@ var ttlRe = regexp.MustCompile(`^(\d+(?:\.\d+)?)\s*(ms|s|m|h|d)?$`)
 // ParseCacheTtlMs 解析缓存寿命：纯数字是毫秒，带后缀是时长（90s/30m/1h/1.5h/2d）。
 func ParseCacheTtlMs(raw any) *int64 {
 	switch v := raw.(type) {
+	case int:
+		return ParseCacheTtlMs(float64(v))
+	case int64:
+		return ParseCacheTtlMs(float64(v))
 	case float64:
 		if math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
 			return nil
@@ -760,47 +628,75 @@ func ApplyContextSettingsToEnv(settings TntSettings, environ map[string]string) 
 	}
 }
 
-// ToolPermissionPolicy 是权限策略条目的轻量占位；权限层落盘（batch 09）后替换。
+// ToolPermissionPolicy 是权限策略条目的投影（tool/permission 两个键）。
 type ToolPermissionPolicy = map[string]any
 
-// SettingsRuleRepository 是权限规则仓库的最小占位（完整实现属 03.3/09）。
+// SettingsRuleRepository 是分层设置规则仓库（用户层 append、旧 permissions.yaml 回退）。
 type SettingsRuleRepository struct {
-	Cwd string
+	repository *permissions.SettingsRuleRepository
 }
 
-// LoadPolicies 返回权限策略；未落盘的权限模块先返回 nil。
+// LoadPolicies 返回权限策略；deny 映射为 exclude。
 func (r *SettingsRuleRepository) LoadPolicies() []ToolPermissionPolicy {
-	return nil
+	policies := r.repository.LoadPolicies()
+	out := make([]ToolPermissionPolicy, 0, len(policies))
+	for _, policy := range policies {
+		out = append(out, ToolPermissionPolicy{"tool": policy.Tool, "permission": string(policy.Permission)})
+	}
+	return out
 }
 
-// AppendAllowRule 追加一条 allow 规则；未落盘的权限模块先返回 nil。
+// AppendAllowRule 只向用户层追加一条 allow 规则。
 func (r *SettingsRuleRepository) AppendAllowRule(rule string) error {
-	return nil
+	return r.repository.AppendAllowRule(rule)
 }
 
 func settingsService(cwd string) *SettingsRuleRepository {
-	return &SettingsRuleRepository{Cwd: cwd}
+	globalDir := util.Env.ContinueHome()
+	return &SettingsRuleRepository{repository: permissions.NewSettingsRuleRepository(permissions.SettingsRuleRepositoryOptions{
+		Service:   settingsServiceFor(cwd, globalDir),
+		GlobalDir: globalDir,
+		Logger:    util.Logger,
+		OnLegacyYAML: func() {
+			fmt.Fprintln(os.Stderr, i18n.T("settings.legacyPermissions", nil))
+		},
+		OnLoadError: func(loadErr settings.SettingsLoadError, restrictive bool) {
+			util.Logger.Warn("Invalid settings field affecting permissions", map[string]any{"error": loadErr})
+			key := loadErr.Key
+			if key == "" {
+				key = "(file)"
+			}
+			warning := i18n.T("settings.invalidFieldWarning", map[string]any{
+				"key": key, "path": loadErr.Path, "message": loadErr.Message,
+			})
+			if restrictive {
+				warning += i18n.T("settings.restrictivePermissionClosed", nil)
+			}
+			fmt.Fprintln(os.Stderr, warning)
+		},
+		FormatWriteError: func(reason permissions.PermissionWriteErrorReason, file string) string {
+			switch reason {
+			case permissions.WriteErrorMalformedFile:
+				return i18n.T("settings.malformedFileRefuse", map[string]any{"path": file})
+			case permissions.WriteErrorPermissionsNotObject:
+				return i18n.T("settings.permissionsNotObject", map[string]any{"path": file})
+			default:
+				return i18n.T("settings.permissionsAllowNotArray", map[string]any{"path": file})
+			}
+		},
+	})}
 }
 
-// SettingsPermissionsToPolicies 把 settings.permissions 转换为策略列表。
-func SettingsPermissionsToPolicies(permissions map[string]any) []ToolPermissionPolicy {
-	if permissions == nil {
-		return nil
+// SettingsPermissionsToPolicies 把 settings.permissions 转换为策略列表（deny 是 exclude 的兼容名）。
+func SettingsPermissionsToPolicies(permissionsMap map[string]any) []ToolPermissionPolicy {
+	converted := permissions.SettingsPermissionsToPolicies(permissionsMap, func(pattern string, err error) {
+		util.Logger.Warn("Skipping an unreadable permission rule", map[string]any{"pattern": pattern, "error": err.Error()})
+	})
+	out := make([]ToolPermissionPolicy, 0, len(converted))
+	for _, policy := range converted {
+		out = append(out, ToolPermissionPolicy{"tool": policy.Tool, "permission": string(policy.Permission)})
 	}
-	var policies []ToolPermissionPolicy
-	add := func(list any, effect string) {
-		items, _ := list.([]any)
-		for _, item := range items {
-			if pattern, ok := item.(string); ok {
-				policies = append(policies, ToolPermissionPolicy{"pattern": pattern, "effect": effect})
-			}
-		}
-	}
-	// deny 是 Claude 对策略层 exclude 的叫法。
-	add(permissions["deny"], "exclude")
-	add(permissions["ask"], "ask")
-	add(permissions["allow"], "allow")
-	return policies
+	return out
 }
 
 // PermissionRuleRepository 返回分层设置规则仓库（用户层 append、旧 permissions.yaml 回退）。
@@ -841,61 +737,16 @@ func WriteSettingValue(key string, value any, layer string, cwd string) error {
 		cwd, _ = os.Getwd()
 	}
 	migrateOnceForSettings(cwd)
-	var target string
+	target := settings.WriteLayerUser
 	switch layer {
-	case "user":
-		target = filepath.Join(util.Env.ContinueHome(), "settings.json")
 	case "project":
-		target = filepath.Join(cwd, ".tnt", "settings.json")
+		target = settings.WriteLayerProject
 	case "local":
-		target = filepath.Join(cwd, ".tnt", "settings.local.json")
-	default:
-		target = filepath.Join(util.Env.ContinueHome(), "settings.json")
+		target = settings.WriteLayerLocal
 	}
-	settings, err, _ := readSettingsLayer(target)
-	if err != nil || settings == nil {
-		settings = map[string]any{}
-	}
-	if !setNestedSettingsValue(settings, key, value) {
-		return fmt.Errorf("invalid settings key: %s", key)
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+	if err := settingsServiceFor(cwd, util.Env.ContinueHome()).WriteValue(key, value, &settings.SettingsUpdateOptions{Layer: target}); err != nil {
 		return err
-	}
-	encoded, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := util.WriteFileAtomically(target, string(encoded)+"\n"); err != nil {
-		return err
-	}
-	if layer == "user" {
-		_ = os.Chmod(target, 0o600)
 	}
 	LoadSettings(cwd)
 	return nil
-}
-
-func setNestedSettingsValue(target map[string]any, key string, value any) bool {
-	parts := strings.Split(key, ".")
-	for _, part := range parts {
-		if part == "__proto__" || part == "constructor" || part == "prototype" || part == "" {
-			return false
-		}
-	}
-	cursor := target
-	for _, part := range parts[:len(parts)-1] {
-		next, ok := cursor[part].(map[string]any)
-		if !ok {
-			next = map[string]any{}
-			cursor[part] = next
-		}
-		cursor = next
-	}
-	cursor[parts[len(parts)-1]] = value
-	return true
-}
-
-func yamlUnmarshal(data []byte, out any) error {
-	return yaml.Unmarshal(data, out)
 }

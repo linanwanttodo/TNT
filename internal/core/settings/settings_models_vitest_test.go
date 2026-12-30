@@ -10,15 +10,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/TNT/internal/core/config"
+	config_yaml "github.com/linanwanttodo/TNT/internal/packages/config_yaml"
 )
 
 const settingsModelTestSecret = "sk-settings-model-secret-9876543210"
 
-func baseYamlConfig() config.AssistantUnrolled {
-	return config.AssistantUnrolled{
+func baseYamlConfig() config_yaml.AssistantUnrolled {
+	return config_yaml.AssistantUnrolled{
 		Name: "Agent",
-		Models: []config.ModelConfig{
+		Models: []config_yaml.ModelConfig{
 			{Name: "yaml-model", Provider: "openai", Model: "gpt-x", APIKey: "yaml-key"},
 		},
 	}
@@ -63,7 +63,7 @@ func TestMergeSettingsModelsIntoConfig(t *testing.T) {
 			t.Fatalf("default model = %q", result.DefaultModelName)
 		}
 		mustJSONEqual(t, result.SettingsModelNames, []string{"added-in-settings"})
-		var found *config.ModelConfig
+		var found *config_yaml.ModelConfig
 		for i := range result.Config.Models {
 			if result.Config.Models[i].Name == "added-in-settings" {
 				found = &result.Config.Models[i]
@@ -112,7 +112,7 @@ func TestMergeSettingsModelsIntoConfig(t *testing.T) {
 			}},
 		})
 		result := MergeSettingsModelsIntoConfig(baseYamlConfig(), MergeSettingsModelsIntoConfigOptions{GlobalDir: globalDir, Cwd: cwd})
-		var found *config.ModelConfig
+		var found *config_yaml.ModelConfig
 		for i := range result.Config.Models {
 			if result.Config.Models[i].Name == "keyless" {
 				found = &result.Config.Models[i]

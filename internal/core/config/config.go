@@ -15,41 +15,18 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
+	"github.com/linanwanttodo/TNT/internal/packages/config_types"
+	"github.com/linanwanttodo/TNT/internal/packages/config_yaml"
+	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters"
 )
 
-// 67: 模型配置最小投影（对应 @tnt/config-yaml 的 ModelConfig 中被本层用到的字段）。
-// shortcut: @tnt/config-yaml（batch 04）尚未落盘，先定义本地最小结构；落盘后改为引用 packages/config_yaml.ModelConfig。
-type ModelConfig struct {
-	Name                     string                 `json:"name,omitempty"`
-	Title                    string                 `json:"title,omitempty"`
-	Provider                 string                 `json:"provider"`
-	Model                    string                 `json:"model"`
-	APIKey                   string                 `json:"apiKey,omitempty"`
-	APIBase                  string                 `json:"apiBase,omitempty"`
-	ContextLength            *int                   `json:"contextLength,omitempty"`
-	MaxTokens                *int                   `json:"maxTokens,omitempty"`
-	DefaultCompletionOptions *YamlCompletionOptions `json:"defaultCompletionOptions,omitempty"`
-	Roles                    []string               `json:"roles,omitempty"`
-	Capabilities             []string               `json:"capabilities,omitempty"`
-	Env                      map[string]string      `json:"env,omitempty"`
-	RequestOptions           *core.RequestOptions   `json:"requestOptions,omitempty"`
-	SourceFile               string                 `json:"sourceFile,omitempty"`
-	IsFromAutoDetect         bool                   `json:"isFromAutoDetect,omitempty"`
-}
-
-// YamlCompletionOptions 是 config.yaml 模型上的 defaultCompletionOptions 投影。
-type YamlCompletionOptions struct {
-	ContextLength *int `json:"contextLength,omitempty"`
-	MaxTokens     *int `json:"maxTokens,omitempty"`
-}
-
-// AssistantUnrolled 是展开后的 assistant 配置（对应 @tnt/config-yaml 的 AssistantUnrolled）。
-// shortcut: batch 04 落盘后改为引用 packages/config_yaml.AssistantUnrolled。
-type AssistantUnrolled struct {
-	Name    string        `json:"name,omitempty"`
-	Models  []ModelConfig `json:"models,omitempty"`
-	Version string        `json:"version,omitempty"`
-}
+// 模型配置与展开后的 assistant 配置由 config_yaml 定义，这里取别名，
+// 供 config/settings 共享同一类型且不形成包循环。
+type (
+	ModelConfig           = config_yaml.ModelConfig
+	YamlCompletionOptions = config_yaml.YamlCompletionOptions
+	AssistantUnrolled     = config_yaml.AssistantUnrolled
+)
 
 // LLMConfig 对应 @tnt/openai-adapters 的 LLMConfig。
 type LLMConfig struct {
@@ -72,9 +49,27 @@ type DefaultApi struct {
 	AccessToken string
 }
 
-// constructLlmApiHook 允许在 openai-adapters 落盘后注入真实实现；默认无适配器返回 nil。
-// shortcut: 待 batch 05 constructLlmApi 落盘后改为直接调用。
-var constructLlmApiHook = func(config LLMConfig) BaseLlmApi { return nil }
+// constructLlmApiHook 把本层的 LLMConfig 交给 openai-adapters 构造适配器。
+var constructLlmApiHook = func(config LLMConfig) BaseLlmApi {
+	var requestOptions *config_types.RequestOptions
+	if config.RequestOptions != nil {
+		encoded, err := json.Marshal(config.RequestOptions)
+		if err == nil {
+			var decoded config_types.RequestOptions
+			if json.Unmarshal(encoded, &decoded) == nil {
+				requestOptions = &decoded
+			}
+		}
+	}
+	return openai_adapters.ConstructLlmAPI(openai_adapters.LLMConfig{
+		Provider:       config.Provider,
+		Model:          config.Model,
+		APIKey:         config.APIKey,
+		APIBase:        config.APIBase,
+		RequestOptions: requestOptions,
+		Env:            config.Env,
+	})
+}
 
 // fetchOllamaContextLengthHook 允许测试替换 Ollama /api/show 探测；默认走真实 HTTP。
 var fetchOllamaContextLengthHook = fetchOllamaContextLength

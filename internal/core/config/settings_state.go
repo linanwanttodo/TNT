@@ -11,22 +11,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-var settingsStateMigrationOnce sync.Once
-
 func ensureSettingsStateMigrated() {
-	settingsStateMigrationOnce.Do(func() {
-		if os.Getenv("TNT_DISABLE_SETTINGS_MIGRATION") == "1" {
-			return
-		}
-		// 统一设置迁移（core/settings/migration.ts，属 03.3）尚未落盘；
-		// 迁移失败不应影响开关读取，默认值照常生效。
-	})
+	// 迁移失败不应影响开关读取，默认值照常生效。
+	migrateOnceForSettings("")
 }
 
 func settingsStateFile() string {

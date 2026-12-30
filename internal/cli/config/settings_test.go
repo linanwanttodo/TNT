@@ -39,6 +39,7 @@ func TestSettingsJSON(t *testing.T) {
 		t.Helper()
 		dir := t.TempDir()
 		t.Setenv("TNT_GLOBAL_DIR", dir)
+		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TNT_DISABLE_SETTINGS_MIGRATION", "1")
 		return dir
 	}
@@ -369,6 +370,7 @@ func TestContextSettings(t *testing.T) {
 	t.Run("drops invalid context fields without losing the file", func(t *testing.T) {
 		dir := t.TempDir()
 		t.Setenv("TNT_GLOBAL_DIR", dir)
+		t.Setenv("HOME", t.TempDir())
 		t.Setenv("TNT_DISABLE_SETTINGS_MIGRATION", "1")
 		encoded, _ := json.Marshal(map[string]any{
 			"locale": "zh-CN",

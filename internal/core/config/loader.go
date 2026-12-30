@@ -5,7 +5,6 @@ package config
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +13,10 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	config_yaml "github.com/linanwanttodo/TNT/internal/packages/config_yaml"
+	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/interfaces"
+	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/load"
+	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
 )
 
 // PackageIdentifier 对应 @tnt/config-yaml 的 PackageIdentifier。
@@ -55,14 +58,83 @@ type UnrollResult struct {
 	Errors []ConfigValidationError
 }
 
-// 以下钩子对应尚未落盘的 config-yaml unroll 与 settings 合并实现。
-// shortcut: 待 batch 04 unroll 与 03.2/03.3 settingsModels 落盘后注入。
+// noopPlatformClient 在本地配置展开时不解析平台密钥（对应 CRIPlatformClient 的本地路径）。
+type noopPlatformClient struct{}
+
+func (noopPlatformClient) ResolveFQSNs([]interfaces.FQSN) ([]*interfaces.SecretResult, error) {
+	return nil, nil
+}
+
+func toInterfacesIdentifiers(ids []PackageIdentifier) []interfaces.PackageIdentifier {
+	out := make([]interfaces.PackageIdentifier, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, interfaces.PackageIdentifier{URIType: id.URIType, FileURI: id.FileURI})
+	}
+	return out
+}
+
+func toUnrollResult(result config_yaml.ConfigResult[schemas.AssistantUnrolled]) (UnrollResult, error) {
+	if result.Config == nil {
+		return UnrollResult{}, nil
+	}
+	encoded, err := json.Marshal(*result.Config)
+	if err != nil {
+		return UnrollResult{}, err
+	}
+	var assistant AssistantUnrolled
+	if err := json.Unmarshal(encoded, &assistant); err != nil {
+		return UnrollResult{}, err
+	}
+	errorsList := make([]ConfigValidationError, 0, len(result.Errors))
+	for _, item := range result.Errors {
+		errorsList = append(errorsList, ConfigValidationError{Fatal: item.Fatal, Message: item.Message})
+	}
+	return UnrollResult{Config: &assistant, Errors: errorsList}, nil
+}
+
+func unrollOptions(injectBlocks []PackageIdentifier) load.UnrollAssistantOptions {
+	return load.UnrollAssistantOptions{
+		RenderSecrets:  true,
+		InjectBlocks:   toInterfacesIdentifiers(injectBlocks),
+		PlatformClient: noopPlatformClient{},
+	}
+}
+
+// 以下钩子对应 config-yaml unroll 与尚未落盘的 settings 合并实现。
 var (
 	unrollAssistantFromContentHook = func(ctx context.Context, fileURI, content string, injectBlocks []PackageIdentifier, accessToken, organizationID *string, apiClient DefaultApiInterface) (UnrollResult, error) {
-		return UnrollResult{}, errors.New("config-yaml unroll is not available yet")
+		_ = ctx
+		_ = accessToken
+		_ = organizationID
+		_ = apiClient
+		registry := config_yaml.NewRegistryClient(config_yaml.RegistryClientOptions{})
+		result, err := load.UnrollAssistantFromContent(
+			interfaces.PackageIdentifier{URIType: interfaces.URITypeFile, FileURI: fileURI},
+			content,
+			registry,
+			unrollOptions(injectBlocks),
+		)
+		if err != nil {
+			return UnrollResult{}, err
+		}
+		return toUnrollResult(result)
 	}
 	unrollAssistantHook = func(ctx context.Context, packageIdentifier PackageIdentifier, injectBlocks []PackageIdentifier, accessToken, organizationID *string, apiClient DefaultApiInterface) (UnrollResult, error) {
-		return UnrollResult{}, errors.New("config-yaml unroll is not available yet")
+		_ = ctx
+		_ = accessToken
+		_ = organizationID
+		_ = apiClient
+		rootPath := ""
+		if packageIdentifier.URIType == interfaces.URITypeFile && packageIdentifier.FileURI != "" {
+			rootPath = filepath.Dir(packageIdentifier.FileURI)
+		}
+		registry := config_yaml.NewRegistryClient(config_yaml.RegistryClientOptions{RootPath: rootPath})
+		identifier := interfaces.PackageIdentifier{URIType: packageIdentifier.URIType, FileURI: packageIdentifier.FileURI}
+		result, err := load.UnrollAssistant(identifier, registry, unrollOptions(injectBlocks))
+		if err != nil {
+			return UnrollResult{}, err
+		}
+		return toUnrollResult(result)
 	}
 	mergeSettingsModelsHook = func(ctx context.Context, config AssistantUnrolled, cwd string) (AssistantUnrolled, error) {
 		return config, nil

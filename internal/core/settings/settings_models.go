@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/linanwanttodo/TNT/internal/core"
-	"github.com/linanwanttodo/TNT/internal/core/config"
+	config_yaml "github.com/linanwanttodo/TNT/internal/packages/config_yaml"
 )
 
 // SETTINGS_MODEL_SOURCE_FILE 是转换后模型条目标记的来源文件。
@@ -68,7 +68,7 @@ type SettingsModelWarning struct {
 
 // SettingsModelsMergeResult 是合并结果。
 type SettingsModelsMergeResult struct {
-	Config             config.AssistantUnrolled
+	Config             config_yaml.AssistantUnrolled
 	Warnings           []string
 	WarningDetails     []SettingsModelWarning
 	DefaultModelName   string
@@ -85,7 +85,7 @@ type MergeSettingsModelsIntoConfigOptions struct {
 }
 
 // MergeSettingsModelsIntoConfig 把设置模型合入展开后的配置；永不因坏设置抛错。
-func MergeSettingsModelsIntoConfig(base config.AssistantUnrolled, options MergeSettingsModelsIntoConfigOptions) SettingsModelsMergeResult {
+func MergeSettingsModelsIntoConfig(base config_yaml.AssistantUnrolled, options MergeSettingsModelsIntoConfigOptions) SettingsModelsMergeResult {
 	warningDetails := []SettingsModelWarning{}
 	store := options.SecretStore
 	if store == nil {
@@ -154,7 +154,7 @@ func MergeSettingsModelsIntoConfig(base config.AssistantUnrolled, options MergeS
 		}
 	}
 
-	models := append([]config.ModelConfig{}, base.Models...)
+	models := append([]config_yaml.ModelConfig{}, base.Models...)
 	settingsModelNames := []string{}
 	for _, entry := range entries {
 		converted, ok := convertSettingsModel(service, settings, entry, &warningDetails)
@@ -191,7 +191,7 @@ func convertSettingsModel(
 	settings map[string]any,
 	entry map[string]any,
 	warningDetails *[]SettingsModelWarning,
-) (config.ModelConfig, bool) {
+) (config_yaml.ModelConfig, bool) {
 	name, _ := entry["name"].(string)
 	provider, _ := entry["provider"].(string)
 	modelName, _ := entry["model"].(string)
@@ -201,7 +201,7 @@ func convertSettingsModel(
 			Name:    name,
 			Message: fmt.Sprintf("Settings model %q has no provider/model and was skipped.", name),
 		})
-		return config.ModelConfig{}, false
+		return config_yaml.ModelConfig{}, false
 	}
 	var providerEntry map[string]any
 	if providers, ok := asRecord(settings["providers"]); ok {
@@ -227,9 +227,9 @@ func convertSettingsModel(
 			}
 		}
 	}
-	var completionOptions *config.YamlCompletionOptions
+	var completionOptions *config_yaml.YamlCompletionOptions
 	if record, ok := asRecord(entry["completionOptions"]); ok {
-		completionOptions = &config.YamlCompletionOptions{}
+		completionOptions = &config_yaml.YamlCompletionOptions{}
 		if value, ok := asNumber(record["contextLength"]); ok {
 			intValue := int(value)
 			completionOptions.ContextLength = &intValue
@@ -273,7 +273,7 @@ func convertSettingsModel(
 			}
 		}
 	}
-	model := config.ModelConfig{
+	model := config_yaml.ModelConfig{
 		Name:                     name,
 		Provider:                 provider,
 		Model:                    modelName,

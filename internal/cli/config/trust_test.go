@@ -16,6 +16,7 @@ func TestProjectTrust(t *testing.T) {
 	setup := func(t *testing.T) string {
 		t.Helper()
 		t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+		t.Setenv("HOME", t.TempDir())
 		project := t.TempDir()
 		if err := os.MkdirAll(filepath.Join(project, ".tnt"), 0o755); err != nil {
 			t.Fatal(err)

@@ -1,0 +1,39 @@
+// 展开后 assistant 配置与模型配置的共享结构（core/config 与 core/settings 共用，
+// 放在 config_yaml 避免 config ↔ settings 的循环依赖）。
+//
+// 来源：@tnt/config-yaml 的 AssistantUnrolled / ModelConfig 类型。
+package config_yaml
+
+import "github.com/linanwanttodo/TNT/internal/core"
+
+// ModelConfig 对应 ModelConfig 中被本层用到的字段。
+type ModelConfig struct {
+	Name                     string                 `json:"name,omitempty"`
+	Title                    string                 `json:"title,omitempty"`
+	Provider                 string                 `json:"provider"`
+	Model                    string                 `json:"model"`
+	APIKey                   string                 `json:"apiKey,omitempty"`
+	APIBase                  string                 `json:"apiBase,omitempty"`
+	ContextLength            *int                   `json:"contextLength,omitempty"`
+	MaxTokens                *int                   `json:"maxTokens,omitempty"`
+	DefaultCompletionOptions *YamlCompletionOptions `json:"defaultCompletionOptions,omitempty"`
+	Roles                    []string               `json:"roles,omitempty"`
+	Capabilities             []string               `json:"capabilities,omitempty"`
+	Env                      map[string]string      `json:"env,omitempty"`
+	RequestOptions           *core.RequestOptions   `json:"requestOptions,omitempty"`
+	SourceFile               string                 `json:"sourceFile,omitempty"`
+	IsFromAutoDetect         bool                   `json:"isFromAutoDetect,omitempty"`
+}
+
+// YamlCompletionOptions 是 config.yaml 模型上的 defaultCompletionOptions 投影。
+type YamlCompletionOptions struct {
+	ContextLength *int `json:"contextLength,omitempty"`
+	MaxTokens     *int `json:"maxTokens,omitempty"`
+}
+
+// AssistantUnrolled 是展开后的 assistant 配置。
+type AssistantUnrolled struct {
+	Name    string        `json:"name,omitempty"`
+	Models  []ModelConfig `json:"models,omitempty"`
+	Version string        `json:"version,omitempty"`
+}
