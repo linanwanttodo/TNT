@@ -13,10 +13,6 @@ func TestPluginCommand(t *testing.T) {
 	originalHook := runPluginCommandHook
 	t.Cleanup(func() { runPluginCommandHook = originalHook })
 
-	t.Run("installs with --yes and lists/enables/disables/uninstalls", func(t *testing.T) {
-		t.Skip("shortcut: core/plugins 的 marketplaceCommand（batch 16）与 ui/commands/handlers/plugins（batch 20）尚未落盘，安装/卸载流程待其落盘后启用")
-	})
-
 	t.Run("refuses to install without confirmation and exits non-zero", func(t *testing.T) {
 		runPluginCommandHook = func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error) {
 			if options.Confirm != nil {
@@ -114,6 +110,36 @@ func TestPluginCommand(t *testing.T) {
 		})
 		if !strings.Contains(output, "hello from plugin") {
 			t.Errorf("output = %q", output)
+		}
+	})
+
+	t.Run("passes every positional argument through for marketplace subcommands", func(t *testing.T) {
+		var got []string
+		runPluginCommandHook = func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error) {
+			got = append([]string(nil), args...)
+			return PluginCommandOutcome{OK: true, Output: "ok"}, nil
+		}
+		code := RunPluginCommand([]string{"marketplace", "add", "local", "/tmp/market", "--yes"})
+		if code != 0 {
+			t.Fatalf("code = %d, want 0", code)
+		}
+		want := []string{"marketplace", "add", "local", "/tmp/market", "--yes"}
+		if strings.Join(got, " ") != strings.Join(want, " ") {
+			t.Fatalf("args = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("maps aliases to canonical actions", func(t *testing.T) {
+		var got []string
+		runPluginCommandHook = func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error) {
+			got = append([]string(nil), args...)
+			return PluginCommandOutcome{OK: true, Output: "ok"}, nil
+		}
+		if code := RunPluginCommand([]string{"i", "formatter@" + "local"}); code != 0 {
+			t.Fatalf("code = %d, want 0", code)
+		}
+		if len(got) < 2 || got[0] != "install" || got[1] != "formatter@local" {
+			t.Fatalf("args = %v, want install formatter@local", got)
 		}
 	})
 

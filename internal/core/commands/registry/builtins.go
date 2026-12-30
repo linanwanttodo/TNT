@@ -90,6 +90,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 		sub("list", "plugin.sub.list"),
 		sub("install", "plugin.sub.install"),
 		sub("uninstall", "plugin.sub.uninstall"),
+		sub("update", "plugin.sub.update"),
 		sub("search", "plugin.sub.search"),
 		sub("enable", "plugin.sub.enable"),
 		sub("disable", "plugin.sub.disable"),

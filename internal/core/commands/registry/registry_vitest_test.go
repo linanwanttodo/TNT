@@ -227,7 +227,7 @@ func TestBuiltinDescriptorsSubcommands(t *testing.T) {
 	if got := subNames(m["mcp"]); !reflect.DeepEqual(got, []string{"list", "market", "search", "install", "remove", "enable", "disable"}) {
 		t.Fatalf("mcp subcommands = %v", got)
 	}
-	if got := subNames(m["plugins"]); !reflect.DeepEqual(got, []string{"list", "install", "uninstall", "search", "enable", "disable", "marketplace"}) {
+	if got := subNames(m["plugins"]); !reflect.DeepEqual(got, []string{"list", "install", "uninstall", "update", "search", "enable", "disable", "marketplace"}) {
 		t.Fatalf("plugins subcommands = %v", got)
 	}
 	if got := subNames(m["meeting"]); !reflect.DeepEqual(got, []string{"status", "say", "review", "summary", "stop", "merge", "permissions"}) {

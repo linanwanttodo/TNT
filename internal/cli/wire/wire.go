@@ -11,22 +11,34 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/commands"
 	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
 	"github.com/linanwanttodo/TNT/internal/cli/config"
+	// 注册 CLI 默认引擎服务（聊天历史 / 权限 / 系统提示词 / 模型端口）。
+	_ "github.com/linanwanttodo/TNT/internal/cli/engine"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	clistream "github.com/linanwanttodo/TNT/internal/cli/stream"
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	uicommands "github.com/linanwanttodo/TNT/internal/cli/ui/commands"
+	uihandlers "github.com/linanwanttodo/TNT/internal/cli/ui/commands/handlers"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/hooks"
 	"github.com/linanwanttodo/TNT/internal/core"
 	corecommands "github.com/linanwanttodo/TNT/internal/core/commands"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	"github.com/linanwanttodo/TNT/internal/core/tools"
+	"github.com/linanwanttodo/TNT/internal/core/tools/selection"
+	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
 	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters/apis"
 	sdk "github.com/linanwanttodo/TNT/internal/packages/sdk"
 )
 
 func init() {
+	// `tnt plugin` 与 `/plugins` 共用同一执行器，避免两个入口的解析与文案漂移。
+	commands.SetPluginCommandHook(func(args []string, options commands.PluginCommandRunOptions) (commands.PluginCommandOutcome, error) {
+		outcome := uihandlers.RunPluginCommand(args, uihandlers.PluginCommandOptions{Confirm: options.Confirm})
+		return commands.PluginCommandOutcome{OK: outcome.OK, Output: outcome.Output}, nil
+	})
 	commands.ChatRuntimeImpl = commands.ChatRuntime{
 		InitializeServices: initializeServices,
 		History:            chatHistoryAdapter{services.Services.ChatHistory},
@@ -36,6 +48,10 @@ func init() {
 		StartTUI:           startTUI,
 		HandleSlash:        handleSlash,
 	}
+	commands.SetPluginCommandHandler(func(args []string, options commands.PluginCommandRunOptions) (commands.PluginCommandOutcome, error) {
+		outcome := uihandlers.RunPluginCommand(args, uihandlers.PluginCommandOptions{Confirm: options.Confirm})
+		return commands.PluginCommandOutcome{OK: outcome.OK, Output: outcome.Output}, nil
+	})
 	commands.StartRemoteTUIChatHook = func(url, prompt, token string) error {
 		_, err := ui.StartRemoteTUIChat(url, prompt, token)
 		return err
@@ -51,6 +67,126 @@ func init() {
 		return &reviewpkg.ReadyModelState{Model: schemasModelFromCore(found.Model), LlmAPI: found.LlmApi}
 	}
 	reviewpkg.InitializeReviewServices = initializeReviewServices
+
+	// 每次请求的工具清单与权限过滤依赖宿主状态，TS 里直接 import 单例，Go 用注入钩子接上。
+	selection.AvailableToolsProvider = func(isHeadless, canDelegate bool) []tools.Tool {
+		// GetAllAvailableTools 以引擎服务上下文里的模型就绪作为清单门禁，这里补上同一份服务。
+		list, err := tools.GetAllAvailableTools(engine.WithEngineServices(context.Background(), &engine.EngineServices{Model: wireModelPort{}}), isHeadless, canDelegate)
+		if err != nil {
+			return nil
+		}
+		return list
+	}
+	selection.EnginePermissionStateProvider = func() selection.EnginePermissionState {
+		state := services.Services.ToolPermissions.GetState()
+		return selection.EnginePermissionState{Permissions: state.Permissions, Mode: state.CurrentMode}
+	}
+	selection.CheckToolPermissionFn = permissions.CheckToolPermissionCLI
+	// 待办状态从会话历史重放；后台任务接 CLI 的后台作业服务。
+	tools.TodoHistoryProvider = func() []core.ChatHistoryItem {
+		if services.Services.ChatHistory == nil {
+			return nil
+		}
+		return services.Services.ChatHistory.GetHistory()
+	}
+	tools.SetJobManagerHook(func() tools.JobManagerPort { return backgroundJobManager{} })
+	tools.SetBackgroundJobServiceHook(func() tools.BackgroundJobServicePort { return backgroundJobReader{} })
+	selection.EngineContextWindowProvider = func() int {
+		index := services.Services.Model.GetCurrentModelIndex()
+		if limit := services.Services.Model.GetModelContextWindow(index); limit != nil {
+			return *limit
+		}
+		return 0
+	}
+}
+
+// wireModelPort 把 ModelService 适配成引擎的 ModelPort（只给工具清单门禁读就绪状态）。
+type wireModelPort struct{}
+
+func (wireModelPort) GetState() engine.ModelState {
+	state := services.Services.Model.GetState()
+	if state.Model == nil {
+		return engine.ModelState{}
+	}
+	model := &utils.ModelConfig{Name: state.Model.Name, Model: state.Model.Model, Provider: state.Model.Provider}
+	if state.Model.ContextLength != nil {
+		value := float64(*state.Model.ContextLength)
+		model.ContextLength = &value
+	}
+	return engine.ModelState{Model: model}
+}
+
+// backgroundJobManager 把后台任务服务适配成工具的 JobManagerPort。
+type backgroundJobManager struct{}
+
+func (backgroundJobManager) CreateJob(command, kind, sessionID string) *tools.BackgroundJobHandle {
+	job := services.Services.BackgroundJobs.CreateJob(command, coreservices.BackgroundJobKind(kind), sessionID)
+	if job == nil {
+		return nil
+	}
+	return &tools.BackgroundJobHandle{ID: job.ID}
+}
+
+func (backgroundJobManager) StartJob(jobID, shell string, args []string, cwd string) bool {
+	return services.Services.BackgroundJobs.StartJob(jobID, shell, args, cwd) != nil
+}
+
+func (backgroundJobManager) MarkJobRunning(jobID string) {
+	services.Services.BackgroundJobs.MarkJobRunning(jobID)
+}
+
+func (backgroundJobManager) RegisterCancelHook(jobID string, hook func()) {
+	services.Services.BackgroundJobs.RegisterCancelHook(jobID, hook)
+}
+
+func (backgroundJobManager) AppendOutput(jobID, data string) {
+	services.Services.BackgroundJobs.AppendOutput(jobID, data)
+}
+
+func (backgroundJobManager) CompleteJob(jobID string, exitCode int) {
+	services.Services.BackgroundJobs.CompleteJob(jobID, exitCode)
+}
+
+func (backgroundJobManager) FailJob(jobID string, err string) {
+	services.Services.BackgroundJobs.FailJob(jobID, err)
+}
+
+// backgroundJobReader 把后台任务服务适配成 CheckBackgroundJob 的读取端口。
+type backgroundJobReader struct{}
+
+func toToolBackgroundJob(job coreservices.BackgroundJob) tools.BackgroundJob {
+	converted := tools.BackgroundJob{
+		ID:        job.ID,
+		Status:    string(job.Status),
+		Command:   job.Command,
+		Output:    job.Output,
+		StartTime: job.StartTime,
+		ExitCode:  job.ExitCode,
+		Error:     job.Error,
+		HasEnd:    job.EndTime != nil,
+	}
+	if job.EndTime != nil {
+		converted.EndTime = *job.EndTime
+	}
+	return converted
+}
+
+func (backgroundJobReader) GetJobsForSession(sessionID string) []tools.BackgroundJob {
+	jobs := services.Services.BackgroundJobs.GetJobsForSession(sessionID)
+	out := make([]tools.BackgroundJob, 0, len(jobs))
+	for _, job := range jobs {
+		out = append(out, toToolBackgroundJob(job))
+	}
+	return out
+}
+
+func (backgroundJobReader) RefreshJob(_ context.Context, jobID, sessionID string) *tools.BackgroundJob {
+	job, err := services.Services.BackgroundJobs.RefreshJob(jobID, sessionID)
+	if err != nil || job == nil {
+		return nil
+	}
+	converted := toToolBackgroundJob(*job)
+	return &converted
 }
 
 func initializeReviewServices(_ context.Context, options reviewpkg.WorkerOptions, worktreePath string) (reviewpkg.ReadyModelState, error) {

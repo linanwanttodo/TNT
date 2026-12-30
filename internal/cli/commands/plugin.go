@@ -33,11 +33,23 @@ type PluginCommandIO struct {
 
 var pluginConfirmPattern = regexp.MustCompile(`(?i)^y(es)?$`)
 
-// runPluginCommandHook 是斜杠命令插件处理器（ui/commands/handlers/plugins）的入口。
-// shortcut: internal/cli/ui/commands/handlers/plugins.go（batch 20）未落盘；
-// 落盘后把这里换成该包 RunPluginCommand。
+// runPluginCommandHook 是斜杠命令插件处理器（ui/commands/handlers/plugins）的入口，
+// 由 wire 包在启动时注入真实实现。
 var runPluginCommandHook = func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error) {
 	return PluginCommandOutcome{}, fmt.Errorf("plugin command handler is not available yet")
+}
+
+// SetPluginCommandHandler 注册插件命令执行器；传入 nil 时保持原实现。
+func SetPluginCommandHandler(handler func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error)) {
+	if handler != nil {
+		runPluginCommandHook = handler
+	}
+}
+
+// SetPluginCommandHook 由上层装配包（internal/cli）注入真正的插件执行器，
+// 让 `tnt plugin` 与 `/plugins` 走同一份处理器。
+func SetPluginCommandHook(hook func(args []string, options PluginCommandRunOptions) (PluginCommandOutcome, error)) {
+	runPluginCommandHook = hook
 }
 
 func stdStreamIsTTY(file *os.File) bool {

@@ -16,19 +16,35 @@ var pluginActionSummaries = []struct {
 }{
 	{"install", "Install a plugin from a marketplace (asks before fetching)"},
 	{"uninstall", "Uninstall a plugin"},
+	{"update", "Update an installed plugin to the latest version"},
 	{"list", "List installed plugins and their enabled state"},
 	{"search", "Search registered marketplaces"},
 	{"enable", "Enable an installed plugin"},
 	{"disable", "Disable an installed plugin without uninstalling it"},
+	{"marketplace", "Manage plugin marketplaces (add, list, update, remove)"},
 }
 
-func pluginActionKnown(action string) bool {
-	for _, entry := range pluginActionSummaries {
-		if entry.action == action {
-			return true
-		}
+// canonicalPluginAction 接受与参考客户端一致的短名和别名。
+func canonicalPluginAction(action string) (string, bool) {
+	switch action {
+	case "install", "i":
+		return "install", true
+	case "uninstall", "remove":
+		return "uninstall", true
+	case "update", "u":
+		return "update", true
+	case "list", "ls":
+		return "list", true
+	case "search":
+		return "search", true
+	case "enable":
+		return "enable", true
+	case "disable":
+		return "disable", true
+	case "marketplace", "market", "plugins":
+		return "marketplace", true
 	}
-	return false
+	return "", false
 }
 
 func pluginUsage() string {
@@ -36,7 +52,7 @@ func pluginUsage() string {
 	for _, entry := range pluginActionSummaries {
 		out += fmt.Sprintf("  %-10s %s\n", entry.action, entry.summary)
 	}
-	out += "\nOptions:\n  --yes      Confirm the install without the interactive source prompt\n"
+	out += "\nOptions:\n  --yes, -y  Confirm the install without the interactive source prompt\n"
 	return out
 }
 
@@ -46,32 +62,25 @@ func RunPluginCommand(args []string) int {
 		fmt.Print(pluginUsage())
 		return 0
 	}
-	action := args[0]
-	if !pluginActionKnown(action) {
-		fmt.Fprintf(os.Stderr, "unknown command '%s'\n", action)
+	action, ok := canonicalPluginAction(args[0])
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unknown command '%s'\n", args[0])
 		fmt.Fprint(os.Stderr, pluginUsage())
 		return 1
 	}
 
-	name := ""
 	yes := false
+	passed := []string{action}
 	for _, arg := range args[1:] {
 		switch arg {
-		case "--yes":
+		case "--yes", "-y":
 			yes = true
 		case "--help", "-h":
 			fmt.Print(pluginUsage())
 			return 0
 		default:
-			if name == "" && arg != "" && arg[0] != '-' {
-				name = arg
-			}
+			passed = append(passed, arg)
 		}
-	}
-
-	passed := []string{action}
-	if name != "" {
-		passed = append(passed, name)
 	}
 	if yes {
 		passed = append(passed, "--yes")

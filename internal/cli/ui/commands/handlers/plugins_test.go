@@ -218,6 +218,43 @@ func TestPluginSlashHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("accepts the install alias and updates a plugin to the new marketplace version", func(t *testing.T) {
+		_, marketDir, _ := setupPluginsTest(t)
+		writePluginManifest(t, marketDir)
+		HandlePlugins([]string{"marketplace", "add", "local", "directory:" + marketDir})
+
+		installed := HandlePlugins([]string{"i", "formatter", "--yes"})
+		if !strings.Contains(installed.Output, "Installed formatter@local") {
+			t.Fatalf("output = %q", installed.Output)
+		}
+
+		manifestPath := filepath.Join(marketDir, ".claude-plugin", "marketplace.json")
+		payload, _ := json.Marshal(map[string]any{
+			"name":    "local-market",
+			"owner":   map[string]any{"name": "Ops"},
+			"plugins": []map[string]any{{"name": "formatter", "source": "./plugins/formatter", "version": "0.2.0"}},
+		})
+		if err := os.WriteFile(manifestPath, payload, 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		updated := HandlePlugins([]string{"update", "formatter"})
+		if !strings.Contains(updated.Output, "Updated formatter@local to 0.2.0") {
+			t.Fatalf("output = %q", updated.Output)
+		}
+	})
+
+	t.Run("routes marketplace update to refresh and reports failures", func(t *testing.T) {
+		_, marketDir, _ := setupPluginsTest(t)
+		writePluginManifest(t, marketDir)
+		HandlePlugins([]string{"marketplace", "add", "local", "directory:" + marketDir})
+
+		updated := HandlePlugins([]string{"marketplace", "update", "local"})
+		if !strings.Contains(updated.Output, "Marketplace local") {
+			t.Fatalf("output = %q", updated.Output)
+		}
+	})
+
 	t.Run("enables and disables an installed plugin, and errors on unknown ones", func(t *testing.T) {
 		_, marketDir, _ := setupPluginsTest(t)
 		writePluginManifest(t, marketDir)

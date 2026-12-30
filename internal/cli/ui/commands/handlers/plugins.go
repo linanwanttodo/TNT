@@ -226,6 +226,41 @@ func handlePluginUninstall(reference string) PluginCommandOutcome {
 	return PluginCommandOutcome{Output: i18n.T(key, map[string]any{"id": id}), OK: removed > 0}
 }
 
+// handlePluginUpdate 刷新插件所在市场后重装，和浏览器详情页的更新动作一致。
+func handlePluginUpdate(reference string) PluginCommandOutcome {
+	if reference == "" {
+		return PluginCommandOutcome{Output: i18n.T("plugin.updateUsage", nil), OK: false}
+	}
+	name, marketplace := splitPluginReference(reference)
+	resolvedMarketplace, problem := resolveMarketplace(name, marketplace)
+	if resolvedMarketplace == "" {
+		if problem == "" {
+			problem = i18n.T("plugin.noMarketplace", nil)
+		}
+		return PluginCommandOutcome{Output: problem, OK: false}
+	}
+	id := name + "@" + resolvedMarketplace
+	updatePlugins := false
+	if _, err := plugins.RefreshMarketplace(resolvedMarketplace, plugins.CreateDefaultDeps(), plugins.RefreshOptions{UpdatePlugins: &updatePlugins}); err != nil {
+		return PluginCommandOutcome{
+			Output: i18n.T("plugins.browser.updateFailed", map[string]any{"id": id, "message": err.Error()}),
+			OK:     false,
+		}
+	}
+	plan, err := plugins.InstallPluginWithDependencies(resolvedMarketplace, name, defaultPluginInstallDeps())
+	if err != nil {
+		return PluginCommandOutcome{
+			Output: i18n.T("plugins.browser.updateFailed", map[string]any{"id": id, "message": err.Error()}),
+			OK:     false,
+		}
+	}
+	updated := plan.Installed[len(plan.Installed)-1]
+	return PluginCommandOutcome{
+		Output: i18n.T("plugins.browser.updated", map[string]any{"id": updated.ID, "version": updated.Version}),
+		OK:     true,
+	}
+}
+
 func handlePluginSetEnabled(reference string, enabled bool) PluginCommandOutcome {
 	if reference == "" {
 		key := "plugin.disableUsage"
@@ -344,6 +379,21 @@ func listInstalledPlugins() PluginCommandOutcome {
 	return PluginCommandOutcome{Output: strings.Join(out, "\n"), OK: true}
 }
 
+// normalizePluginAction 接受与参考客户端一致的短名和别名。
+func normalizePluginAction(action string) string {
+	switch action {
+	case "i":
+		return "install"
+	case "remove":
+		return "uninstall"
+	case "u":
+		return "update"
+	case "market", "plugins":
+		return "marketplace"
+	}
+	return action
+}
+
 // RunPluginCommand 执行一次插件命令，哪个界面调用都落到这里；参数里任意位置的
 // `--yes`/`-y` 是显式安装确认。
 func RunPluginCommand(args []string, options PluginCommandOptions) PluginCommandOutcome {
@@ -357,13 +407,17 @@ func RunPluginCommand(args []string, options PluginCommandOptions) PluginCommand
 
 	first := ""
 	if len(rest) > 0 {
-		first = rest[0]
+		first = normalizePluginAction(rest[0])
+		rest[0] = first
 	}
 	switch first {
 	case "marketplace":
 		result, err := plugins.RunMarketplaceCommand(rest[1:])
-		if err != nil && result.Output == "" {
-			return PluginCommandOutcome{Output: err.Error(), OK: true}
+		if err != nil {
+			if result.Output != "" {
+				return PluginCommandOutcome{Output: result.Output, OK: false}
+			}
+			return PluginCommandOutcome{Output: err.Error(), OK: false}
 		}
 		return PluginCommandOutcome{Output: result.Output, OK: true}
 	case "install":
@@ -378,6 +432,12 @@ func RunPluginCommand(args []string, options PluginCommandOptions) PluginCommand
 			reference = rest[1]
 		}
 		return handlePluginUninstall(reference)
+	case "update":
+		reference := ""
+		if len(rest) > 1 {
+			reference = rest[1]
+		}
+		return handlePluginUpdate(reference)
 	case "enable":
 		reference := ""
 		if len(rest) > 1 {

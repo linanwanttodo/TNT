@@ -91,6 +91,16 @@ func RunMarketplaceCommand(args []string) (MarketplaceCommandResult, error) {
 		action = args[0]
 		rest = args[1:]
 	}
+	switch action {
+	case "ls":
+		action = "list"
+	case "update":
+		action = "refresh"
+	case "rm":
+		action = "remove"
+	case "help", "--help", "-h":
+		return MarketplaceCommandResult{Output: i18n.T("plugin.marketplace.usage", nil)}, nil
+	}
 
 	if action == "list" || action == "" {
 		known, err := LoadKnownMarketplaces()
@@ -198,7 +208,7 @@ func RunMarketplaceCommand(args []string) (MarketplaceCommandResult, error) {
 			name = rest[0]
 		}
 		if name == "" {
-			return MarketplaceCommandResult{Output: i18n.T("plugin.uninstallUsage", nil)}, nil
+			return MarketplaceCommandResult{Output: i18n.T("plugin.marketplace.usage", nil)}, nil
 		}
 		removed, err := ForgetMarketplace(name)
 		if err != nil {
