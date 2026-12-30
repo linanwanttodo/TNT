@@ -50,10 +50,10 @@ var (
 		})
 	}
 	providerProbeAPIBase = func(ctx context.Context, apiBase, modelsPath string) string {
-		return cliconfig.ProbeAPIBasePath(ctx, apiBase, modelsPath)
+		return cliconfig.ProbeAPIBasePath(apiBase, modelsPath, 0)
 	}
 	providerStartBrowserLogin = func(ctx context.Context) (cliconfig.BrowserLoginResult, error) {
-		return cliconfig.StartBrowserLogin(ctx)
+		return cliconfig.StartBrowserLogin(nil, cliconfig.BrowserLoginOptions{Ctx: ctx})
 	}
 	providerLoginOpenCode = func(ctx context.Context, options auth.LoginOptions) (auth.OpenCodeLoginSession, error) {
 		return auth.LoginOpenCodeConsole(ctx, options)
@@ -137,7 +137,7 @@ func NewProviderSetupScreen(opts ProviderSetupScreenOptions) *ProviderSetupScree
 	return &ProviderSetupScreen{
 		opts:     opts,
 		step:     StepProtocol,
-		protocol: cliconfig.SetupProtocolChoices[0],
+		protocol: cliconfig.SETUP_PROTOCOL_CHOICES[0],
 	}
 }
 
@@ -532,14 +532,14 @@ func isDigit1To9(key wizardKey) (int, bool) {
 
 func (s *ProviderSetupScreen) handleProtocolKey(key wizardKey) tea.Cmd {
 	if index, ok := isDigit1To9(key); ok {
-		if index < len(cliconfig.SetupProtocolChoices) {
+		if index < len(cliconfig.SETUP_PROTOCOL_CHOICES) {
 			s.chooseProtocol(index)
 		}
 		return nil
 	}
 	if key.name == "up" {
 		if s.protocolIndex == nil {
-			s.chooseProtocol(len(cliconfig.SetupProtocolChoices) - 1)
+			s.chooseProtocol(len(cliconfig.SETUP_PROTOCOL_CHOICES) - 1)
 		} else {
 			s.chooseProtocol(max(0, *s.protocolIndex-1))
 		}
@@ -549,7 +549,7 @@ func (s *ProviderSetupScreen) handleProtocolKey(key wizardKey) tea.Cmd {
 		if s.protocolIndex == nil {
 			s.chooseProtocol(0)
 		} else {
-			s.chooseProtocol(min(len(cliconfig.SetupProtocolChoices)-1, *s.protocolIndex+1))
+			s.chooseProtocol(min(len(cliconfig.SETUP_PROTOCOL_CHOICES)-1, *s.protocolIndex+1))
 		}
 		return nil
 	}
@@ -558,8 +558,8 @@ func (s *ProviderSetupScreen) handleProtocolKey(key wizardKey) tea.Cmd {
 			s.errorMsg = i18n.T("setup.protocolRequired", nil)
 			return nil
 		}
-		selected := cliconfig.SetupProtocolChoices[*s.protocolIndex]
-		if selected.ID == cliconfig.CustomProtocolID {
+		selected := cliconfig.SETUP_PROTOCOL_CHOICES[*s.protocolIndex]
+		if selected.ID == cliconfig.CUSTOM_PROTOCOL_ID {
 			// 自定义网关还什么都不知道：先问线协议，URL 从空开始。
 			s.customEndpoint = true
 			s.errorMsg = ""
@@ -579,14 +579,14 @@ func (s *ProviderSetupScreen) handleProtocolKey(key wizardKey) tea.Cmd {
 
 func (s *ProviderSetupScreen) handleWireProtocolKey(key wizardKey) tea.Cmd {
 	if index, ok := isDigit1To9(key); ok {
-		if index < len(cliconfig.CustomWireProtocols) {
+		if index < len(cliconfig.CUSTOM_WIRE_PROTOCOLS) {
 			s.chooseWireProtocol(index)
 		}
 		return nil
 	}
 	if key.name == "up" {
 		if s.wireIndex == nil {
-			s.chooseWireProtocol(len(cliconfig.CustomWireProtocols) - 1)
+			s.chooseWireProtocol(len(cliconfig.CUSTOM_WIRE_PROTOCOLS) - 1)
 		} else {
 			s.chooseWireProtocol(max(0, *s.wireIndex-1))
 		}
@@ -596,7 +596,7 @@ func (s *ProviderSetupScreen) handleWireProtocolKey(key wizardKey) tea.Cmd {
 		if s.wireIndex == nil {
 			s.chooseWireProtocol(0)
 		} else {
-			s.chooseWireProtocol(min(len(cliconfig.CustomWireProtocols)-1, *s.wireIndex+1))
+			s.chooseWireProtocol(min(len(cliconfig.CUSTOM_WIRE_PROTOCOLS)-1, *s.wireIndex+1))
 		}
 		return nil
 	}
@@ -605,7 +605,7 @@ func (s *ProviderSetupScreen) handleWireProtocolKey(key wizardKey) tea.Cmd {
 			s.errorMsg = i18n.T("setup.protocolRequired", nil)
 			return nil
 		}
-		selected := cliconfig.CustomWireProtocols[*s.wireIndex]
+		selected := cliconfig.CUSTOM_WIRE_PROTOCOLS[*s.wireIndex]
 		s.protocol = selected
 		s.setValueFor(StepBaseURL, "")
 		s.setValueFor(StepModel, "")
@@ -768,18 +768,18 @@ func (s *ProviderSetupScreen) View() string {
 
 	switch s.step {
 	case StepProtocol:
-		for index, option := range cliconfig.SetupProtocolChoices {
+		for index, option := range cliconfig.SETUP_PROTOCOL_CHOICES {
 			selected := s.protocolIndex != nil && index == *s.protocolIndex
 			prefix := "  "
 			if selected {
 				prefix = "❯ "
 			}
 			label := option.Label
-			if option.ID == cliconfig.CustomProtocolID {
+			if option.ID == cliconfig.CUSTOM_PROTOCOL_ID {
 				label = i18n.T("setup.customProvider", nil)
 			}
 			hint := ""
-			if option.ID == cliconfig.CustomProtocolID {
+			if option.ID == cliconfig.CUSTOM_PROTOCOL_ID {
 				hint = "  " + i18n.T("setup.customProviderHint", nil)
 			} else if option.DefaultAPIBase != "" {
 				hint = "  " + option.DefaultAPIBase
@@ -793,7 +793,7 @@ func (s *ProviderSetupScreen) View() string {
 			lines = append(lines, row)
 		}
 	case StepWireProtocol:
-		for index, option := range cliconfig.CustomWireProtocols {
+		for index, option := range cliconfig.CUSTOM_WIRE_PROTOCOLS {
 			selected := s.wireIndex != nil && index == *s.wireIndex
 			prefix := "  "
 			if selected {

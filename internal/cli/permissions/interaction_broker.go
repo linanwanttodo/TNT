@@ -5,6 +5,7 @@ package permissions
 
 import (
 	coreperm "github.com/linanwanttodo/TNT/internal/core/permissions"
+	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/services"
 )
 
@@ -23,13 +24,13 @@ var (
 		return coreperm.ToolPermissionManagerInstance.ApproveRequest(requestID, remember)
 	}
 	brokerRejectRequest = func(requestID string) bool {
-		return coreperm.ToolPermissionManagerInstance.RejectRequest(requestID)
+		return coreperm.ToolPermissionManagerInstance.RejectRequest(requestID, false)
 	}
 	brokerAnswerRequest = func(requestID string, decision coreperm.PermissionDecision) bool {
 		return coreperm.ToolPermissionManagerInstance.AnswerRequest(requestID, decision)
 	}
 	brokerAnswerQuestion = func(requestID, answer string, isCustomAnswer bool, answers []services.QuizItemAnswer) bool {
-		return services.DefaultQuizService.AnswerQuestion(requestID, answer, isCustomAnswer, answers)
+		return coreservices.QuizServiceInstance.AnswerQuestion(requestID, answer, isCustomAnswer, answers)
 	}
 )
 

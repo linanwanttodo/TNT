@@ -5,6 +5,7 @@
 package utils
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -36,7 +37,7 @@ func shellInvocationFor(script string) (string, []string) {
 }
 
 func findEnvironmentFile() *EnvironmentConfig {
-	root := coreutil.WorkspaceRoot()
+	root := coreutil.WorkspaceRoot(context.Background())
 	for _, searchPath := range environmentSearchPaths {
 		environmentPath := filepath.Join(root, searchPath, environmentFileName)
 		if _, err := os.Stat(environmentPath); err != nil {
@@ -73,7 +74,7 @@ func RunEnvironmentInstall() error {
 
 	file, args := shellInvocationFor(installScript)
 	cmd := exec.Command(file, args...)
-	cmd.Dir = coreutil.WorkspaceRoot()
+	cmd.Dir = coreutil.WorkspaceRoot(context.Background())
 	if _, err := cmd.CombinedOutput(); err != nil {
 		detail := coreutils.FormatError(err)
 		coreutil.Logger.Error("Environment install script failed: " + detail)

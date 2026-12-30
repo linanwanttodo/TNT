@@ -5,6 +5,7 @@
 package startup
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,7 +88,7 @@ func RunOnboardingFlow(configPath *string) bool {
 	}
 
 	cliconfig.WriteConfig(cliconfig.BuildConfigYAML(*setup))
-	fmt.Println(green(i18n.T("setup.saved", map[string]any{"path": cliconfig.CONFIG_PATH})))
+	fmt.Println(green(i18n.T("setup.saved", map[string]any{"path": cliconfig.ConfigPath()})))
 	return true
 }
 
@@ -113,7 +114,7 @@ func InitializeWithOnboarding(configPath *string) error {
 
 	if configPath != nil {
 		// --config 无效或格式错误时尽早抛出明确错误
-		if err := coreconfig.LoadConfiguration(*configPath, nil, nil, false); err != nil {
+		if _, err := coreconfig.LoadConfiguration(context.Background(), configPath, nil, nil, nil); err != nil {
 			return fmt.Errorf("%s", i18n.T("startup.failedToLoadConfigFrom", map[string]any{
 				"path":  *configPath,
 				"error": fmt.Sprint(err),
