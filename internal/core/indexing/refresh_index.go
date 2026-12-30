@@ -513,6 +513,10 @@ func GetComputeDeleteAddRemove(
 			if err := markComplete(ctx, items, resultType); err != nil {
 				return err
 			}
+			// 只更新时间戳不改变共享缓存键；全局缓存索引不参与这一结果类型。
+			if resultType == IndexResultTypeUpdateLastUpdated {
+				return nil
+			}
 			scoped := RefreshIndexResults{}
 			switch resultType {
 			case IndexResultTypeCompute:

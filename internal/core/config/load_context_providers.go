@@ -19,9 +19,9 @@ type ConfigContextProvider struct {
 // ContextProviderFactory 按选项构造一个上下文提供者实例。
 type ContextProviderFactory func(options map[string]any) core.IContextProvider
 
-// simpleContextProvider 是未落盘真实提供者类（batch 07）时的最小占位实现：
+// simpleContextProvider 是提供者注册表不可用时的最小回退实现：
 // 只暴露标题，符合配置加载层对 description.title / deprecationMessage 的读取。
-// shortcut: 真实 providers 包落盘后由注入的工厂替换默认实现。
+// shortcut: 仅在 providers 包未加载时使用，生产入口由 providers.init 注入真实工厂。
 type simpleContextProvider struct {
 	title string
 }
@@ -43,9 +43,29 @@ func simpleProviderFactory(title string) ContextProviderFactory {
 	}
 }
 
-// contextProviderClassFromName 由提供者注册表（core/context/providers，batch 07）注入。
-// shortcut: 注册表未落盘前返回 nil；测试可替换本变量。
+// contextProviderClassFromName 由提供者注册表（core/context/providers）注入；
+// 测试可替换本变量。
 var contextProviderClassFromName = func(name string) ContextProviderFactory { return nil }
+
+// SetContextProviderRegistry 由 providers 包注入真实提供者注册表与默认工厂。
+// 传 nil 的项保持原值，便于测试单独替换。
+func SetContextProviderRegistry(
+	byName func(name string) ContextProviderFactory,
+	defaults map[string]ContextProviderFactory,
+	docs ContextProviderFactory,
+) {
+	if byName != nil {
+		contextProviderClassFromName = byName
+	}
+	for name, factory := range defaults {
+		if factory != nil {
+			defaultProviderFactories[name] = factory
+		}
+	}
+	if docs != nil {
+		docsContextProviderFactory = docs
+	}
+}
 
 type defaultProviderSpec struct {
 	title   string

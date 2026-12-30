@@ -89,8 +89,6 @@ func init() {
 		}
 		return services.Services.ChatHistory.GetHistory()
 	}
-	tools.SetJobManagerHook(func() tools.JobManagerPort { return backgroundJobManager{} })
-	tools.SetBackgroundJobServiceHook(func() tools.BackgroundJobServicePort { return backgroundJobReader{} })
 	selection.EngineContextWindowProvider = func() int {
 		index := services.Services.Model.GetCurrentModelIndex()
 		if limit := services.Services.Model.GetModelContextWindow(index); limit != nil {
@@ -114,79 +112,6 @@ func (wireModelPort) GetState() engine.ModelState {
 		model.ContextLength = &value
 	}
 	return engine.ModelState{Model: model}
-}
-
-// backgroundJobManager 把后台任务服务适配成工具的 JobManagerPort。
-type backgroundJobManager struct{}
-
-func (backgroundJobManager) CreateJob(command, kind, sessionID string) *tools.BackgroundJobHandle {
-	job := services.Services.BackgroundJobs.CreateJob(command, coreservices.BackgroundJobKind(kind), sessionID)
-	if job == nil {
-		return nil
-	}
-	return &tools.BackgroundJobHandle{ID: job.ID}
-}
-
-func (backgroundJobManager) StartJob(jobID, shell string, args []string, cwd string) bool {
-	return services.Services.BackgroundJobs.StartJob(jobID, shell, args, cwd) != nil
-}
-
-func (backgroundJobManager) MarkJobRunning(jobID string) {
-	services.Services.BackgroundJobs.MarkJobRunning(jobID)
-}
-
-func (backgroundJobManager) RegisterCancelHook(jobID string, hook func()) {
-	services.Services.BackgroundJobs.RegisterCancelHook(jobID, hook)
-}
-
-func (backgroundJobManager) AppendOutput(jobID, data string) {
-	services.Services.BackgroundJobs.AppendOutput(jobID, data)
-}
-
-func (backgroundJobManager) CompleteJob(jobID string, exitCode int) {
-	services.Services.BackgroundJobs.CompleteJob(jobID, exitCode)
-}
-
-func (backgroundJobManager) FailJob(jobID string, err string) {
-	services.Services.BackgroundJobs.FailJob(jobID, err)
-}
-
-// backgroundJobReader 把后台任务服务适配成 CheckBackgroundJob 的读取端口。
-type backgroundJobReader struct{}
-
-func toToolBackgroundJob(job coreservices.BackgroundJob) tools.BackgroundJob {
-	converted := tools.BackgroundJob{
-		ID:        job.ID,
-		Status:    string(job.Status),
-		Command:   job.Command,
-		Output:    job.Output,
-		StartTime: job.StartTime,
-		ExitCode:  job.ExitCode,
-		Error:     job.Error,
-		HasEnd:    job.EndTime != nil,
-	}
-	if job.EndTime != nil {
-		converted.EndTime = *job.EndTime
-	}
-	return converted
-}
-
-func (backgroundJobReader) GetJobsForSession(sessionID string) []tools.BackgroundJob {
-	jobs := services.Services.BackgroundJobs.GetJobsForSession(sessionID)
-	out := make([]tools.BackgroundJob, 0, len(jobs))
-	for _, job := range jobs {
-		out = append(out, toToolBackgroundJob(job))
-	}
-	return out
-}
-
-func (backgroundJobReader) RefreshJob(_ context.Context, jobID, sessionID string) *tools.BackgroundJob {
-	job, err := services.Services.BackgroundJobs.RefreshJob(jobID, sessionID)
-	if err != nil || job == nil {
-		return nil
-	}
-	converted := toToolBackgroundJob(*job)
-	return &converted
 }
 
 func initializeReviewServices(_ context.Context, options reviewpkg.WorkerOptions, worktreePath string) (reviewpkg.ReadyModelState, error) {

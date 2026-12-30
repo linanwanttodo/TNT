@@ -23,7 +23,7 @@ import (
 	"golang.org/x/term"
 )
 
-const usageText = `tnt - AI-powered development assistant
+const usageText = `TNT - AI-powered development assistant
 
 Usage:
   tnt [flags]
@@ -33,7 +33,9 @@ Flags:
   -h, --help      Show this help
   -v, --version   Print the version
 
-Commands:\n  ls, schedule, goals, remote, usage, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice\n`
+Commands:
+  ls, schedule, goals, remote, usage, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice
+`
 
 var (
 	stateMu             sync.Mutex

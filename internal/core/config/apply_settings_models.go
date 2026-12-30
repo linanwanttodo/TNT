@@ -27,14 +27,27 @@ type ApplySettingsModelsOptions struct {
 	GlobalDir string
 }
 
-// 以下钩子由后续批次落盘后注入真实实现（03.2 yaml/models.go、05 llm）。
-// shortcut: 待 batch 05/06 的具体 LLM 类型落盘后改为直接调用。
+// 以下钩子在 llms 包 init 中接入真实 provider；未加载 llms 包时保持空实现。
 var (
 	llmsFromModelConfigHook = func(ctx context.Context, model ModelConfig, roles []string, uniqueID string, llmLogger core.ILLMLogger, config *core.TntConfig) ([]core.ILLM, error) {
 		return nil, nil
 	}
 	transformersJsEmbeddingsProviderHook = func(title string) core.ILLM { return nil }
 )
+
+// SetSettingsModelLoader 由 llms 包注入设置模型构造器。
+func SetSettingsModelLoader(fn func(ctx context.Context, model ModelConfig, roles []string, uniqueID string, llmLogger core.ILLMLogger, config *core.TntConfig) ([]core.ILLM, error)) {
+	if fn != nil {
+		llmsFromModelConfigHook = fn
+	}
+}
+
+// SetTransformersEmbeddingsProvider 由 llms 包注入内置 embeddings provider 构造器。
+func SetTransformersEmbeddingsProvider(fn func(title string) core.ILLM) {
+	if fn != nil {
+		transformersJsEmbeddingsProviderHook = fn
+	}
+}
 
 // defaultModelRoles 是 settings 模型未声明 roles 时的默认角色集合。
 var defaultModelRoles = []string{"chat", "summarize", "apply", "edit"}

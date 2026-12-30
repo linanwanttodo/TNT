@@ -211,7 +211,6 @@ func (c *AgentTurnController) Done() (string, error) {
 		result := <-c.done
 		c.once.Lock()
 		c.result = &result
-		c.once.Unlock()
 	}
 	result := c.result
 	c.once.Unlock()

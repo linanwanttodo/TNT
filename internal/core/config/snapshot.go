@@ -6,7 +6,11 @@
 // 来源：core/config/snapshot.ts
 package config
 
-import "sync"
+import (
+	"sync"
+
+	"github.com/linanwanttodo/TNT/internal/core/cache"
+)
 
 // PermissionMode 是权限模式（default / auto / plan / bypass / dontAsk 等）。
 type PermissionMode string
@@ -24,10 +28,22 @@ var (
 	snapshotRevision int
 
 	// currentPromptCacheKeyFn 返回当前 prompt cache key（缺失时返回空串）。
-	currentPromptCacheKeyFn = func() string { return "" }
+	currentPromptCacheKeyFn = func() string {
+		if key := cache.CurrentPromptCacheKey(); key != nil {
+			return *key
+		}
+		return ""
+	}
 	// currentPermissionStateFn 返回当前 mode 与 headless 状态。
 	currentPermissionStateFn = func() (PermissionMode, bool) { return "default", false }
 )
+
+// SetCurrentPermissionStateProvider 注入当前权限状态来源（TS 直接读 engineServices）。
+func SetCurrentPermissionStateProvider(provider func() (PermissionMode, bool)) {
+	if provider != nil {
+		currentPermissionStateFn = provider
+	}
+}
 
 // RunSnapshotOverrides 是 captureRunSnapshot 的可选覆盖值。
 type RunSnapshotOverrides struct {

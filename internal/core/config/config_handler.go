@@ -22,7 +22,7 @@ type (
 // ConfigUpdateFunction 是配置更新监听器。
 type ConfigUpdateFunction func(payload ConfigResult[core.TntConfig])
 
-// placeholderLocalProfileLoader 是 03.2 LocalProfileLoader 未落盘前的占位加载器。
+// placeholderLocalProfileLoader 是 profile 包未加载时的回退加载器。
 type placeholderLocalProfileLoader struct {
 	description ProfileDescription
 }
@@ -36,8 +36,8 @@ func (l *placeholderLocalProfileLoader) DoLoadConfig(ctx context.Context) (Confi
 }
 func (l *placeholderLocalProfileLoader) SetIsActive(isActive bool) {}
 
-// NewLocalProfileLoaderHook 构造本地 profile 加载器。
-// shortcut: 待 03.2 profile/LocalProfileLoader.go 落盘后注入真实实现。
+// NewLocalProfileLoaderHook 构造本地 profile 加载器；
+// 真实实现在 profile 包 init 中注入，这里保留回退以便单独测试 config 包。
 var NewLocalProfileLoaderHook = func(ide core.IDE, llmLogger core.ILLMLogger, override *DefinitionFile) IProfileLoader {
 	description := ProfileDescription{
 		ID:       "local",

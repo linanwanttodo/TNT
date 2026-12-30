@@ -49,6 +49,13 @@ type DefaultApi struct {
 	AccessToken string
 }
 
+// SetConstructLlmApiHook 替换 LLM 构造器（TS 测试用 vi.mock 控制构造失败）；返回还原函数。
+func SetConstructLlmApiHook(hook func(LLMConfig) BaseLlmApi) func() {
+	previous := constructLlmApiHook
+	constructLlmApiHook = hook
+	return func() { constructLlmApiHook = previous }
+}
+
 // constructLlmApiHook 把本层的 LLMConfig 交给 openai-adapters 构造适配器。
 var constructLlmApiHook = func(config LLMConfig) BaseLlmApi {
 	var requestOptions *config_types.RequestOptions

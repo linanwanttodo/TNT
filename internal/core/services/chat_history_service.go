@@ -13,6 +13,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
+	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters/apis"
 )
 
 // ChatHistoryState 是聊天历史服务状态。
@@ -172,7 +173,7 @@ func (s *ChatHistoryService) AddAssistantMessage(content string, toolCalls []any
 		message.ToolCalls = toolCallsDelta(toolCalls)
 	}
 	if usage != nil {
-		if parsed, ok := usage.(*core.Usage); ok {
+		if parsed := usageValue(usage); parsed != nil {
 			message.Usage = parsed
 		}
 	}
@@ -189,6 +190,40 @@ func (s *ChatHistoryService) AddAssistantMessage(content string, toolCalls []any
 		s.commitState(snapshotExcludingStaged(s.transcript), true, nil, true)
 	}
 	return newMessage
+}
+
+// usageValue 把流层/适配器给的用量形状转成会话消息里的 *core.Usage。
+func usageValue(raw any) *core.Usage {
+	switch value := raw.(type) {
+	case *core.Usage:
+		return value
+	case core.Usage:
+		copied := value
+		return &copied
+	case *apis.CompletionUsage:
+		if value == nil {
+			return nil
+		}
+		return usageValue(*value)
+	case apis.CompletionUsage:
+		out := &core.Usage{CompletionTokens: value.CompletionTokens, PromptTokens: value.PromptTokens}
+		if value.PromptTokensDetails != nil {
+			out.PromptTokensDetails = &core.PromptTokensDetail{
+				CachedTokens:     value.PromptTokensDetails.CachedTokens,
+				CacheWriteTokens: value.PromptTokensDetails.CacheWriteTokens,
+				AudioTokens:      value.PromptTokensDetails.AudioTokens,
+			}
+		}
+		if value.CompletionTokensDetails != nil {
+			out.CompletionTokensDetails = &core.CompletionTokensDetail{
+				AcceptedPredictionTokens: value.CompletionTokensDetails.AcceptedPredictionTokens,
+				ReasoningTokens:          value.CompletionTokensDetails.ReasoningTokens,
+				AudioTokens:              value.CompletionTokensDetails.AudioTokens,
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 func nowMillis() int64 {

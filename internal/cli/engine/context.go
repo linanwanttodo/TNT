@@ -155,7 +155,19 @@ func (p chatHistoryPort) AddUserMessage(content core.MessageContent, contextItem
 	return p.service.AddUserMessage(content, converted)
 }
 func (p chatHistoryPort) AddAssistantMessage(content string, toolCalls any, usage any, reasoning string) core.ChatHistoryItem {
-	calls, _ := toolCalls.([]any)
+	var calls []any
+	switch typed := toolCalls.(type) {
+	case []any:
+		calls = typed
+	case []core.ToolCallDelta:
+		for _, call := range typed {
+			calls = append(calls, call)
+		}
+	case []core.ToolCall:
+		for _, call := range typed {
+			calls = append(calls, call)
+		}
+	}
 	return p.service.AddAssistantMessage(content, calls, usage, reasoning)
 }
 func (p chatHistoryPort) AddToolResult(toolCallID string, result string, status string) {
@@ -222,8 +234,26 @@ func buildDefaultEngineServices() *coreengine.EngineServices {
 }
 
 func init() {
+	coreconfig.SetCurrentPermissionStateProvider(func() (coreconfig.PermissionMode, bool) {
+		state := services.Services.ToolPermissions.GetState()
+		return coreconfig.PermissionMode(state.CurrentMode), state.IsHeadless
+	})
 	// 压缩缩减比例记入会话的分布桶（stream 不能反向依赖 session，由宿主接线）。
 	corestream.TrackCompactionReductionHook = session.TrackCompactionReduction
+	corestream.TrackSessionUsageHook = func(cost float64, usageValue core.Usage, requestKind string, unpriced bool, meta *corestream.SessionUsageMeta) {
+		var sessionMeta *session.SessionUsageMeta
+		if meta != nil {
+			converted := session.SessionUsageMeta{SystemPromptRewritten: meta.SystemPromptRewritten}
+			if meta.AgentType != nil {
+				converted.AgentType = *meta.AgentType
+			}
+			if meta.SessionID != nil {
+				converted.SessionID = *meta.SessionID
+			}
+			sessionMeta = &converted
+		}
+		session.TrackSessionUsage(cost, usageValue, requestKind, unpriced, sessionMeta)
+	}
 	corestream.NoteUnreportedRequestHook = session.NoteUnreportedRequest
 	coreengine.RegisterDefaultEngineServices(func() *coreengine.EngineServices {
 		if defaultEngineServices == nil {

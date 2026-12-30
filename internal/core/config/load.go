@@ -76,8 +76,11 @@ var (
 	}
 	// getBaseToolDefinitionsHook 待 batch 10 tools 落盘后注入。
 	getBaseToolDefinitionsHook = func() []core.Tool { return []core.Tool{} }
-	// serializeToolHook 待 batch 10 tools 落盘后注入。
-	serializeToolHook = func(tool core.Tool) core.Tool { return tool }
+	// serializeToolHook 清理不能进 JSON 的策略回调；真实铺设在 tools 包 init 中统一注册。
+	serializeToolHook = func(tool core.Tool) core.Tool {
+		tool.EvaluateToolCallPolicy = nil
+		return tool
+	}
 	// getAllPromptFilesHook 待 03.3 promptFiles 落盘后注入。
 	getAllPromptFilesHook = func(ctx context.Context, ide core.IDE, promptPath string, checkV1 bool) ([]DefinitionFile, error) {
 		return nil, nil
@@ -85,6 +88,74 @@ var (
 	// slashCommandFromPromptFileHook 待 03.3 parsePromptFile 落盘后注入。
 	slashCommandFromPromptFileHook = func(path, content string) *core.SlashCommandWithSource { return nil }
 )
+
+// 以下注册函数供各真实实现包在 init 中接入；传 nil 保持原默认实现。
+
+func SetPluginContributionsProvider(fn func() *PluginContributions) {
+	if fn != nil {
+		getPluginContributionsHook = fn
+	}
+}
+
+func SetLLMFromDescriptionResolver(fn func(ctx context.Context, desc core.JSONModelDescription, uniqueID string, ideSettings core.IdeSettings, llmLogger core.ILLMLogger, completionOptions *core.BaseCompletionOptions) (core.ILLM, error)) {
+	if fn != nil {
+		llmFromDescriptionHook = fn
+	}
+}
+
+func SetLLMClassByNameResolver(fn func(providerName string) func(options core.LLMOptions) core.ILLM) {
+	if fn != nil {
+		llmClassByNameHook = fn
+	}
+}
+
+func SetNewLLMRerankerFactory(fn func(llm core.ILLM) core.ILLM) {
+	if fn != nil {
+		newLLMRerankerHook = fn
+	}
+}
+
+func SetMCPManagerSetConnectionsHook(fn func(options []core.TransportOptions, waitForConnections bool)) {
+	if fn != nil {
+		mcpManagerSetConnectionsHook = fn
+	}
+}
+
+func SetLoadJsonMcpConfigsHook(fn func(ctx context.Context, ide core.IDE, silent bool, requestOptions *core.RequestOptions) ([]ConfigValidationError, []core.TransportOptions)) {
+	if fn != nil {
+		loadJsonMcpConfigsHook = fn
+	}
+}
+
+func SetNewCustomContextProviderHook(fn func(cp core.CustomContextProvider) core.IContextProvider) {
+	if fn != nil {
+		newCustomContextProviderHook = fn
+	}
+}
+
+func SetGetBaseToolDefinitionsHook(fn func() []core.Tool) {
+	if fn != nil {
+		getBaseToolDefinitionsHook = fn
+	}
+}
+
+func SetSerializeToolHook(fn func(tool core.Tool) core.Tool) {
+	if fn != nil {
+		serializeToolHook = fn
+	}
+}
+
+func SetGetAllPromptFilesHook(fn func(ctx context.Context, ide core.IDE, promptPath string, checkV1 bool) ([]DefinitionFile, error)) {
+	if fn != nil {
+		getAllPromptFilesHook = fn
+	}
+}
+
+func SetSlashCommandFromPromptFileHook(fn func(path, content string) *core.SlashCommandWithSource) {
+	if fn != nil {
+		slashCommandFromPromptFileHook = fn
+	}
+}
 
 // GetPluginContributions 返回宿主注册的插件贡献（尚未接线时返回 nil）。
 func GetPluginContributions() *PluginContributions {

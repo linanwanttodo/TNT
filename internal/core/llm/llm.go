@@ -1214,3 +1214,12 @@ func lemonadeConnectionMessage(installed bool) string {
 }
 
 func runtimeGOOS() string { return runtime.GOOS }
+
+// ConfigTitle 返回配置里的模型标题（与 TS 的 title 字段对齐）。
+func (b *BaseLLM) ConfigTitle() string { return b.Title }
+
+// ConfigModel 返回配置里的模型名。
+func (b *BaseLLM) ConfigModel() string { return b.Model }
+
+// ConfigProviderName 返回配置里的 provider 名。
+func (b *BaseLLM) ConfigProviderName() string { return b.ProviderName() }

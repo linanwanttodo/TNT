@@ -2249,3 +2249,12 @@ func parseIntSafe(s string) int {
 	}
 	return n
 }
+
+// ConfigTitle 返回配置里的模型标题。
+func (b *providerBase) ConfigTitle() string { return b.Title }
+
+// ConfigModel 返回配置里的模型名。
+func (b *providerBase) ConfigModel() string { return b.Model }
+
+// ConfigProviderName 返回配置里的 provider 名。
+func (b *providerBase) ConfigProviderName() string { return b.ProviderName() }
