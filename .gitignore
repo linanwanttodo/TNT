@@ -13,5 +13,5 @@ mobile/local.properties
 webapp/node_modules/
 webapp/dist/
 webapp/*.tsbuildinfo
-data/
-dist/
+/data/
+/dist/
