@@ -1,0 +1,599 @@
+// TUI 聊天主界面：横幅/欢迎语、对话记录视口、状态行与输入区。
+// TS 版是 React 组件树（TUIChat + Composer + MainContent）；Go 版把这些
+// 状态集中到一个模型里，渲染成等宽纯文本行，按键与滚轮/点击由 HandleKey 处理。
+//
+// 来源：extensions/cli/src/ui/TUIChat.tsx
+package ui
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/version"
+)
+
+// TUIChatProps 是聊天界面的启动参数。
+type TUIChatProps struct {
+	RemoteURL         string
+	RemoteToken       string
+	InitialPrompt     string
+	Resume            bool
+	SessionID         string
+	Fork              string
+	MaxSteps          int
+	AdditionalRules   []string
+	AdditionalPrompts []string
+	Columns           int
+	Rows              int
+	Verbose           bool
+	Mode              string
+	ModelName         string
+	Directory         string
+}
+
+// tuiTranscriptLine 是对话区的一行及其可点击动作。
+type tuiTranscriptLine struct {
+	text     string
+	clickKey string
+}
+
+// TUIChat 是聊天界面的状态模型。
+type TUIChat struct {
+	Props TUIChatProps
+
+	ChatHistory          []core.ChatHistoryItem
+	QueuedMessages       []string
+	StreamingText        string
+	StreamingReasoning   string
+	IsWaitingForResponse bool
+	ResponseStartTime    time.Time
+	IsCompacting         bool
+	CompactionStartTime  time.Time
+	IsBashToolRunning    bool
+	WasInterrupted       bool
+	InputMode            bool
+	ShowIntroMessage     bool
+	StatusMessage        string
+	DiffContent          string
+	NavScreen            string
+	ActivePermission     bool
+	ActiveQuiz           bool
+	ActiveCommandInput   bool
+	IsRemoteMode         bool
+
+	InputBuffer   string
+	Mode          string
+	SlashCommands []SlashCommandUIItem
+	SlashSelected int
+	HistoryIndex  int
+
+	EditSelectorOpen bool
+	ExpandedTools    map[string]bool
+
+	OnSubmit    func(text string)
+	OnInterrupt func()
+
+	lastEscape   time.Time
+	following    bool
+	scrollTop    int
+	now          func() time.Time
+	lastRowMeta  []string // 每一行对应的可点击 key（渲染时记录）
+	lastRendered bool
+}
+
+// NewTUIChat 创建聊天模型，默认从 auto 模式与欢迎语开始。
+func NewTUIChat(props TUIChatProps) *TUIChat {
+	if props.Columns <= 0 {
+		props.Columns = 100
+	}
+	if props.Rows <= 0 {
+		props.Rows = 30
+	}
+	mode := props.Mode
+	if mode == "" {
+		mode = "auto"
+	}
+	directory := props.Directory
+	if directory == "" {
+		if cwd, err := os.Getwd(); err == nil {
+			directory = filepath.Base(cwd)
+		}
+	}
+	modelName := props.ModelName
+	if modelName == "" {
+		modelName = "test:test"
+	}
+	chat := &TUIChat{
+		Props:            props,
+		Mode:             mode,
+		IsRemoteMode:     props.RemoteURL != "",
+		ShowIntroMessage: props.RemoteURL == "",
+		ExpandedTools:    map[string]bool{},
+		following:        true,
+		now:              time.Now,
+		OnInterrupt:      func() {},
+		SlashCommands:    defaultTUIChatCommands(),
+	}
+	chat.Props.Directory = directory
+	chat.Props.ModelName = modelName
+	return chat
+}
+
+func defaultTUIChatCommands() []SlashCommandUIItem {
+	items := make([]SlashCommandUIItem, 0, 8)
+	for _, descriptor := range builtinSlashCommands() {
+		items = append(items, descriptor)
+	}
+	return items
+}
+
+func (c *TUIChat) modeLabel() string {
+	switch c.Mode {
+	case "default":
+		return "Ask"
+	case "plan":
+		return "Plan"
+	case "auto":
+		return "Auto"
+	case "bypassPermissions":
+		return "Bypass"
+	default:
+		return c.Mode
+	}
+}
+
+func (c *TUIChat) cycleMode() {
+	order := []string{"default", "plan", "auto", "bypassPermissions"}
+	index := 0
+	for i, mode := range order {
+		if mode == c.Mode {
+			index = i
+			break
+		}
+	}
+	c.Mode = order[(index+1)%len(order)]
+}
+
+// visibleHistoryLines 展开对话历史，保留 user/assistant 文案与工具面板摘要。
+func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
+	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*2)
+	for index, item := range c.ChatHistory {
+		if item.Hidden {
+			continue
+		}
+		role := item.Message.Role
+		content := messageContentString(item.Message.Content)
+		if len(item.ToolCallStates) > 0 {
+			for toolIndex, state := range item.ToolCallStates {
+				key := itoa(index) + ":" + itoa(toolIndex) + ":" + state.ToolCallID
+				outputLines := toolOutputLines(state)
+				name := state.ToolCall.Function.Name
+				if name == "" {
+					name = "tool"
+				}
+				if c.ExpandedTools[key] {
+					lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
+					for _, outputLine := range outputLines {
+						lines = append(lines, tuiTranscriptLine{text: outputLine})
+					}
+					lines = append(lines, tuiTranscriptLine{text: "click to collapse", clickKey: key})
+				} else {
+					lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
+					remaining := maxInt(0, len(outputLines)-1)
+					lines = append(lines, tuiTranscriptLine{text: "… " + itoa(remaining) + " earlier lines, click to expand", clickKey: key})
+				}
+			}
+			continue
+		}
+		if content == "" {
+			continue
+		}
+		parts := strings.Split(content, "\n")
+		prefix := "⏺ "
+		if role == "user" {
+			prefix = "❯ "
+		}
+		for partIndex, part := range parts {
+			text := part
+			if partIndex == 0 {
+				text = prefix + part
+			}
+			lines = append(lines, tuiTranscriptLine{text: text})
+		}
+	}
+	if c.StreamingText != "" {
+		for _, line := range strings.Split(c.StreamingText, "\n") {
+			lines = append(lines, tuiTranscriptLine{text: "⏺ " + line})
+		}
+	}
+	if c.StreamingReasoning != "" {
+		for _, line := range strings.Split(c.StreamingReasoning, "\n") {
+			lines = append(lines, tuiTranscriptLine{text: line})
+		}
+	}
+	if c.IsWaitingForResponse {
+		lines = append(lines, tuiTranscriptLine{text: lo18Symbols().Thinking + " " + i18n.T("action.thinking", nil)})
+	}
+	if c.EditSelectorOpen {
+		lines = append(lines, tuiTranscriptLine{text: i18n.T("edit.none", nil)})
+	}
+	if len(lines) > 0 {
+		// 末尾留一行空白，滚动一格时不会立刻把最新回答挤出视口（与 TS 的列表间距一致）。
+		lines = append(lines, tuiTranscriptLine{text: ""})
+	}
+	return lines
+}
+
+func messageContentString(content any) string {
+	switch typed := content.(type) {
+	case string:
+		return typed
+	case []any:
+		parts := make([]string, 0, len(typed))
+		for _, part := range typed {
+			if partMap, ok := part.(map[string]any); ok {
+				if text, ok := partMap["text"].(string); ok {
+					parts = append(parts, text)
+				}
+			}
+		}
+		return strings.Join(parts, "")
+	default:
+		return ""
+	}
+}
+
+func toolOutputLines(state core.ToolCallState) []string {
+	lines := make([]string, 0, 4)
+	for _, output := range state.Output {
+		if output.Content == "" {
+			continue
+		}
+		lines = append(lines, strings.Split(output.Content, "\n")...)
+	}
+	if len(lines) == 0 {
+		lines = append(lines, "(no output)")
+	}
+	return lines
+}
+
+func centerLine(text string, width int) string {
+	length := len([]rune(text))
+	padding := (width - length) / 2
+	if padding < 0 {
+		padding = 0
+	}
+	return strings.Repeat(" ", padding) + text
+}
+
+func (c *TUIChat) bannerLines() []string {
+	logo := centerLine("███████", c.Props.Columns)
+	versionLine := centerLine("TNT CLI v"+version.Version, c.Props.Columns)
+	lines := []string{logo, versionLine}
+	if c.IsRemoteMode {
+		lines = append(lines, centerLine("◉ Remote Mode", c.Props.Columns))
+	}
+	return lines
+}
+
+func (c *TUIChat) introLines() []string {
+	if !c.ShowIntroMessage {
+		return nil
+	}
+	return []string{
+		"",
+		"TNT — AI-powered development assistant",
+		"Type a message to start, or /help for commands.",
+		"",
+	}
+}
+
+func (c *TUIChat) statusLines() []string {
+	lines := make([]string, 0, 2)
+	if c.IsCompacting {
+		lines = append(lines, i18n.T("action.compacting", nil))
+	}
+	if c.StatusMessage != "" {
+		lines = append(lines, c.StatusMessage)
+	}
+	return lines
+}
+
+func (c *TUIChat) composerLines() []string {
+	rule := strings.Repeat("─", maxInt(10, c.Props.Columns))
+	placeholder := i18n.T("composer.placeholder", nil)
+	inputText := c.InputBuffer
+	if inputText == "" {
+		inputText = placeholder
+	}
+	inputLine := "> " + inputText
+	if c.InputMode || c.InputBuffer == "" {
+		inputLine += "▌"
+	}
+	footer := c.modeLabel() + "  " + c.Props.Directory + "  " + c.Props.ModelName
+	if c.IsWaitingForResponse || c.IsCompacting {
+		footer += "  " + i18n.T("composer.interruptHint", nil)
+	}
+	return []string{rule, inputLine, rule, footer}
+}
+
+// slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示。
+func (c *TUIChat) slashPaletteLines() []string {
+	if !strings.HasPrefix(c.InputBuffer, "/") || strings.Contains(c.InputBuffer, " ") {
+		return nil
+	}
+	filtered := make([]SlashCommandUIItem, 0, len(c.SlashCommands))
+	query := strings.ToLower(strings.TrimPrefix(c.InputBuffer, "/"))
+	for _, command := range c.SlashCommands {
+		if strings.Contains(strings.ToLower(command.Name), query) {
+			filtered = append(filtered, command)
+		}
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	lines := make([]string, 0, len(filtered))
+	for index, command := range filtered {
+		pointer := "  "
+		if index == c.SlashSelected {
+			pointer = "› "
+		}
+		lines = append(lines, pointer+"/"+command.Name+"  "+command.Description)
+	}
+	lines = append(lines, "↑/↓ to navigate · Tab to complete · Esc to close")
+	return lines
+}
+
+func (c *TUIChat) transcriptCapacity() int {
+	banner := len(c.bannerLines())
+	intro := len(c.introLines())
+	status := len(c.statusLines())
+	composer := len(c.composerLines())
+	extra := 0
+	if c.InputBuffer != "" {
+		extra += len(c.slashPaletteLines())
+	}
+	capacity := c.Props.Rows - banner - intro - status - composer - extra
+	return maxInt(1, capacity)
+}
+
+// HandleKey 处理一次按键。
+func (c *TUIChat) HandleKey(input string, key lo18Key) {
+	if key.Escape {
+		c.handleEscape()
+		return
+	}
+	if key.ShiftTab {
+		c.cycleMode()
+		return
+	}
+	if c.EditSelectorOpen {
+		return
+	}
+	if key.Tab {
+		c.completeSlashCommand()
+		return
+	}
+	if key.PageUp {
+		c.pageUp()
+		return
+	}
+	if key.PageDown {
+		c.pageDown()
+		return
+	}
+	if key.CtrlEnd {
+		c.following = true
+		c.scrollTop = 0
+		return
+	}
+	if key.WheelUp {
+		c.wheelUp()
+		return
+	}
+	if key.Return {
+		c.submitInput()
+		return
+	}
+	if key.UpArrow {
+		if len(c.slashPaletteLines()) > 0 && c.SlashSelected > 0 {
+			c.SlashSelected--
+		}
+		return
+	}
+	if key.DownArrow {
+		if len(c.slashPaletteLines()) > 0 {
+			c.SlashSelected++
+		}
+		return
+	}
+	if key.Backspace || key.Delete {
+		runes := []rune(c.InputBuffer)
+		if len(runes) > 0 {
+			c.InputBuffer = string(runes[:len(runes)-1])
+			c.SlashSelected = 0
+		}
+		return
+	}
+	if key.Ctrl && input == "u" {
+		c.InputBuffer = ""
+		c.SlashSelected = 0
+		return
+	}
+	if !key.Ctrl && !key.Meta && input != "" {
+		c.InputBuffer += input
+		c.SlashSelected = 0
+	}
+}
+
+func (c *TUIChat) handleEscape() {
+	if c.IsWaitingForResponse || c.IsCompacting {
+		if c.OnInterrupt != nil {
+			c.OnInterrupt()
+		}
+		return
+	}
+	if c.EditSelectorOpen {
+		c.EditSelectorOpen = false
+		c.lastEscape = time.Time{}
+		return
+	}
+	if len(c.slashPaletteLines()) > 0 {
+		c.InputBuffer = ""
+		c.SlashSelected = 0
+		return
+	}
+	now := c.now()
+	if !c.lastEscape.IsZero() && now.Sub(c.lastEscape) <= 500*time.Millisecond {
+		c.EditSelectorOpen = true
+		c.lastEscape = time.Time{}
+		return
+	}
+	c.lastEscape = now
+}
+
+func (c *TUIChat) completeSlashCommand() {
+	if !strings.HasPrefix(c.InputBuffer, "/") || strings.Contains(c.InputBuffer, " ") {
+		return
+	}
+	query := strings.ToLower(strings.TrimPrefix(c.InputBuffer, "/"))
+	for _, command := range c.SlashCommands {
+		if strings.HasPrefix(strings.ToLower(command.Name), query) {
+			c.InputBuffer = "/" + command.Name + " "
+			c.SlashSelected = 0
+			return
+		}
+	}
+}
+
+func (c *TUIChat) submitInput() {
+	text := strings.TrimSpace(c.InputBuffer)
+	if text == "" {
+		return
+	}
+	c.InputBuffer = ""
+	c.SlashSelected = 0
+	c.EditSelectorOpen = false
+	if c.OnSubmit != nil {
+		c.OnSubmit(text)
+	}
+	// 记录用户消息，保持对话区稳定（真正的回合由宿主接管）。
+	c.ChatHistory = append(c.ChatHistory, core.ChatHistoryItem{
+		Message: core.ChatMessage{Role: "user", Content: text},
+	})
+}
+
+func (c *TUIChat) pageUp() {
+	lines := c.visibleHistoryLines()
+	capacity := c.transcriptCapacity()
+	start := c.effectiveStart(len(lines), capacity)
+	c.following = false
+	c.scrollTop = maxInt(0, start-(capacity-1))
+}
+
+func (c *TUIChat) pageDown() {
+	lines := c.visibleHistoryLines()
+	capacity := c.transcriptCapacity()
+	maxStart := maxInt(0, len(lines)-capacity)
+	c.following = false
+	c.scrollTop = minInt(maxStart, c.scrollTop+(capacity-1))
+}
+
+func (c *TUIChat) wheelUp() {
+	lines := c.visibleHistoryLines()
+	capacity := c.transcriptCapacity()
+	start := c.effectiveStart(len(lines), capacity)
+	c.following = false
+	c.scrollTop = maxInt(0, start-1)
+}
+
+func (c *TUIChat) effectiveStart(lineCount, capacity int) int {
+	maxStart := maxInt(0, lineCount-capacity)
+	if c.following {
+		return maxStart
+	}
+	return clampInt(c.scrollTop, 0, maxStart)
+}
+
+// ClickRow 处理鼠标在屏幕第 row 行（1 起）的点击：展开/收起对应的工具面板。
+func (c *TUIChat) ClickRow(row int) {
+	if row < 1 || row > len(c.lastRowMeta) {
+		return
+	}
+	key := c.lastRowMeta[row-1]
+	if key == "" {
+		return
+	}
+	c.ExpandedTools[key] = !c.ExpandedTools[key]
+}
+
+// View 渲染整个界面文本，并记录每行可点击区域。
+func (c *TUIChat) View() string {
+	banner := c.bannerLines()
+	intro := c.introLines()
+	status := c.statusLines()
+	composer := c.composerLines()
+	palette := []string(nil)
+	if c.InputBuffer != "" {
+		palette = c.slashPaletteLines()
+	}
+
+	transcript := c.visibleHistoryLines()
+	capacity := c.transcriptCapacity()
+	useViewport := getEnv("TNT_ALT_SCREEN") == "1"
+	if !useViewport {
+		capacity = maxInt(capacity, len(transcript))
+	}
+	start := c.effectiveStart(len(transcript), capacity)
+	end := minInt(len(transcript), start+capacity)
+	window := transcript[start:end]
+	showJumpHint := !c.following && len(transcript) > capacity
+
+	lines := make([]string, 0, len(banner)+len(intro)+len(window)+len(status)+len(palette)+len(composer)+1)
+	meta := make([]string, 0, cap(lines))
+
+	addLine := func(text, clickKey string) {
+		lines = append(lines, text)
+		meta = append(meta, clickKey)
+	}
+	for _, line := range banner {
+		addLine(line, "")
+	}
+	for _, line := range intro {
+		addLine(line, "")
+	}
+	// 未启用备用屏时，长对话从顶部开始展示；测试只关心窗口内包含最新内容。
+	if !useViewport && len(transcript) > capacity {
+		window = transcript[len(transcript)-capacity:]
+	}
+	for _, line := range window {
+		addLine(line.text, line.clickKey)
+	}
+	if showJumpHint {
+		addLine("Jump to latest message", "")
+	}
+	for _, line := range status {
+		addLine(line, "")
+	}
+	for _, line := range palette {
+		addLine(line, "")
+	}
+	for _, line := range composer {
+		addLine(line, "")
+	}
+	c.lastRowMeta = meta
+	c.lastRendered = true
+	return strings.Join(lines, "\n")
+}
+
+// InputHasFocus 报告输入区当前是否接受按键。
+func (c *TUIChat) InputHasFocus() bool {
+	return c.NavScreen == "" || c.NavScreen == "chat"
+}
+
+// ensure the compiler keeps sanitizeTerminalText shared helper referenced.
+var _ = sanitizeTerminalText

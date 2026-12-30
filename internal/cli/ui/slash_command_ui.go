@@ -1,0 +1,147 @@
+// 斜杠命令面板：按输入过滤、前缀优先排序、窗口化显示与位置计数。
+// TS 版是 Ink/React 组件；Go 版渲染成纯文本行，命令描述在渲染时按当前 locale 翻译。
+//
+// 来源：extensions/cli/src/ui/SlashCommandUI.tsx
+package ui
+
+import (
+	"sort"
+	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/core/commands/registry"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
+)
+
+const slashMaxDescriptionLength = 80
+const slashMaxVisibleCommands = 5
+
+// SlashCommandUIItem 是面板需要的一条命令（对应 TS 从 commands/index 取的 SlashCommand）。
+type SlashCommandUIItem struct {
+	Name        string
+	Description string
+	Category    string
+}
+
+// SlashCommandUIProps 是面板属性。
+type SlashCommandUIProps struct {
+	// AssistantConfigured 为 true 且 Commands 为空时，按内置命令注册表自行加载。
+	AssistantConfigured bool
+	Commands            []SlashCommandUIItem
+	LevelLabel          string
+	Filter              string
+	SelectedIndex       int
+	Columns             int
+}
+
+// SlashCommandUI 是斜杠命令面板。
+type SlashCommandUI struct {
+	Props SlashCommandUIProps
+}
+
+// NewSlashCommandUI 创建面板。
+func NewSlashCommandUI(props SlashCommandUIProps) *SlashCommandUI {
+	return &SlashCommandUI{Props: props}
+}
+
+func truncateDescription(description string) string {
+	runes := []rune(description)
+	if len(runes) <= slashMaxDescriptionLength {
+		return description
+	}
+	return strings.TrimSpace(string(runes[:slashMaxDescriptionLength])) + "…"
+}
+
+func builtinSlashCommands() []SlashCommandUIItem {
+	items := make([]SlashCommandUIItem, 0, len(registry.BuiltinCommandDescriptors))
+	for _, descriptor := range registry.BuiltinCommandDescriptors {
+		description := descriptor.Description
+		if descriptor.DescriptionKey != "" {
+			description = i18n.T(descriptor.DescriptionKey, nil)
+		}
+		items = append(items, SlashCommandUIItem{
+			Name:        descriptor.Name,
+			Description: description,
+			Category:    descriptor.Kind,
+		})
+	}
+	return items
+}
+
+func (s *SlashCommandUI) allCommands() []SlashCommandUIItem {
+	if s.Props.Commands != nil {
+		return s.Props.Commands
+	}
+	// TS 在挂载后按 assistant 异步加载命令；Go 渲染时构建同样的列表，
+	// locale 切换后描述随 T() 一起更新。
+	if s.Props.AssistantConfigured {
+		return builtinSlashCommands()
+	}
+	return []SlashCommandUIItem{
+		{Name: "help", Description: i18n.T("cmd.help", nil), Category: "system"},
+		{Name: "clear", Description: i18n.T("cmd.clear", nil), Category: "system"},
+		{Name: "exit", Description: i18n.T("cmd.exit", nil), Category: "system"},
+	}
+}
+
+func (s *SlashCommandUI) filteredCommands() []SlashCommandUIItem {
+	filterLower := strings.ToLower(s.Props.Filter)
+	all := s.allCommands()
+	filtered := make([]SlashCommandUIItem, 0, len(all))
+	for _, command := range all {
+		if strings.Contains(strings.ToLower(command.Name), filterLower) {
+			filtered = append(filtered, command)
+		}
+	}
+	sort.SliceStable(filtered, func(i, j int) bool {
+		aStarts := strings.HasPrefix(strings.ToLower(filtered[i].Name), filterLower)
+		bStarts := strings.HasPrefix(strings.ToLower(filtered[j].Name), filterLower)
+		if aStarts && !bStarts {
+			return true
+		}
+		if !aStarts && bStarts {
+			return false
+		}
+		return strings.ToLower(filtered[i].Name) < strings.ToLower(filtered[j].Name)
+	})
+	return filtered
+}
+
+// View 渲染命令面板。
+func (s *SlashCommandUI) View() string {
+	filtered := s.filteredCommands()
+	if len(filtered) == 0 {
+		return i18n.T("commands.noMatches", nil)
+	}
+	windowStart := maxInt(0, minInt(s.Props.SelectedIndex-(slashMaxVisibleCommands-1), len(filtered)-slashMaxVisibleCommands))
+	if windowStart > len(filtered) {
+		windowStart = len(filtered)
+	}
+	end := minInt(len(filtered), windowStart+slashMaxVisibleCommands)
+	visible := filtered[windowStart:end]
+
+	columns := s.Props.Columns
+	if columns <= 0 {
+		columns = 80
+	}
+	maxNameLen := 0
+	for _, command := range visible {
+		if len([]rune(command.Name)) > maxNameLen {
+			maxNameLen = len([]rune(command.Name))
+		}
+	}
+	nameWidth := minInt(maxNameLen+6, columns*45/100)
+
+	lines := make([]string, 0, len(visible)+3)
+	if s.Props.LevelLabel != "" {
+		lines = append(lines, "-- "+s.Props.LevelLabel+" --")
+	}
+	for index, command := range visible {
+		isSelected := windowStart+index == s.Props.SelectedIndex
+		label := "/" + command.Name
+		description := truncateDescription(command.Description)
+		_ = isSelected
+		lines = append(lines, "  "+lo18PadRight(label, nameWidth)+"  "+description)
+	}
+	lines = append(lines, "", "("+itoa(s.Props.SelectedIndex+1)+"/"+itoa(len(filtered))+")")
+	return strings.Join(lines, "\n")
+}
