@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -189,14 +191,37 @@ func Build(ctx context.Context, root string, options Options) (*Graph, error) {
 		_, ok := files[rel]
 		return ok
 	}
-	for _, rel := range deleted {
-		removeFile(graph, rel, true)
-	}
-	for _, rel := range changed {
-		removeFile(graph, rel, false)
-		if err := addFile(ctx, graph, absRoot, rel, files[rel], exists); err != nil {
-			return nil, err
+	// 先批量移除旧节点再统一重建索引，避免每文件一次全图 BuildIndexes（O(n^2)）。
+	removedAny := false
+	if len(graph.Nodes) > 0 {
+		present := map[string]bool{}
+		for _, node := range graph.Nodes {
+			if node.Kind == KindFile {
+				present[node.Path] = true
+			}
 		}
+		for _, rel := range deleted {
+			if present[rel] {
+				removeFile(graph, rel, true)
+				removedAny = true
+			}
+		}
+		for _, rel := range changed {
+			if present[rel] {
+				removeFile(graph, rel, false)
+				removedAny = true
+			}
+		}
+		if removedAny {
+			graph.BuildIndexes()
+		}
+	}
+	parsed, err := parseFiles(ctx, absRoot, changed, files, exists)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range parsed {
+		addFile(graph, item, files[item.rel], exists)
 	}
 	if reuse {
 		cleanOrphanDirs(graph)
@@ -288,12 +313,97 @@ func cleanOrphanDirs(g *Graph) {
 	g.byID = nil
 }
 
-func addFile(ctx context.Context, g *Graph, root, rel string, fp FileFingerprint, exists func(string) bool) error {
+// parsedFile 是单个文件解析结果，供并发解析后顺序写图。
+type parsedFile struct {
+	rel           string
+	symbols       []extractedSymbol
+	importTargets []string
+	testTarget    string
+}
+
+// parseFiles 用 worker pool 并发读取并解析文件，结果按输入顺序返回。
+func parseFiles(ctx context.Context, root string, rels []string, files map[string]FileFingerprint, exists func(string) bool) ([]*parsedFile, error) {
+	out := make([]*parsedFile, len(rels))
+	if len(rels) == 0 {
+		return out, nil
+	}
+	workers := runtime.GOMAXPROCS(0)
+	if workers < 1 {
+		workers = 1
+	}
+	if workers > len(rels) {
+		workers = len(rels)
+	}
+	jobs := make(chan int)
+	var wg sync.WaitGroup
+	var firstErr error
+	var errOnce sync.Once
+	for w := 0; w < workers; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range jobs {
+				rel := rels[i]
+				parsed, err := parseFile(ctx, root, rel, files[rel], exists)
+				if err != nil {
+					errOnce.Do(func() { firstErr = err })
+					continue
+				}
+				out[i] = parsed
+			}
+		}()
+	}
+	for i := range rels {
+		select {
+		case <-ctx.Done():
+			errOnce.Do(func() { firstErr = ctx.Err() })
+			close(jobs)
+			wg.Wait()
+			return nil, firstErr
+		case jobs <- i:
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return out, nil
+}
+
+// parseFile 只读一次文件，同时提取符号、import 目标与测试关联。
+func parseFile(ctx context.Context, root, rel string, fp FileFingerprint, exists func(string) bool) (*parsedFile, error) {
 	select {
 	case <-ctx.Done():
-		return ctx.Err()
+		return nil, ctx.Err()
 	default:
 	}
+	contents := ""
+	if fp.Size <= maxImportableBytes {
+		if data, err := os.ReadFile(filepath.Join(root, rel)); err == nil {
+			contents = string(data)
+		}
+	}
+	result := &parsedFile{rel: rel, symbols: extractSymbols(rel, contents)}
+	if kind, ok := importKindForFile(rel); ok && contents != "" {
+		seenTargets := map[string]bool{}
+		for _, spec := range indexing.ExtractSpecifiers(contents, kind) {
+			target := indexing.ResolveImportTarget(rel, spec.Specifier, kind, exists)
+			if target == nil || *target == rel || seenTargets[*target] {
+				continue
+			}
+			seenTargets[*target] = true
+			result.importTargets = append(result.importTargets, *target)
+		}
+	}
+	if target := testTargetFor(rel); target != "" && exists(target) {
+		result.testTarget = target
+	}
+	return result, nil
+}
+
+func addFile(g *Graph, parsed *parsedFile, fp FileFingerprint, exists func(string) bool) {
+	rel := parsed.rel
 	id := fileNodeID(rel)
 	language := string(util.GetFullLanguageName(rel))
 	base := filepath.Base(rel)
@@ -303,15 +413,8 @@ func addFile(ctx context.Context, g *Graph, root, rel string, fp FileFingerprint
 	})
 	ensureDirChain(g, rel, exists)
 
-	contents := ""
-	if info, err := os.Stat(filepath.Join(root, rel)); err == nil && info.Size() <= maxImportableBytes {
-		if data, err := os.ReadFile(filepath.Join(root, rel)); err == nil {
-			contents = string(data)
-		}
-	}
-
 	seenSymbols := map[string]bool{}
-	for _, sym := range extractSymbols(rel, contents) {
+	for _, sym := range parsed.symbols {
 		symID := id + "#" + sym.Name + ":" + strconv.Itoa(sym.Start)
 		if seenSymbols[symID] {
 			continue
@@ -324,22 +427,13 @@ func addFile(ctx context.Context, g *Graph, root, rel string, fp FileFingerprint
 		g.AddEdge(Edge{Source: id, Target: symID, Kind: EdgeDefines})
 	}
 
-	if kind, ok := importKindForFile(rel); ok && contents != "" {
-		seenTargets := map[string]bool{}
-		for _, spec := range indexing.ExtractSpecifiers(contents, kind) {
-			target := indexing.ResolveImportTarget(rel, spec.Specifier, kind, exists)
-			if target == nil || *target == rel || seenTargets[*target] {
-				continue
-			}
-			seenTargets[*target] = true
-			g.AddEdge(Edge{Source: id, Target: fileNodeID(*target), Kind: EdgeImports})
-		}
+	for _, target := range parsed.importTargets {
+		g.AddEdge(Edge{Source: id, Target: fileNodeID(target), Kind: EdgeImports})
 	}
 
-	if target := testTargetFor(rel); target != "" && exists(target) {
-		g.AddEdge(Edge{Source: id, Target: fileNodeID(target), Kind: EdgeTests})
+	if parsed.testTarget != "" {
+		g.AddEdge(Edge{Source: id, Target: fileNodeID(parsed.testTarget), Kind: EdgeTests})
 	}
-	return nil
 }
 
 // ensureDirChain 保证 rel 的所有父目录节点与 contains 边存在。

@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/graph"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -72,20 +73,20 @@ func ParseGraphArgs(args []string) (GraphCLIOptions, error) {
 			i++
 			n, err := strconv.Atoi(args[i])
 			if err != nil || n <= 0 {
-				return opts, fmt.Errorf("invalid --max-files value: %s", args[i])
+				return opts, fmt.Errorf("%s", i18n.T("graph.invalidMaxFiles", map[string]any{"value": args[i]}))
 			}
 			opts.MaxFiles = n
 		case strings.HasPrefix(arg, "--max-files="):
 			value := strings.TrimPrefix(arg, "--max-files=")
 			n, err := strconv.Atoi(value)
 			if err != nil || n <= 0 {
-				return opts, fmt.Errorf("invalid --max-files value: %s", value)
+				return opts, fmt.Errorf("%s", i18n.T("graph.invalidMaxFiles", map[string]any{"value": value}))
 			}
 			opts.MaxFiles = n
 		case arg == "--help" || arg == "-h":
 			return opts, nil
 		case strings.HasPrefix(arg, "-"):
-			return opts, fmt.Errorf("unknown option: %s", arg)
+			return opts, fmt.Errorf("%s", i18n.T("graph.unknownOption", map[string]any{"arg": arg}))
 		default:
 			positional = append(positional, arg)
 		}
