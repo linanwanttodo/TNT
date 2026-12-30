@@ -10,7 +10,7 @@ this document explains how to read it and the rules every batch follows.
   `node_modules`, `.git` or build output; `git archive` of `tnt` main at
   `a6f4aec4e916c5f3eef943162d9ce49b7c6ddcf8`). The original tree stays in
   `/home/lin/All_projects/GithubProjects/tnt`.
-- Module: `github.com/linanwanttodo/TNT` (this repository, `../TNT`).
+- Module: `github.com/linanwanttodo/TNT` (this repository, `../tnt-go`).
 - Scope: `core/`, `extensions/cli/`, `packages/` (all TS/TSX). The VS Code
   extension is out of scope and was removed from this inventory.
 
