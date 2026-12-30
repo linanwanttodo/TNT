@@ -37,24 +37,24 @@ const (
 
 // Field 是单个字段（或顶层 union 变体）的校验描述。
 type Field struct {
-	Kind     Kind
-	Optional bool
 	// Fields 用于 KindObject；Elem 用于 KindArray/KindRecord；Variants 用于 union。
-	Fields   Schema
-	Elem     *Field
-	Variants []Field
-	// Enum 非空时取值必须命中其一（z.enum 或字面量联合）。
-	Enum []string
+	Fields Schema
+	Elem   *Field
+	// ParseFn 非空时完全接管解析（用于无法用声明式描述的交叉/条件 schema）。
+	ParseFn func(value any) (any, error)
 	// Format 是字符串/数字的附加约束：datetime、uuid、semver、trimNonEmpty、positive。
 	Format string
 	// Message 覆盖 Format 校验失败时的报错文案（对应 zod 的 custom message）。
-	Message string
+	Message  string
+	Variants []Field
+	// Enum 非空时取值必须命中其一（z.enum 或字面量联合）。
+	Enum []string
+	// Tuple 用于 KindTuple（zod 的 z.tuple）。
+	Tuple    []Field
+	Kind     Kind
+	Optional bool
 	// AllowNull 对应 zod 的 .nullable()：nil 值直接通过并保留 nil。
 	AllowNull bool
-	// Tuple 用于 KindTuple（zod 的 z.tuple）。
-	Tuple []Field
-	// ParseFn 非空时完全接管解析（用于无法用声明式描述的交叉/条件 schema）。
-	ParseFn func(value any) (any, error)
 }
 
 // Schema 是 object 字段集合；方法语义对齐 zod 的 object schema。

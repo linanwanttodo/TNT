@@ -72,12 +72,19 @@ func (a *Anthropic) supportsContextManagement(options core.CompletionOptions) bo
 // ConvertArgs 把补全参数转成 Anthropic messages 请求参数（不含 messages）。
 func (a *Anthropic) ConvertArgs(options core.CompletionOptions) map[string]any {
 	out := map[string]any{
-		"top_k":       options.TopK,
-		"top_p":       options.TopP,
-		"temperature": options.Temperature,
-		"max_tokens":  2048,
-		"model":       options.Model,
-		"stream":      true,
+		"max_tokens": 2048,
+		"model":      options.Model,
+		"stream":     true,
+	}
+	// TS 侧 undefined 字段会被 JSON.stringify 丢弃；Go map 里的 nil 会变成 null，需显式跳过。
+	if options.TopK != nil {
+		out["top_k"] = *options.TopK
+	}
+	if options.TopP != nil {
+		out["top_p"] = *options.TopP
+	}
+	if options.Temperature != nil {
+		out["temperature"] = *options.Temperature
 	}
 	if options.MaxTokens != nil {
 		out["max_tokens"] = *options.MaxTokens

@@ -21,6 +21,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/util/handlebars"
+	"github.com/linanwanttodo/TNT/internal/packages/fetch"
 	"github.com/linanwanttodo/TNT/internal/packages/llm_info"
 )
 
@@ -599,27 +600,47 @@ func (b *BaseLLM) httpClient() (*http.Client, error) {
 	if b.RequestOptions != nil {
 		if b.RequestOptions.Proxy != "" {
 			if proxyURL, err := url.Parse(b.RequestOptions.Proxy); err == nil {
-				transport.Proxy = http.ProxyURL(proxyURL)
+				noProxy := append(fetch.GetEnvNoProxyPatterns(), b.RequestOptions.NoProxy...)
+				transport.Proxy = func(req *http.Request) (*url.URL, error) {
+					for _, pattern := range noProxy {
+						if fetch.PatternMatchesHostname(req.URL.Hostname(), pattern) {
+							return nil, nil
+						}
+					}
+					return proxyURL, nil
+				}
 			}
 		}
+		cfg := &tls.Config{}
+		tlsChanged := false
 		if b.RequestOptions.VerifySSL != nil && !*b.RequestOptions.VerifySSL {
-			transport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true} //nolint:gosec // 用户显式关闭校验
+			cfg.InsecureSkipVerify = true //nolint:gosec // 用户显式关闭校验
+			tlsChanged = true
 		}
-		if caPath, ok := b.RequestOptions.CABundlePath.(string); ok && caPath != "" {
-			if pool, err := loadCertPool(caPath, transport.TLSClientConfig); err == nil {
-				transport.TLSClientConfig = &tls.Config{RootCAs: pool}
+		if caPaths := caBundlePaths(b.RequestOptions.CABundlePath); len(caPaths) > 0 {
+			pool, err := loadCertPool(caPaths, cfg)
+			if err == nil {
+				cfg.RootCAs = pool
+				tlsChanged = true
 			}
 		}
 		if b.RequestOptions.ClientCertificate != nil {
-			cert, err := tls.LoadX509KeyPair(b.RequestOptions.ClientCertificate.Cert, b.RequestOptions.ClientCertificate.Key)
+			certPEM, err := fetch.GetCertificateContent(b.RequestOptions.ClientCertificate.Cert)
 			if err != nil {
 				return nil, err
 			}
-			cfg := transport.TLSClientConfig
-			if cfg == nil {
-				cfg = &tls.Config{}
+			keyPEM, err := fetch.GetCertificateContent(b.RequestOptions.ClientCertificate.Key)
+			if err != nil {
+				return nil, err
+			}
+			cert, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+			if err != nil {
+				return nil, err
 			}
 			cfg.Certificates = append(cfg.Certificates, cert)
+			tlsChanged = true
+		}
+		if tlsChanged {
 			transport.TLSClientConfig = cfg
 		}
 	}
@@ -630,16 +651,47 @@ func (b *BaseLLM) httpClient() (*http.Client, error) {
 	return client, nil
 }
 
-func loadCertPool(caPath string, cfg *tls.Config) (*x509.CertPool, error) {
-	pool := x509.NewCertPool()
+// caBundlePaths 把 string / []string / []any 形态的 caBundlePath 归一为路径列表。
+func caBundlePaths(raw any) []string {
+	switch v := raw.(type) {
+	case string:
+		if v != "" {
+			return []string{v}
+		}
+	case []string:
+		return v
+	case []any:
+		paths := make([]string, 0, len(v))
+		for _, item := range v {
+			if s, ok := item.(string); ok && s != "" {
+				paths = append(paths, s)
+			}
+		}
+		return paths
+	}
+	return nil
+}
+
+func loadCertPool(caPaths []string, cfg *tls.Config) (*x509.CertPool, error) {
+	pool, err := x509.SystemCertPool()
+	if err != nil || pool == nil {
+		pool = x509.NewCertPool()
+	}
 	if cfg != nil && cfg.RootCAs != nil {
 		pool = cfg.RootCAs
 	}
-	pem, err := os.ReadFile(caPath)
-	if err != nil {
-		return nil, err
+	loaded := false
+	for _, caPath := range caPaths {
+		pemData, err := os.ReadFile(caPath)
+		if err != nil {
+			return nil, err
+		}
+		pool.AppendCertsFromPEM(pemData)
+		loaded = true
 	}
-	pool.AppendCertsFromPEM(pem)
+	if !loaded {
+		return nil, errors.New("no CA bundle paths")
+	}
 	return pool, nil
 }
 

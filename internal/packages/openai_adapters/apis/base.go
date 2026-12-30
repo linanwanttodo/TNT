@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/packages/config_types"
+	"github.com/linanwanttodo/TNT/internal/packages/fetch"
 )
 
 // FimCreateParamsStreaming 是补全中间（fill-in-the-middle）流式请求参数。
@@ -373,18 +375,26 @@ type Response struct {
 // ---------------------------------------------------------------------------
 
 // httpClientFor 按 requestOptions 构造 http.Client（超时、代理、CA、mTLS）。
-func httpClientFor(opts *config_types.RequestOptions) *http.Client {
+func httpClientFor(opts *config_types.RequestOptions) (*http.Client, error) {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	client := &http.Client{Transport: transport}
 	if opts == nil {
-		return client
+		return client, nil
 	}
 	if opts.Timeout != nil && *opts.Timeout > 0 {
 		client.Timeout = time.Duration(*opts.Timeout * float64(time.Second))
 	}
 	if opts.Proxy != nil && *opts.Proxy != "" {
 		if proxyURL, err := url.Parse(*opts.Proxy); err == nil {
-			transport.Proxy = http.ProxyURL(proxyURL)
+			// 与 TS fetch 一致：显式代理也要遵守 noProxy，命中则直连。
+			transport.Proxy = func(req *http.Request) (*url.URL, error) {
+				for _, pattern := range append(fetch.GetEnvNoProxyPatterns(), fetch.GetReqOptionsNoProxyPatterns(opts)...) {
+					if fetch.PatternMatchesHostname(req.URL.Hostname(), pattern) {
+						return nil, nil
+					}
+				}
+				return proxyURL, nil
+			}
 		}
 	}
 	tlsConfig := &tls.Config{}
@@ -405,8 +415,8 @@ func httpClientFor(opts *config_types.RequestOptions) *http.Client {
 				pool = x509.NewCertPool()
 			}
 			for _, p := range paths {
-				if pem, err := os.ReadFile(p); err == nil {
-					pool.AppendCertsFromPEM(pem)
+				if pemData, err := os.ReadFile(p); err == nil {
+					pool.AppendCertsFromPEM(pemData)
 				}
 			}
 			tlsConfig.RootCAs = pool
@@ -414,16 +424,35 @@ func httpClientFor(opts *config_types.RequestOptions) *http.Client {
 		}
 	}
 	if opts.ClientCertificate != nil {
-		cert, err := tls.X509KeyPair([]byte(opts.ClientCertificate.Cert), []byte(opts.ClientCertificate.Key))
-		if err == nil {
-			tlsConfig.Certificates = []tls.Certificate{cert}
-			changed = true
+		certPEM, err := fetch.GetCertificateContent(opts.ClientCertificate.Cert)
+		if err != nil {
+			return nil, err
 		}
+		keyPEM, err := fetch.GetCertificateContent(opts.ClientCertificate.Key)
+		if err != nil {
+			return nil, err
+		}
+		keyBytes := []byte(keyPEM)
+		if opts.ClientCertificate.Passphrase != nil && *opts.ClientCertificate.Passphrase != "" {
+			if block, _ := pem.Decode(keyBytes); block != nil && x509.IsEncryptedPEMBlock(block) {
+				decrypted, decErr := x509.DecryptPEMBlock(block, []byte(*opts.ClientCertificate.Passphrase))
+				if decErr != nil {
+					return nil, decErr
+				}
+				keyBytes = pem.EncodeToMemory(&pem.Block{Type: block.Type, Bytes: decrypted})
+			}
+		}
+		cert, err := tls.X509KeyPair([]byte(certPEM), keyBytes)
+		if err != nil {
+			return nil, err
+		}
+		tlsConfig.Certificates = []tls.Certificate{cert}
+		changed = true
 	}
 	if changed {
 		transport.TLSClientConfig = tlsConfig
 	}
-	return client
+	return client, nil
 }
 
 // applyRequestHeaders 把 requestOptions.headers 合并进请求头；自定义鉴权头优先，
@@ -492,7 +521,11 @@ func doRequest(ctx context.Context, method, endpoint string, headers map[string]
 		req.Header.Set(k, v)
 	}
 	applyRequestHeaders(req, opts)
-	return httpClientFor(opts).Do(req)
+	client, err := httpClientFor(opts)
+	if err != nil {
+		return nil, err
+	}
+	return client.Do(req)
 }
 
 // decodeJSONResponse 读取响应体并解码到 T；非 2xx 时返回带状态码与响应体的错误。
@@ -809,12 +842,18 @@ func FinishReasonFromProvider(raw string, hasToolCalls bool) *string {
 // NormalizeUsage 把各家 provider 的 token 计数折叠成 OpenAI 字段名；
 // 未上报的字段留空，避免用 0 覆盖调用方自己的估计。
 func NormalizeUsage(usage any) *CompletionUsage {
-	raw, ok := usage.(map[string]any)
-	if !ok || raw == nil {
-		return nil
-	}
-	if typed, isTyped := usage.(*CompletionUsage); isTyped {
+	var raw map[string]any
+	switch typed := usage.(type) {
+	case *CompletionUsage:
+		if typed == nil {
+			return nil
+		}
 		raw = usageToMap(typed)
+	case map[string]any:
+		raw = typed
+	}
+	if raw == nil {
+		return nil
 	}
 	promptDetails := mergeMaps(
 		nestedMap(raw, "prompt_tokens_details"),

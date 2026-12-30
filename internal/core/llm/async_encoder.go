@@ -35,14 +35,26 @@ func (e *heuristicEncoder) Encode(_ context.Context, text string) ([]int, error)
 	if e.closed {
 		return nil, ErrAsyncEncoderClosed
 	}
-	fields := strings.Fields(text)
-	out := make([]int, 0, len(fields))
-	for _, field := range fields {
-		id, ok := e.vocab[field]
+	// 与同步版 wordEncoding 相同的 4 字符切分近似，保证同步/异步计数一致。
+	pieces := []string{}
+	for _, piece := range wordPattern.FindAllString(text, -1) {
+		if !strings.HasPrefix(piece, " ") && !strings.ContainsAny(piece, " \t\n\r") {
+			for len(piece) > 4 {
+				pieces = append(pieces, piece[:4])
+				piece = piece[4:]
+			}
+		}
+		if piece != "" {
+			pieces = append(pieces, piece)
+		}
+	}
+	out := make([]int, 0, len(pieces))
+	for _, piece := range pieces {
+		id, ok := e.vocab[piece]
 		if !ok {
 			id = len(e.tokens)
-			e.vocab[field] = id
-			e.tokens = append(e.tokens, field)
+			e.vocab[piece] = id
+			e.tokens = append(e.tokens, piece)
 		}
 		out = append(out, id)
 	}
@@ -55,14 +67,14 @@ func (e *heuristicEncoder) Decode(_ context.Context, tokens []int) (string, erro
 	if e.closed {
 		return "", ErrAsyncEncoderClosed
 	}
-	fields := make([]string, 0, len(tokens))
+	var sb strings.Builder
 	for _, token := range tokens {
 		if token < 0 || token >= len(e.tokens) {
 			return "", ErrAsyncEncoderTokenOutOfRange
 		}
-		fields = append(fields, e.tokens[token])
+		sb.WriteString(e.tokens[token])
 	}
-	return strings.Join(fields, " "), nil
+	return sb.String(), nil
 }
 
 func (e *heuristicEncoder) Close() error {

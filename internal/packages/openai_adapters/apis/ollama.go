@@ -73,7 +73,11 @@ func FetchOllamaContextLength(apiBase, model string) int {
 		return 0
 	}
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := httpClientFor(nil).Do(req)
+	client, err := httpClientFor(nil)
+	if err != nil {
+		return 0
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0
 	}

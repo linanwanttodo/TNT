@@ -180,3 +180,17 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 		}
 	})
 }
+
+// ConvertArgs 不得把未设置的可选项（nil 指针）序列化成 JSON null。
+func TestAnthropicConvertArgsOmitsUnsetOptionalFields(t *testing.T) {
+	a := NewAnthropic(core.LLMOptions{Model: "claude-sonnet-4-6", APIKey: "k"})
+	args := a.ConvertArgs(core.CompletionOptions{Model: "claude-sonnet-4-6"})
+	for _, key := range []string{"top_k", "top_p", "temperature", "stop_sequences"} {
+		if _, present := args[key]; present {
+			t.Errorf("ConvertArgs set %q to %v, want omitted", key, args[key])
+		}
+	}
+	if _, ok := args["max_tokens"]; !ok {
+		t.Error("ConvertArgs missing max_tokens default")
+	}
+}

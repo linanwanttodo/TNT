@@ -29,6 +29,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 	corellm "github.com/linanwanttodo/TNT/internal/core/llm"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/core/util/handlebars"
 	"github.com/linanwanttodo/TNT/internal/packages/llm_info"
 )
 
@@ -658,13 +659,29 @@ func (b *providerBase) Chat(
 	return core.ChatMessage{Role: "assistant", Content: completion.String()}, err
 }
 
-// CompileChatMessages 实现 core.ILLM。shortcut: 未做截断/裁剪，直接原样返回。
+// CompileChatMessages 实现 core.ILLM：按上下文预算裁剪历史消息。
 func (b *providerBase) CompileChatMessages(
 	_ context.Context,
 	messages []core.ChatMessage,
-	_ core.LLMFullCompletionOptions,
+	options core.LLMFullCompletionOptions,
 ) (core.CompiledChatMessagesReport, error) {
-	return core.CompiledChatMessagesReport{CompiledChatMessages: messages}, nil
+	co, _, _ := b.parseCompletionOptions(&options)
+	maxTokens := corellm.DefaultMaxOutputTokens(b.ContextLength())
+	if co.MaxTokens != nil {
+		maxTokens = *co.MaxTokens
+	}
+	var knownPtr *int
+	if known := b.KnownContextLength(); known > 0 {
+		knownPtr = &known
+	}
+	return corellm.CompileChatMessages(corellm.CompileChatMessagesArgs{
+		ModelName:          co.Model,
+		Msgs:               messages,
+		KnownContextLength: knownPtr,
+		MaxTokens:          maxTokens,
+		SupportsImages:     b.SupportsImages(),
+		Tools:              co.Tools,
+	})
 }
 
 // Embed 实现 core.ILLM：按批次大小分批调用 embedHook。
@@ -703,12 +720,9 @@ func (b *providerBase) Rerank(ctx context.Context, query string, chunks []core.C
 	return b.rerankHook(ctx, query, chunks)
 }
 
-// CountTokens 估算 token 数。shortcut: 分词器尚未落盘，用 4 字符/token 近似。
+// CountTokens 用本模型名估算 token 数（与 core/llm.BaseLLM 一致）。
 func (b *providerBase) CountTokens(text string) int {
-	if text == "" {
-		return 0
-	}
-	return (len(text) + 3) / 4
+	return corellm.CountTokens(text, b.Model)
 }
 
 // SupportsImages 判断模型是否支持图片输入。
@@ -716,35 +730,7 @@ func (b *providerBase) SupportsImages() bool {
 	if b.supportsImagesHook != nil {
 		return b.supportsImagesHook()
 	}
-	if b.Capabilities != nil && b.Capabilities.UploadImage != nil {
-		return *b.Capabilities.UploadImage
-	}
-	if info := llm_info.FindLlmInfo(b.Model, b.ProviderNameValue); info != nil {
-		for _, mt := range info.MediaTypes {
-			if mt == llm_info.MediaTypeImage {
-				return true
-			}
-		}
-	}
-	return modelNameSupportsImages(b.Model)
-}
-
-// modelNameSupportsImages 是 autodetect.modelSupportsImages 未落盘前的近似判断。
-func modelNameSupportsImages(model string) bool {
-	m := strings.ToLower(model)
-	if strings.HasPrefix(m, "o1") || strings.HasPrefix(m, "o3") || strings.HasPrefix(m, "o4") {
-		return true
-	}
-	for _, kw := range []string{
-		"gpt-4o", "gpt-4.1", "gpt-5", "gpt-4-turbo", "claude", "gemini",
-		"vision", "llava", "pixtral", "qwen2.5-vl", "qwen3-vl", "qwen-vl",
-		"mistral-large", "grok-2-vision", "grok-4", "glm-4v", "internvl",
-	} {
-		if strings.Contains(m, kw) {
-			return true
-		}
-	}
-	return false
+	return corellm.ModelSupportsImages(b.ProviderNameValue, b.Model, b.Title, b.Capabilities)
 }
 
 // SupportsCompletions 判断是否支持 /completions 旧式补全端点。
@@ -759,22 +745,10 @@ func (b *providerBase) SupportsCompletions() bool {
 func (b *providerBase) defaultSupportsCompletions() bool {
 	name := b.ProviderNameValue
 	if name == "openai" || name == "azure" {
-		legacyDisabled := b.options.UseLegacyCompletionsEndpoint
-		if b.CompletionOptions.Raw != nil {
-			// no-op: legacy flag 由 options 控制
-		}
 		if strings.Contains(b.APIBase, "api.groq.com") ||
 			strings.Contains(b.APIBase, "api.mistral.ai") ||
 			strings.Contains(b.APIBase, ":1337") ||
-			strings.Contains(b.APIBase, "integrate.api.nvidia.com") ||
-			!legacyDisabled {
-			// TS: _llmOptions.useLegacyCompletionsEndpoint?.valueOf() === false 才禁用
-		}
-		if strings.Contains(b.APIBase, "api.groq.com") ||
-			strings.Contains(b.APIBase, "api.mistral.ai") ||
-			strings.Contains(b.APIBase, ":1337") ||
-			strings.Contains(b.APIBase, "integrate.api.nvidia.com") ||
-			!b.options.UseLegacyCompletionsEndpoint && b.legacyExplicitlyDisabled() {
+			strings.Contains(b.APIBase, "integrate.api.nvidia.com") {
 			return false
 		}
 	}
@@ -782,10 +756,6 @@ func (b *providerBase) defaultSupportsCompletions() bool {
 		return false
 	}
 	return true
-}
-
-func (b *providerBase) legacyExplicitlyDisabled() bool {
-	return false
 }
 
 // SupportsPrefill 判断是否支持 assistant 前缀预填。
@@ -828,7 +798,7 @@ func (b *providerBase) GetConfigurationStatus() core.LLMConfigurationStatuses {
 	return corellm.LLMConfigurationStatusValid
 }
 
-// RenderPromptTemplate 渲染提示词模板；shortcut: string 模板直接返回未渲染内容。
+// RenderPromptTemplate 与 core/llm.BaseLLM 一致：字符串走 handlebars，函数模板注入能力开关。
 func (b *providerBase) RenderPromptTemplate(
 	template core.PromptTemplate,
 	history []core.ChatMessage,
@@ -836,12 +806,48 @@ func (b *providerBase) RenderPromptTemplate(
 	canPutWordsInModelsMouth bool,
 ) any {
 	if s, ok := template.(string); ok {
-		return s
+		data := map[string]string{}
+		for key, value := range otherData {
+			data[key] = value
+		}
+		if len(history) > 0 && history[0].Role == "system" {
+			if content, ok := history[0].Content.(string); ok {
+				data["system_message"] = content
+			}
+		}
+		rendered, err := handlebars.RenderTemplatedString(s, data, nil, func(string) (string, error) { return "", nil }, func(string) (string, bool) { return "", false })
+		if err != nil {
+			return s
+		}
+		return rendered
 	}
-	if fn, ok := template.(func([]core.ChatMessage, map[string]string) any); ok {
-		return fn(history, otherData)
+	fn, ok := template.(core.PromptTemplateFunction)
+	if !ok {
+		return template
 	}
-	return template
+	merged := map[string]string{}
+	for key, value := range otherData {
+		merged[key] = value
+	}
+	merged["supportsCompletions"] = boolString(b.SupportsCompletions())
+	merged["supportsPrefill"] = boolString(b.SupportsPrefill())
+	rendered := fn(history, merged)
+	if messages, ok := rendered.([]core.ChatMessage); ok && len(messages) > 0 && !canPutWordsInModelsMouth {
+		last := messages[len(messages)-1]
+		if last.Role == "assistant" {
+			if templateMessages := corellm.AutodetectTemplateFunction(b.Model, b.ProviderNameValue, corellm.AutodetectTemplateType(b.Model)); templateMessages != nil {
+				return templateMessages(messages)
+			}
+		}
+	}
+	return rendered
+}
+
+func boolString(value bool) string {
+	if value {
+		return "true"
+	}
+	return "false"
 }
 
 // formatChatMessages 把消息列表格式化成 `<role>\ncontent\n\n` 文本。

@@ -489,7 +489,11 @@ func (a *BedrockApi) bedrockRequest(ctx context.Context, path string, payload an
 		}
 		signBedrockRequest(req, bodyBytes, "bedrock", region, accessKey, secretKey, time.Now().UTC())
 	}
-	return httpClientFor(a.Config.RequestOptions).Do(req)
+	client, err := httpClientFor(a.Config.RequestOptions)
+	if err != nil {
+		return nil, err
+	}
+	return client.Do(req)
 }
 
 func hmacSHA256(key, data []byte) []byte {

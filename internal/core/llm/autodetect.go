@@ -60,7 +60,11 @@ var usesOSModelsEditPrompt = []core.TemplateType{
 }
 
 // gemmaVisionRe 匹配 gemma3/gemma4，但不能匹配 gemma3n（RE2 无负向前瞻，单独判断后缀）。
-var gemmaVisionRe = regexp.MustCompile(`\bgemma-?[34]`)
+var (
+	gemmaVisionRe       = regexp.MustCompile(`\bgemma-?[34]`)
+	oSeriesTemplatingRE = regexp.MustCompile(`^o\d`)
+	oSeriesReasoningRE  = regexp.MustCompile(`^o[134]`)
+)
 
 func matchesGemmaVision(value string) bool {
 	loc := gemmaVisionRe.FindStringIndex(value)
@@ -110,7 +114,7 @@ func ModelSupportsReasoning(model *core.ModelDescription) bool {
 		strings.Contains(name, "codex") || strings.Contains(name, "magistral") || strings.Contains(name, "grok-4") {
 		return true
 	}
-	return regexp.MustCompile(`^o[134]`).MatchString(name)
+	return oSeriesReasoningRE.MatchString(name)
 }
 
 // LLMCanGenerateInParallel 判断模型是否可并行生成。
@@ -127,7 +131,7 @@ func isProviderHandlesTemplatingOrNoTemplateTypeRequired(modelName string) bool 
 			return true
 		}
 	}
-	return regexp.MustCompile(`^o\d`).MatchString(modelName)
+	return oSeriesTemplatingRE.MatchString(modelName)
 }
 
 // ModelSupportsNextEdit 判断模型是否支持 next-edit。

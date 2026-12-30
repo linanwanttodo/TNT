@@ -108,7 +108,8 @@ func NewGeminiApi(config LlmConfig) *GeminiApi {
 		base = defaultGeminiAPIBase
 	}
 	root, version := SplitGeminiAPIBase(base)
-	return &GeminiApi{Config: config, APIBase: base, BaseURL: root, APIVer: version, client: httpClientFor(config.RequestOptions)}
+	client, _ := httpClientFor(config.RequestOptions)
+	return &GeminiApi{Config: config, APIBase: base, BaseURL: root, APIVer: version, client: client}
 }
 
 func (a *GeminiApi) oaiPartToGeminiPart(part map[string]any) (map[string]any, error) {
