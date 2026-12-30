@@ -90,9 +90,11 @@ type ProcessChunkOptions struct {
 	AiResponse   string
 	ToolCallsMap map[string]*tools.ToolCall
 	IndexToIDMap map[int]string
-	Callbacks    *StreamCallbacks
-	IsHeadless   bool
-	LoopDetector *loop.LoopDetector
+	// ToolCallOrder 记录工具调用的到达顺序（TS 的 Map 保序；Go map 不保序）。
+	ToolCallOrder *[]string
+	Callbacks     *StreamCallbacks
+	IsHeadless    bool
+	LoopDetector  *loop.LoopDetector
 }
 
 // ProcessChunkResult 是处理单个分片的结果。
@@ -144,7 +146,9 @@ func ProcessChunk(options ProcessChunkOptions) ProcessChunkResult {
 	// 工具调用
 	if len(delta.ToolCalls) > 0 {
 		for _, toolCallDelta := range delta.ToolCalls {
-			ProcessToolCallDelta(toolCallDelta, options.ToolCallsMap, options.IndexToIDMap, options.Callbacks)
+			if createdID := ProcessToolCallDelta(toolCallDelta, options.ToolCallsMap, options.IndexToIDMap, options.Callbacks); createdID != "" && options.ToolCallOrder != nil {
+				*options.ToolCallOrder = append(*options.ToolCallOrder, createdID)
+			}
 		}
 	}
 
@@ -162,6 +166,7 @@ type StreamAccumulator struct {
 	AiResponse    string
 	ReasoningText string
 	ToolCallsMap  map[string]*tools.ToolCall
+	ToolCallOrder []string
 	IndexToIDMap  map[int]string
 	InputTokens   int
 	OutputTokens  int
@@ -291,13 +296,14 @@ func ConsumeProviderIterator(
 		)
 
 		result := ProcessChunk(ProcessChunkOptions{
-			Chunk:        chunk,
-			AiResponse:   state.AiResponse,
-			ToolCallsMap: state.ToolCallsMap,
-			IndexToIDMap: state.IndexToIDMap,
-			Callbacks:    options.Callbacks,
-			IsHeadless:   options.IsHeadless,
-			LoopDetector: options.LoopDetector,
+			Chunk:         chunk,
+			AiResponse:    state.AiResponse,
+			ToolCallsMap:  state.ToolCallsMap,
+			IndexToIDMap:  state.IndexToIDMap,
+			ToolCallOrder: &state.ToolCallOrder,
+			Callbacks:     options.Callbacks,
+			IsHeadless:    options.IsHeadless,
+			LoopDetector:  options.LoopDetector,
 		})
 		state.AiResponse = result.AiResponse
 		if result.FinishReason != nil {

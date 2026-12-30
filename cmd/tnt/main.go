@@ -4,6 +4,7 @@ import (
 	"os"
 
 	"github.com/linanwanttodo/TNT/internal/cli"
+	_ "github.com/linanwanttodo/TNT/internal/cli/wire"
 )
 
 func main() {

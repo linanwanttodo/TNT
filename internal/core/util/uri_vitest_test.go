@@ -79,6 +79,12 @@ func TestJoinPathsToURI(t *testing.T) {
 	if got := JoinPathsToURI("file:///base", "path with spaces", "file.txt"); got != "file:///base/path%20with%20spaces/file.txt" {
 		t.Errorf("JoinPathsToURI encoded = %q", got)
 	}
+	if got := JoinPathsToURI("/workspace", ".tntrc.json"); got != "/workspace/.tntrc.json" {
+		t.Errorf("JoinPathsToURI scheme-less absolute = %q", got)
+	}
+	if got := JoinPathsToURI("dir", "file.txt"); got != "dir/file.txt" {
+		t.Errorf("JoinPathsToURI scheme-less relative = %q", got)
+	}
 }
 
 func TestGetShortestUniqueRelativeURIPaths(t *testing.T) {

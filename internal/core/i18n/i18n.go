@@ -6,14 +6,14 @@
 package i18n
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // Locale 是界面语言标识，与 TS 的 Locale 联合类型一一对应。
@@ -114,21 +114,8 @@ func detectLocale() Locale {
 }
 
 // settingsPath 返回 settings.json 路径；每次使用时解析，导入本包不应要求全局目录可读。
-// shortcut: 内联 globalDir 逻辑，待 internal/core/util（env/globalDir）落盘后改为调用它。
 func settingsPath() string {
-	return filepath.Join(continueHome(), "settings.json")
-}
-
-// continueHome 等价于 TS 的 env.continueHome：TNT_GLOBAL_DIR 优先，否则 ~/.tnt。
-func continueHome() string {
-	if override := os.Getenv("TNT_GLOBAL_DIR"); override != "" {
-		return override
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".tnt"
-	}
-	return filepath.Join(home, ".tnt")
+	return filepath.Join(util.GlobalDir(""), "settings.json")
 }
 
 // readStoredLocale 从 settings.json 读取持久化的语言；language 是新字段，locale 是兼容旧拼写。
@@ -176,54 +163,7 @@ func writeStoredLocale(locale Locale) {
 		return
 	}
 	// 目录无法写入不应该让 CLI 停止运行，locale 只是不会持久化。
-	_ = writeFileAtomically(settingsPath(), string(data))
-}
-
-// writeFileAtomically 先写临时文件再 rename，读者只会看到旧内容或新内容，不会读到半截文件。
-// shortcut: 内联 atomicWrite.ts 的语义，待 core/util/atomicWrite 落盘后替换为共享实现。
-func writeFileAtomically(filePath, contents string) error {
-	abs, err := filepath.Abs(filePath)
-	if err != nil {
-		abs = filePath
-	}
-	realPath := abs
-	if r, err := filepath.EvalSymlinks(abs); err == nil {
-		realPath = r
-	} else if d, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		realPath = filepath.Join(d, filepath.Base(abs))
-	}
-
-	var suffix [16]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
-		return err
-	}
-	tmpPath := realPath + "." + hex.EncodeToString(suffix[:]) + ".tmp"
-
-	var mode os.FileMode
-	hasMode := false
-	if info, err := os.Stat(realPath); err == nil {
-		mode = info.Mode().Perm()
-		hasMode = true
-	}
-
-	if err := os.WriteFile(tmpPath, []byte(contents), func() os.FileMode {
-		if hasMode {
-			return mode
-		}
-		return 0o644
-	}()); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if hasMode {
-		// 文件系统拒绝 chmod 时不要失败：文件已用 umask 允许的最接近权限创建。
-		_ = os.Chmod(tmpPath, mode)
-	}
-	if err := os.Rename(tmpPath, realPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	return nil
+	_ = util.WriteFileAtomically(settingsPath(), string(data))
 }
 
 var (

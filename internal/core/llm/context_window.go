@@ -3,26 +3,27 @@
 package llm
 
 import (
-	"sync/atomic"
-
+	"github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 )
 
-// configuredContextWindow 是全局上下文窗口覆盖值（0 表示未设置）。
-var configuredContextWindow atomic.Int64
+func init() {
+	config.SetGlobalContextWindowHook = SetGlobalContextWindow
+}
 
 // SetGlobalContextWindow 设置全局上下文窗口；非法值（非数字或越界）会被忽略并清空。
+// 状态统一存在 settings 包：由 settings.Load 写入，llm 读取的是同一个值。
 func SetGlobalContextWindow(value any) {
-	if n, ok := settings.ValidContextWindow(value); ok {
-		configuredContextWindow.Store(int64(n))
-		return
-	}
-	configuredContextWindow.Store(0)
+	settings.SetGlobalContextWindow(value)
 }
 
 // GetGlobalContextWindow 返回全局上下文窗口覆盖值；未设置时返回 0。
 func GetGlobalContextWindow() int {
-	return int(configuredContextWindow.Load())
+	value, ok := settings.GetGlobalContextWindow()
+	if !ok {
+		return 0
+	}
+	return value
 }
 
 // positive 返回正数，非正数视为未设置（0）。

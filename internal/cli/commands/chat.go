@@ -64,9 +64,7 @@ type TUIChatOptions struct {
 }
 
 // ChatRuntime 是 chat 命令对进程级服务与界面的接线口。
-// shortcut: internal/cli/services（子批次 17.8）、internal/cli/compaction（17.6）、
-// internal/cli/ui/commands（batch 20）与 ui（batch 18）落盘后在这里注入真实实现；
-// 未注入时 chat 退化为无历史/无斜杠命令命令的最小路径。
+// 真实实现由 internal/cli/wire 在进程启动时注入（未注入时是测试用的最小路径）。
 type ChatRuntime struct {
 	InitializeServices func(options ChatOptions, headless, skipOnboarding bool, overrides config.PermissionOverrides) error
 	History            ChatHistoryService

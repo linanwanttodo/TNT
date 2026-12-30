@@ -13,9 +13,7 @@ import (
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// StartRemoteTUIChatHook 由远程 TUI 装配（ui/index.ts，batch 18）提供。
-//
-// shortcut: 远程 TUI 客户端尚未落盘，未注入时打印错误并返回 1。
+// StartRemoteTUIChatHook 由 internal/cli/wire 注入 ui.StartRemoteTUIChat。
 var StartRemoteTUIChatHook func(url string, prompt string, token string) error
 
 // RunRemoteCommand 解析 `remote <url> [prompt] [--token <token>]` 并启动远程 TUI。

@@ -37,19 +37,19 @@ type MCPOAuthEntry struct {
 
 // GlobalContextType 是 globalContext.json 的完整结构。
 type GlobalContextType struct {
-	IndexingPaused                      bool                                    `json:"indexingPaused"`
 	LastSelectedProfileForWorkspace     map[string]*string                      `json:"lastSelectedProfileForWorkspace"`
 	SelectedModelsByProfileID           map[string]GlobalContextModelSelections `json:"selectedModelsByProfileId"`
 	CLISelectedModel                    *string                                 `json:"cliSelectedModel,omitempty"`
+	SharedConfig                        SharedConfigSchema                      `json:"sharedConfig"`
+	ShownDeprecatedProviderWarnings     map[string]bool                         `json:"shownDeprecatedProviderWarnings"`
+	MCPOAuthStorage                     map[string]MCPOAuthEntry                `json:"mcpOauthStorage"`
+	FailedDocs                          []core.SiteIndexingConfig               `json:"failedDocs"`
+	IndexingPaused                      bool                                    `json:"indexingPaused"`
 	HasAlreadyCreatedAPromptFile        bool                                    `json:"hasAlreadyCreatedAPromptFile"`
 	HasShownUnsupportedPlatformWarning  bool                                    `json:"hasShownUnsupportedPlatformWarning"`
 	ShowConfigUpdateToast               bool                                    `json:"showConfigUpdateToast"`
 	IsSupportedLanceDbCPUTargetForLinux bool                                    `json:"isSupportedLanceDbCpuTargetForLinux"`
-	SharedConfig                        SharedConfigSchema                      `json:"sharedConfig"`
-	FailedDocs                          []core.SiteIndexingConfig               `json:"failedDocs"`
-	ShownDeprecatedProviderWarnings     map[string]bool                         `json:"shownDeprecatedProviderWarnings"`
 	AutoUpdateCLI                       bool                                    `json:"autoUpdateCli"`
-	MCPOAuthStorage                     map[string]MCPOAuthEntry                `json:"mcpOauthStorage"`
 }
 
 // GlobalContext 是持久化全局状态的门面。

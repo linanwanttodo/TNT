@@ -42,7 +42,7 @@ func ReadFileImpl(ctx context.Context, args map[string]any, extras core.ToolExtr
 		return nil, err
 	}
 
-	if err := throwIfFileExceedsHalfOfContext(resolvedPath.DisplayPath, content, extras.Config.SelectedModelByRole["chat"]); err != nil {
+	if err := ThrowIfFileExceedsHalfOfContext(ctx, resolvedPath.DisplayPath, content, extras.Config.SelectedModelByRole["chat"]); err != nil {
 		return nil, err
 	}
 

@@ -95,8 +95,8 @@ func textOfContent(content any) string {
 // PreviewOf 返回选择器为一条记录显示的一行预览。
 func PreviewOf(item core.ChatHistoryItem) string {
 	text := strings.TrimSpace(whitespacePattern.ReplaceAllString(textOfContent(item.Message.Content), " "))
-	if len(text) > previewLimit {
-		return text[:previewLimit]
+	if runes := []rune(text); len(runes) > previewLimit {
+		return string(runes[:previewLimit])
 	}
 	return text
 }

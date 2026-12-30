@@ -176,8 +176,8 @@ const (
 
 // PermissionRequestResult 是权限提示的最终结果。
 type PermissionRequestResult struct {
-	Approved   bool               `json:"approved"`
 	Decision   PermissionDecision `json:"decision,omitempty"`
+	Approved   bool               `json:"approved"`
 	Remember   bool               `json:"remember,omitempty"`
 	TimedOut   bool               `json:"timedOut,omitempty"`
 	Aborted    bool               `json:"aborted,omitempty"`

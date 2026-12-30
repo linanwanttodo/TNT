@@ -60,12 +60,12 @@ type astMatchLine struct {
 type astScanRequest struct {
 	root           string
 	displayRoot    string
-	rootIsFile     bool
-	patternMode    bool
 	pattern        string
+	filePattern    string
 	kinds          []string
 	maxMatches     int
-	filePattern    string
+	rootIsFile     bool
+	patternMode    bool
 	hasFilePattern bool
 }
 

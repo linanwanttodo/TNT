@@ -147,8 +147,7 @@ func groupIndexCandidates(files []StorageFileEntry) []groupedCandidate {
 		}
 		reason := CapReasonIndexDrop
 		tier := 2
-		_ = isCore
-		if isDisposable {
+		if isDisposable || !isCore {
 			reason = CapReasonIndexCache
 			tier = 1
 		}
@@ -348,11 +347,8 @@ type AutoStorageCapsResult struct {
 
 // MaybeEnforceStorageCaps 每天最多跑一次；TNT_STORAGE_CAPS=off 关闭。
 func MaybeEnforceStorageCaps(root string, options EnforceStorageCapsOptions, now int64) AutoStorageCapsResult {
-	env := options.Env
-	if env == nil {
-		env = map[string]string{}
-	}
-	if strings.EqualFold(env["TNT_STORAGE_CAPS"], "off") {
+	rawCaps, hasCaps := envValue(options.Env, "TNT_STORAGE_CAPS")
+	if hasCaps && strings.EqualFold(rawCaps, "off") {
 		return AutoStorageCapsResult{Ran: false, Reason: "disabled"}
 	}
 	if now == 0 {

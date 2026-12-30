@@ -237,14 +237,14 @@ func saveMcpImage(data, mimeType, callID string, index int) *string {
 }
 
 type mcpContentBlock struct {
+	Resource *mcpResourceBlock
 	Type     string
 	Text     string
-	HasText  bool
 	Data     string
-	HasData  bool
 	MimeType string
+	HasText  bool
+	HasData  bool
 	HasMime  bool
-	Resource *mcpResourceBlock
 }
 
 type mcpResourceBlock struct {

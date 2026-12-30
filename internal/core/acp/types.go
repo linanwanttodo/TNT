@@ -36,12 +36,12 @@ type AcpKernelInfo struct {
 	Name        string   `json:"name"`
 	Kind        string   `json:"kind"` // native | bundled | external
 	Command     string   `json:"command,omitempty"`
+	InstallHint string   `json:"installHint,omitempty"`
+	Source      string   `json:"source,omitempty"`
 	Args        []string `json:"args,omitempty"`
 	Enabled     bool     `json:"enabled"`
 	Installed   bool     `json:"installed"`
-	InstallHint string   `json:"installHint,omitempty"`
 	Builtin     bool     `json:"builtin"`
-	Source      string   `json:"source,omitempty"`
 }
 
 // AcpMode 是 agent 模式。

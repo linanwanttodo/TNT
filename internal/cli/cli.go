@@ -16,8 +16,11 @@ import (
 	"sync"
 	"time"
 
+	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/version"
+
+	"golang.org/x/term"
 )
 
 const usageText = `tnt - AI-powered development assistant
@@ -30,9 +33,7 @@ Flags:
   -h, --help      Show this help
   -v, --version   Print the version
 
-The Go rewrite is in progress: the CLI shell exists so far; interactive and
-headless modes arrive in the batches listed in MIGRATION.md.
-`
+Commands:\n  ls, schedule, goals, remote, usage, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice\n`
 
 var (
 	stateMu             sync.Mutex
@@ -127,7 +128,7 @@ func EnableSigintHandler() {
 type CommandHandler func(args []string, stdout, stderr io.Writer) int
 
 // registeredCommands 是子命令表；其它批次完成对应模块后在此注册。
-// shortcut: 子命令注册表只挂了 help/version，commander 的完整命令行解析等待 batch 17 的命令模块落盘。
+// 子命令表：其它模块可通过 RegisterCommand 追加额外处理器。
 var registeredCommands = map[string]CommandHandler{}
 
 // RegisterCommand 注册一个子命令处理函数。
@@ -137,9 +138,18 @@ func RegisterCommand(name string, handler CommandHandler) {
 
 // Run 执行 CLI 并返回进程退出码。
 func Run(args []string, stdout, stderr io.Writer) int {
+	for _, arg := range args {
+		if arg == "--internal-review-worker" {
+			return reviewpkg.RunReviewWorker()
+		}
+	}
 	if len(args) == 0 {
-		fmt.Fprint(stdout, usageText)
-		return 0
+		// 没有参数时：有终端走交互会话，否则打印帮助（测试/管道里启动 TUI 只会立刻报错）。
+		if !isInteractiveStdin() {
+			fmt.Fprint(stdout, usageText)
+			return 0
+		}
+		return runRoot(nil, stdout, stderr)
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -152,17 +162,30 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if handler, ok := registeredCommands[args[0]]; ok {
 		return handler(args[1:], stdout, stderr)
 	}
+	if code, ok := runSubcommand(args[0], args[1:], stdout, stderr); ok {
+		return code
+	}
+	if strings.HasPrefix(args[0], "-") {
+		return runRoot(args, stdout, stderr)
+	}
 	fmt.Fprintln(stderr, i18n.T("common.unknownCommand", map[string]any{"command": strings.Join(args, " ")}))
 	fmt.Fprint(stderr, usageText)
 	return 1
+}
+
+// isInteractiveStdin 报告当前进程是否能交互渲染 TUI。
+func isInteractiveStdin() bool {
+	return term.IsTerminal(int(os.Stdin.Fd()))
 }
 
 // RunCli 是入口函数：处理内部 review worker 标记后解析参数，并为 SIGTERM 安装优雅退出。
 func RunCli(args []string) error {
 	for _, arg := range args {
 		if arg == "--internal-review-worker" {
-			// shortcut: review worker 在 batch 17 的 commands/review/reviewWorker 落盘后接入。
-			return fmt.Errorf("review worker not available yet")
+			if code := reviewpkg.RunReviewWorker(); code != 0 {
+				return fmt.Errorf("review worker exited with code %d", code)
+			}
+			return nil
 		}
 	}
 	Run(args, os.Stdout, os.Stderr)

@@ -195,7 +195,7 @@ func TestModesDocMatchesWorkspaceVisibility(t *testing.T) {
 		t.Skip("TUI 状态栏（batch 18-20）尚未移植，待落盘后校验工作区名可见性")
 	}
 	docMentions := regexp.MustCompile(`(?i)workspace name`).MatchString(doc)
-	shows := strings.Contains(statusBar, `key="workspace"`) || strings.Contains(statusBar, `"workspace"`)
+	shows := strings.Contains(statusBar, "WorkspaceName")
 	if docMentions != shows {
 		t.Errorf("doc mentions workspace name=%v, status bar shows=%v", docMentions, shows)
 	}

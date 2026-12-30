@@ -33,22 +33,21 @@ const (
 
 // MeetingCommand 是解析后的参会命令（TS 联合类型的扁平 Go 表示）。
 type MeetingCommand struct {
-	Kind string // start | say | review | summary | status | stop | merge | permissions | approve | deny | error
-
-	// start / say
-	Topic     string
-	Members   []string
-	MaxRounds int
 	MaxUsd    *float64
 	MaxTokens *int
-	Isolate   bool
-	Wait      bool
+	OptionID  *string
+	Kind      string // start | say | review | summary | status | stop | merge | permissions | approve | deny | error
+	// start / say
+	Topic     string
 	Text      string
 	Member    string
-	Confirm   bool
 	RequestID string
-	OptionID  *string
 	Detail    string
+	Members   []string
+	MaxRounds int
+	Isolate   bool
+	Wait      bool
+	Confirm   bool
 }
 
 var subcommands = map[string]bool{

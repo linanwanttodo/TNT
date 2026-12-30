@@ -23,16 +23,16 @@ type QuizAnswer = map[string]any
 type QuizQuestion struct {
 	ID            string   `json:"id"`
 	Question      string   `json:"question"`
-	Options       []string `json:"options,omitempty"`
-	MultiSelect   bool     `json:"multiSelect,omitempty"`
-	AllowOther    bool     `json:"allowOther,omitempty"`
 	Placeholder   string   `json:"placeholder,omitempty"`
 	Header        string   `json:"header,omitempty"`
 	OtherLabel    string   `json:"otherLabel,omitempty"`
 	Preview       string   `json:"preview,omitempty"`
 	Body          string   `json:"body,omitempty"`
-	AllowEmpty    bool     `json:"allowEmpty,omitempty"`
 	DefaultOption string   `json:"defaultOption,omitempty"`
+	Options       []string `json:"options,omitempty"`
+	MultiSelect   bool     `json:"multiSelect,omitempty"`
+	AllowOther    bool     `json:"allowOther,omitempty"`
+	AllowEmpty    bool     `json:"allowEmpty,omitempty"`
 }
 
 // QuizPort 是 AskQuestion 的问答去处。
@@ -51,11 +51,11 @@ type HookInput map[string]any
 
 // HookEventResult 是 hook 事件结果的最小镜像。
 type HookEventResult struct {
-	Blocked                    bool
-	BlockReason                string
 	PermissionRequestDecision  *HookPermissionDecision
 	UpdatedInput               map[string]any
+	BlockReason                string
 	AdditionalContext          string
+	Blocked                    bool
 	HasPermissionRequestResult bool
 }
 

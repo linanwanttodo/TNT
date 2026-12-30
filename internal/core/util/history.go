@@ -71,39 +71,13 @@ func writeJSONAtomically(filePath string, data any) error {
 	return historyWriteFile(filePath, string(encoded))
 }
 
-var historySessionIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+func historyGlobalPath() string { return GetTntGlobalPath() }
 
-// historyGlobalPath 是 getTntGlobalPath 的内联版本。
-// shortcut: 待 batch 02.3 的 paths.go 落盘后改为调用 GetTntGlobalPath()。
-func historyGlobalPath() string {
-	dir := GlobalDir("")
-	_ = os.MkdirAll(dir, 0o755)
-	return dir
-}
+func historySessionsFolderPath() string { return GetSessionsFolderPath() }
 
-// historySessionsFolderPath 是 getSessionsFolderPath 的内联版本。
-func historySessionsFolderPath() string {
-	folder := filepath.Join(historyGlobalPath(), "sessions")
-	_ = os.MkdirAll(folder, 0o755)
-	return folder
-}
+func historySessionFilePath(sessionID string) (string, error) { return GetSessionFilePath(sessionID) }
 
-// historySessionFilePath 是 getSessionFilePath 的内联版本：sessionId 只允许字母数字/下划线/连字符。
-func historySessionFilePath(sessionID string) (string, error) {
-	if !historySessionIDPattern.MatchString(sessionID) {
-		return "", fmt.Errorf("Invalid session id: %s", sessionID)
-	}
-	return filepath.Join(historySessionsFolderPath(), sessionID+".json"), nil
-}
-
-// historySessionsListPath 是 getSessionsListPath 的内联版本；文件不存在时创建空数组。
-func historySessionsListPath() string {
-	filepath := filepath.Join(historySessionsFolderPath(), "sessions.json")
-	if _, err := os.Stat(filepath); err != nil {
-		_ = os.WriteFile(filepath, []byte("[]"), 0o644)
-	}
-	return filepath
-}
+func historySessionsListPath() string { return GetSessionsListPath() }
 
 func readSessionsListFromDisk() ([]core.BaseSessionMetadata, error) {
 	raw, err := os.ReadFile(historySessionsListPath())

@@ -4,10 +4,10 @@ package definitions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/edit/searchandreplace"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/packages/terminal_security"
 )
@@ -20,7 +20,6 @@ type SingleFindAndReplaceArgs struct {
 	ReplaceAll *bool  `json:"replace_all,omitempty"`
 }
 
-// shortcut: core/edit/searchAndReplace（batch 12）尚未落盘，先以钩子占位；落盘后改为直接调用其校验与执行。
 type singleEditValidation struct {
 	OldString  string
 	NewString  string
@@ -28,16 +27,22 @@ type singleEditValidation struct {
 }
 
 var validateSingleEditFn = func(oldString, newString, replaceAll any) (singleEditValidation, error) {
-	return singleEditValidation{}, errors.New("single-edit validation is unavailable until core/edit/searchAndReplace is ported")
+	if replaceAll == nil {
+		replaceAll = searchandreplace.Undefined
+	}
+	validated, err := searchandreplace.ValidateSingleEdit(oldString, newString, replaceAll, nil)
+	if err != nil {
+		return singleEditValidation{}, err
+	}
+	replaceAllValue := validated.ReplaceAll != nil && *validated.ReplaceAll
+	return singleEditValidation{OldString: validated.OldString, NewString: validated.NewString, ReplaceAll: replaceAllValue}, nil
 }
 
 var validateSingleFilePathFn = func(filepath any, ide core.IDE) (string, error) {
-	return "", errors.New("search-and-replace filepath validation is unavailable until core/edit/searchAndReplace is ported")
+	return searchandreplace.ValidateSearchAndReplaceFilepath(context.Background(), filepath, ide)
 }
 
-var executeFindAndReplaceFn = func(fileContent, oldString, newString string, replaceAll bool, editIndex int) (string, error) {
-	return "", errors.New("find-and-replace execution is unavailable until core/edit/searchAndReplace is ported")
-}
+var executeFindAndReplaceFn = searchandreplace.ExecuteFindAndReplace
 
 // SingleFindAndReplaceTool 对应 TS 的 singleFindAndReplaceTool。
 var SingleFindAndReplaceTool = core.Tool{

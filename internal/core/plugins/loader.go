@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 )
 
@@ -193,7 +194,12 @@ func InvalidatePluginCache() {
 	pluginCacheMu.Unlock()
 }
 
-// init 把缓存失效回调注册给同包 16.2 的安装器，安装/卸载后立刻重载插件列表。
+// init 把缓存失效回调注册给同包 16.2 的安装器，安装/卸载后立刻重载插件列表；
+// 同时把插件层 hooks 接到 core/hooks 的配置合并里（hooks 不能反向 import plugins）。
 func init() {
 	SetPluginCacheInvalidatorHook(InvalidatePluginCache)
+	hooks.SetPluginHooksLoader(func() (hooks.PluginHooks, error) {
+		pluginHooks := LoadAllPlugins().Hooks
+		return hooks.PluginHooks{Disabled: pluginHooks.Disabled, Config: pluginHooks.Config}, nil
+	})
 }

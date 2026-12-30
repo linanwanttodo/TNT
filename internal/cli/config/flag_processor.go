@@ -71,26 +71,26 @@ type ProcessedFlags struct {
 
 // ModeInput 是模式解析输入；空字符串表示未提供对应 flag。
 type ModeInput struct {
+	Env                        map[string]string
 	PermissionMode             string
+	Mode                       string
+	SettingsDefaultMode        string
 	Readonly                   bool
 	Auto                       bool
-	Mode                       string
 	DangerouslySkipPermissions bool
-	SettingsDefaultMode        string
-	Env                        map[string]string
 }
 
 // CommandFlagOptions 是 processCommandFlags 的入参。
 type CommandFlagOptions struct {
+	Env                        map[string]string
 	PermissionMode             string
-	Readonly                   bool
-	Auto                       bool
 	Mode                       string
-	DangerouslySkipPermissions bool
 	Allow                      []string
 	Ask                        []string
 	Exclude                    []string
-	Env                        map[string]string
+	Readonly                   bool
+	Auto                       bool
+	DangerouslySkipPermissions bool
 }
 
 // legacyModeAliases 是旧 --mode 取值到规范模式的映射。

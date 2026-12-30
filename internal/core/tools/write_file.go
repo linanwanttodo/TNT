@@ -14,10 +14,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// RecordLinesOfCodeModified 是尚未落盘遥测服务的注入点。
-// shortcut: core/telemetry/telemetryService.ts 尚未落盘；落盘后接到 recordLinesOfCodeModified。
-var RecordLinesOfCodeModified func(kind string, count int, language string)
-
 // GenerateDiff 生成两段文本的上下文差异（对应 diff 包的 createTwoFilesPatch，context=3）。
 func GenerateDiff(oldContent, newContent, filePath string) string {
 	return createTwoFilesPatch(filePath, filePath, oldContent, newContent, 3)
@@ -160,22 +156,18 @@ To change part of an existing file, prefer Edit: it sends the difference, leaves
 		if oldContent != "" {
 			added, removed := telemetry.CalculateLinesOfCodeDiff(oldContent, content)
 			language := telemetry.GetLanguageFromFilePath(filepath)
-			if RecordLinesOfCodeModified != nil {
-				if added > 0 {
-					RecordLinesOfCodeModified("added", added, language)
-				}
-				if removed > 0 {
-					RecordLinesOfCodeModified("removed", removed, language)
-				}
+			if added > 0 {
+				telemetry.TelemetryServiceInstance.RecordLinesOfCodeModified("added", float64(added), language)
+			}
+			if removed > 0 {
+				telemetry.TelemetryServiceInstance.RecordLinesOfCodeModified("removed", float64(removed), language)
 			}
 			diff := GenerateDiff(oldContent, content, filepath)
 			return fmt.Sprintf("Successfully wrote to file: %s\nDiff:\n%s", filepath, diff), nil
 		}
 		lineCount := len(strings.Split(content, "\n"))
 		language := telemetry.GetLanguageFromFilePath(filepath)
-		if RecordLinesOfCodeModified != nil {
-			RecordLinesOfCodeModified("added", lineCount, language)
-		}
+		telemetry.TelemetryServiceInstance.RecordLinesOfCodeModified("added", float64(lineCount), language)
 		return MARKER_FILE_CREATED + ": " + filepath, nil
 	},
 }

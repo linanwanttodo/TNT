@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 
+	_ "modernc.org/sqlite"
+
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -22,7 +24,7 @@ var (
 )
 
 // sqliteDriverName 在已链接的 database/sql 驱动中寻找 sqlite 驱动。
-// shortcut: go.mod 尚未引入纯 Go sqlite 驱动（建议 modernc.org/sqlite）；未链接时返回错误而不是 panic。
+// 本包 blank-import modernc.org/sqlite，找不到驱动说明二进制裁剪掉了它。
 func sqliteDriverName() string {
 	drivers := sql.Drivers()
 	for _, candidate := range []string{"sqlite3", "sqlite", "libsql"} {

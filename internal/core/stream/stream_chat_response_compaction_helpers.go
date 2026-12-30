@@ -34,12 +34,12 @@ type CompactionHelperOptions struct {
 
 // CompactionHelperResult 是一次压缩尝试的结果。
 type CompactionHelperResult struct {
-	ChatHistory  []core.ChatHistoryItem
-	WasCompacted bool
-	// Summarized 表示真的跑了摘要调用；原地裁剪不花模型调用，不该计入熔断。
-	Summarized bool
 	// ReductionRatio 是移除的历史条目比例（仅压缩发生时存在）。
 	ReductionRatio *float64
+	ChatHistory    []core.ChatHistoryItem
+	WasCompacted   bool
+	// Summarized 表示真的跑了摘要调用；原地裁剪不花模型调用，不该计入熔断。
+	Summarized bool
 	// Abandoned 表示摘要跑了但历史没缩短，保留了原对话。
 	Abandoned bool
 }

@@ -112,7 +112,11 @@ func ReadPdfFile(filePath string, pagesArg any, ctx *ToolRunContext) string {
 				NextStep: nextStep,
 			})
 		}
-		panic(err)
+		return FormatToolError(FormatToolErrorOptions{
+			What:     fmt.Sprintf("cannot read %s: %s", filePath, err.Error()),
+			Why:      "the PDF could not be parsed as a text document",
+			NextStep: "open the file in a viewer to confirm it is valid, or convert it to text first",
+		})
 	}
 	if doc.PageCount == 0 {
 		return FormatToolError(FormatToolErrorOptions{
@@ -139,7 +143,11 @@ func ReadPdfFile(filePath string, pagesArg any, ctx *ToolRunContext) string {
 				NextStep: nextStep,
 			})
 		}
-		panic(err)
+		return FormatToolError(FormatToolErrorOptions{
+			What:     fmt.Sprintf("cannot read %s: %s", filePath, err.Error()),
+			Why:      "the PDF could not be parsed as a text document",
+			NextStep: "open the file in a viewer to confirm it is valid, or convert it to text first",
+		})
 	}
 
 	capped := selected

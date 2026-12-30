@@ -13,10 +13,10 @@ type ExifOrientation int
 type ExifOrientationInfo struct {
 	// Description 是规范 EXIF 描述。
 	Description string
-	// Mirrored 表示旋转前需沿垂直轴镜像。
-	Mirrored bool
 	// RotateClockwise 是让存储像素正立所需的顺时针旋转角度（0/90/180/270）。
 	RotateClockwise int
+	// Mirrored 表示旋转前需沿垂直轴镜像。
+	Mirrored bool
 	// SwapsDimensions 表示正立后宽高互换。
 	SwapsDimensions bool
 }

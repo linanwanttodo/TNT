@@ -8,16 +8,15 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/diff"
 )
 
 // DefaultGitDiffLineLimit 是 diff 输出保留的最大行数。
 const DefaultGitDiffLineLimit = 5000
 
-// getDiffsFromCache 读取当前 git diff。
-// shortcut: core/diff/gitDiffCache.ts（batch 12）未落盘，先直接调用 IDE.GetDiff；
-// 落盘后改为调用 diff.GetDiffsFromCache（带 60 秒缓存）。
+// getDiffsFromCache 读取当前 git diff（60 秒缓存，合并并发请求）。
 var getDiffsFromCache = func(ctx context.Context, ide core.IDE) ([]string, error) {
-	return ide.GetDiff(ctx, true)
+	return diff.GetDiffsFromCache(ctx, ide), nil
 }
 
 // ViewDiffImpl 是 view_diff 工具的实现。

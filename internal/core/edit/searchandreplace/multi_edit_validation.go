@@ -6,12 +6,11 @@ package searchandreplace
 import (
 	"fmt"
 
-	"github.com/linanwanttodo/TNT/internal/core/tools/definitions"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // ValidateMultiEdit 校验多编辑参数（入参与 TS 一样按 unknown 处理）。
-func ValidateMultiEdit(args any) ([]definitions.EditOperation, error) {
+func ValidateMultiEdit(args any) ([]EditOperation, error) {
 	obj, ok := args.(map[string]any)
 	if !ok || obj == nil {
 		return nil, util.NewTntError(util.TntErrorReasonMultiEditEditsArrayRequired, "invalid multi-edit args")
@@ -25,7 +24,7 @@ func ValidateMultiEdit(args any) ([]definitions.EditOperation, error) {
 	switch v := rawEdits.(type) {
 	case []any:
 		items = v
-	case []definitions.EditOperation:
+	case []EditOperation:
 		items = make([]any, len(v))
 		for i, e := range v {
 			items[i] = e
@@ -38,7 +37,7 @@ func ValidateMultiEdit(args any) ([]definitions.EditOperation, error) {
 		return nil, util.NewTntError(util.TntErrorReasonMultiEditEditsArrayEmpty, "edits array must contain at least one edit")
 	}
 
-	edits := make([]definitions.EditOperation, 0, len(items))
+	edits := make([]EditOperation, 0, len(items))
 	for i, item := range items {
 		edit, err := toEditArgs(item)
 		if err != nil {
@@ -58,7 +57,7 @@ func ValidateMultiEdit(args any) ([]definitions.EditOperation, error) {
 				fmt.Sprintf("Edit at index %d: old_string cannot be empty. Only the first edit can have an empty old_string for insertion at the beginning of the file.", i),
 			)
 		}
-		edits = append(edits, definitions.EditOperation{
+		edits = append(edits, EditOperation{
 			OldString:  validated.OldString,
 			NewString:  validated.NewString,
 			ReplaceAll: validated.ReplaceAll,
@@ -69,7 +68,7 @@ func ValidateMultiEdit(args any) ([]definitions.EditOperation, error) {
 
 func toEditArgs(item any) (map[string]any, error) {
 	switch v := item.(type) {
-	case definitions.EditOperation:
+	case EditOperation:
 		m := map[string]any{"old_string": v.OldString, "new_string": v.NewString}
 		if v.ReplaceAll != nil {
 			m["replace_all"] = *v.ReplaceAll

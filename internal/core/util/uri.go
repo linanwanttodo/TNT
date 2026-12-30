@@ -188,12 +188,33 @@ func GetLastNURIRelativePathParts(dirURICandidates []string, uri string, n int) 
 
 // resolveURI 将相对路径按 base 解析（对应 uri-js 的 URI.resolve）。
 func resolveURI(baseURI, relative string) string {
+	if relative == "" {
+		return baseURI
+	}
+	if !strings.Contains(baseURI, "://") {
+		// 无 scheme 的相对/绝对路径：按目录拼路径，带尾斜杠的引用保留目录形态。
+		baseDir := ""
+		if idx := strings.LastIndexByte(baseURI, '/'); idx >= 0 {
+			baseDir = baseURI[:idx+1]
+		}
+		if strings.HasPrefix(relative, "/") {
+			baseDir = ""
+		}
+		joined := path.Clean(baseDir + relative)
+		if joined == "." {
+			joined = ""
+		}
+		if strings.HasSuffix(relative, "/") && !strings.HasSuffix(joined, "/") {
+			joined += "/"
+		}
+		if strings.HasPrefix(baseURI, "/") && !strings.HasPrefix(joined, "/") {
+			joined = "/" + joined
+		}
+		return joined
+	}
 	base, err := url.Parse(baseURI)
 	if err != nil {
 		return baseURI + relative
-	}
-	if base.Scheme == "" {
-		return relative
 	}
 	joined := base.Path + relative
 	if strings.HasPrefix(relative, "/") {

@@ -6,12 +6,11 @@ import (
 	"context"
 	stdjson "encoding/json"
 	"fmt"
-	"net/url"
 	"os"
-	"path"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // GetWorkspaceRcConfigs 收集所有工作区目录下的 .tntrc.json 并解析。
@@ -58,7 +57,7 @@ func readWorkspaceRcContents(ctx context.Context, ide core.IDE) ([]string, error
 			fileType := fileTypeValue(entry[1])
 			if (fileType == int(core.FileTypeFile) || fileType == int(core.FileTypeSymbolicLink)) &&
 				strings.HasSuffix(name, ".tntrc.json") {
-				rcPaths = append(rcPaths, joinPathsToUri(dir, name))
+				rcPaths = append(rcPaths, util.JoinPathsToURI(dir, name))
 			}
 		}
 		for _, rcPath := range rcPaths {
@@ -86,59 +85,6 @@ func fileTypeValue(value any) int {
 	default:
 		return int(core.FileTypeUnkown)
 	}
-}
-
-// pathToUriPathSegment 把 OS 路径片段转成 URI 路径片段（对应 util/uri.ts 同名函数）。
-// shortcut: util/uri.ts（02.3）尚未落盘，先内联；落盘后改为调用 util。
-func pathToUriPathSegment(raw string) string {
-	clean := strings.ReplaceAll(raw, "\\", "/")
-	clean = strings.TrimPrefix(clean, "/")
-	clean = strings.TrimSuffix(clean, "/")
-	parts := strings.Split(clean, "/")
-	for i, part := range parts {
-		parts[i] = url.PathEscape(part)
-	}
-	return strings.Join(parts, "/")
-}
-
-// joinPathsToUri 拼接 URI 路径片段（对应 util/uri.ts 的 joinPathsToUri）。
-func joinPathsToUri(uri string, segments ...string) string {
-	base := uri
-	if !strings.HasSuffix(base, "/") {
-		base += "/"
-	}
-	encoded := make([]string, len(segments))
-	for i, segment := range segments {
-		encoded[i] = pathToUriPathSegment(segment)
-	}
-	return uriResolve(base, strings.Join(encoded, "/"))
-}
-
-// uriResolve 实现 uri-js 的 URI.resolve 在文件路径场景下的语义。
-func uriResolve(base, ref string) string {
-	if ref == "" {
-		return base
-	}
-	scheme := ""
-	rest := base
-	if idx := strings.Index(base, "://"); idx >= 0 {
-		scheme = base[:idx+3]
-		rest = base[idx+3:]
-	}
-	if strings.HasPrefix(ref, "/") {
-		return scheme + path.Clean(ref)
-	}
-	dir := rest
-	if slash := strings.LastIndex(dir, "/"); slash >= 0 {
-		dir = dir[:slash+1]
-	} else {
-		dir = ""
-	}
-	joined := path.Clean(dir + ref)
-	if strings.HasSuffix(ref, "/") && !strings.HasSuffix(joined, "/") {
-		joined += "/"
-	}
-	return scheme + joined
 }
 
 // stripJSONC 去掉 // 与 /* */ 注释以及尾随逗号，保留字符串字面量内容。

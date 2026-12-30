@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 var hostPackageRoot string
@@ -83,26 +84,21 @@ type latestVersionResult struct {
 	version string
 }
 
+var releaseTagPattern = regexp.MustCompile(`/releases/tag/v?([^/?#]+)`)
+
 // TagFromReleaseURL 把 .../releases/tag/v1.2.3 解析为 "1.2.3"，其它输入返回 ""。
 func TagFromReleaseURL(rawURL string) string {
-	match := regexp.MustCompile(`/releases/tag/v?([^/?#]+)`).FindStringSubmatch(rawURL)
+	match := releaseTagPattern.FindStringSubmatch(rawURL)
 	if match == nil {
 		return ""
 	}
 	return match[1]
 }
 
-// assertConfiguredHTTPURL 对应 urlGuard.assertConfiguredHttpUrl：只允许 http/https。
-// shortcut: 只做协议与 URL 解析校验，未做 DNS 私网地址检查；待 core/util/publicHttpUrl 落盘后替换。
+// assertConfiguredHTTPURL 委托共享的公网 URL 守卫（core/util/publicHttpUrl）。
 func assertConfiguredHTTPURL(input string) error {
-	parsed, err := url.Parse(input)
-	if err != nil {
-		return fmt.Errorf("Invalid URL: %s", input)
-	}
-	if parsed.Scheme != "http" && parsed.Scheme != "https" {
-		return fmt.Errorf("Blocked non-HTTP(S) URL: %s", parsed.Scheme)
-	}
-	return nil
+	_, err := util.AssertConfiguredHTTPURL(input)
+	return err
 }
 
 // GetLatestVersion 查询 GitHub Releases 最新版本号；结果缓存，失败返回 ""。

@@ -25,8 +25,8 @@ type RepoMapLLM interface {
 
 // RepoMapOptions 是生成选项。
 type RepoMapOptions struct {
-	IncludeSignatures      bool
 	DirURIs                []string
+	IncludeSignatures      bool
 	OutputRelativeURIPaths bool
 }
 

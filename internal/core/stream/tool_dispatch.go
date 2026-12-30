@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
@@ -261,11 +262,22 @@ type DispatchApprovedCallOptions struct {
 	ParallelCount  int
 	PreHook        PreToolUseHookResult
 	EntriesByIndex map[int]ToolResultWithStatus
-	Callbacks      *StreamCallbacks
+	// EntriesMu 为 nil 时不加锁（顺序调用）；并行执行时必须传入以保护结果表。
+	EntriesMu     *sync.Mutex
+	Callbacks     *StreamCallbacks
 	OnToolOutcome  ToolOutcomeHandler
 	// Signal 是本次运行的取消信号：遵守信号的工具会在截止时停止。
 	Signal        context.Context
 	ContextWindow *int
+}
+
+// setToolResultEntry 在可选互斥保护下写入某次调用的结果。
+func setToolResultEntry(mu *sync.Mutex, entries map[int]ToolResultWithStatus, index int, entry ToolResultWithStatus) {
+	if mu != nil {
+		mu.Lock()
+		defer mu.Unlock()
+	}
+	entries[index] = entry
 }
 
 // DispatchApprovedCall 执行一次已批准的调用直到完成，并把结果或失败发布出去。
@@ -283,14 +295,14 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 
 	publishCanceled := func() {
 		content := "Tool call canceled: the turn was stopped by the user."
-		entriesByIndex[index] = ToolResultWithStatus{
+		setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
 			ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
 				Role:       "tool",
 				ToolCallID: call.ID,
 				Content:    content,
 			},
 			Status: "canceled",
-		}
+		})
 		if callbacks != nil && callbacks.OnToolResult != nil {
 			callbacks.OnToolResult(content, call.Name, "canceled", call.ID, nil)
 		}
@@ -388,14 +400,14 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 			{HookName: "PreToolUse:" + effectiveCall.Name, Text: options.PreHook.AdditionalContext},
 			{HookName: "PostToolUse:" + effectiveCall.Name, Text: postHook.AdditionalContext},
 		}), effectiveCall.Name)
-		entriesByIndex[index] = ToolResultWithStatus{
+		setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
 			ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
 				Role:       "tool",
 				ToolCallID: call.ID,
 				Content:    content,
 			},
 			Status: "done",
-		}
+		})
 		if callbacks != nil && callbacks.OnToolResult != nil {
 			callbacks.OnToolResult(content, call.Name, "done", call.ID, effectiveCall.Arguments)
 		}
@@ -454,14 +466,14 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 		{HookName: "PreToolUse:" + effectiveCall.Name, Text: options.PreHook.AdditionalContext},
 		{HookName: "PostToolUseFailure:" + effectiveCall.Name, Text: failureHook.AdditionalContext},
 	}), effectiveCall.Name)
-	entriesByIndex[index] = ToolResultWithStatus{
+	setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
 		ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
 			Role:       "tool",
 			ToolCallID: call.ID,
 			Content:    content,
 		},
 		Status: "errored",
-	}
+	})
 	if callbacks != nil && callbacks.OnToolError != nil {
 		callbacks.OnToolError(content, call.Name)
 	}

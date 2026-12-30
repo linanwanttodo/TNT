@@ -67,14 +67,14 @@ func TestServiceContainerRealmResolution(t *testing.T) {
 	})
 
 	t.Run("enters the delegated realm for the whole dispatch scope", func(t *testing.T) {
-		child := subagent.RealmID("delegated-realm")
+		child := realm.RealmID(99)
 		scope := subagent.DispatchScope{
 			Context:            &subagent.AgentRunContext{RealmID: &child},
 			MaxDelegationDepth: 1,
 		}
 		subagent.RunInDispatchScope(context.Background(), scope, func(ctx context.Context) {
 			if got := subagent.CurrentRealm(ctx); got != child {
-				t.Fatalf("expected realm %s, got %s", child, got)
+				t.Fatalf("expected realm %d, got %d", child, got)
 			}
 			done := make(chan struct{})
 			go func() {
@@ -82,7 +82,7 @@ func TestServiceContainerRealmResolution(t *testing.T) {
 				// 模拟 await 之后的继续执行：派发作用域在整段任务内保持。
 				time.Sleep(5 * time.Millisecond)
 				if got := subagent.CurrentRealm(ctx); got != child {
-					t.Errorf("expected realm %s after await, got %s", child, got)
+					t.Errorf("expected realm %d after await, got %d", child, got)
 				}
 			}()
 			<-done

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
+	"github.com/linanwanttodo/TNT/internal/core/realm"
 )
 
 // SubagentRestriction 是团队限制类型；定义在 team/restrictions.ts，这里重导出。
@@ -20,11 +21,11 @@ const (
 	RestrictionNoWrites SubagentRestriction = "no-writes"
 )
 
-// RealmID 是运行隔离 realm 标识（TS 的 realmTree.RealmId）。
-type RealmID string
+// RealmID 是运行隔离 realm 标识，与 core/realm 的 RealmId 同一空间。
+type RealmID = realm.RealmID
 
 // RootRealm 是根 realm。
-const RootRealm RealmID = "root"
+const RootRealm RealmID = realm.RootRealm
 
 // AgentRunContext 是委派 agent 运行所需的上下文。
 type AgentRunContext struct {
@@ -312,23 +313,15 @@ func CreateChildContext(parent *AgentRunContext, overrides ChildContextOverrides
 	}
 }
 
-// 运行期 Realm 作用域：Go 用 context 代替 TS 的 AsyncLocalStorage。
-type realmScopeKey struct{}
-
-// RunInRealmScope 在 ctx 上标记当前 realm 执行 task。
+// RunInRealmScope 在 ctx 上标记当前 realm 执行 task（共用 core/realm 作用域）。
 func RunInRealmScope(ctx context.Context, realmID RealmID, task func(context.Context)) {
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	task(context.WithValue(ctx, realmScopeKey{}, realmID))
+	realm.RunInRealmScope(ctx, realmID, func(realmCtx context.Context) struct{} {
+		task(realmCtx)
+		return struct{}{}
+	})
 }
 
 // CurrentRealm 返回 ctx 上记录的 realm，没有则返回 RootRealm。
 func CurrentRealm(ctx context.Context) RealmID {
-	if ctx != nil {
-		if value, ok := ctx.Value(realmScopeKey{}).(RealmID); ok && value != "" {
-			return value
-		}
-	}
-	return RootRealm
+	return realm.CurrentRealmID(ctx)
 }

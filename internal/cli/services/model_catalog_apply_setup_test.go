@@ -12,7 +12,7 @@ import (
 )
 
 type applySetupMocks struct {
-	modelCatalogMocks
+	*modelCatalogMocks
 	declared    []DeclaredModel
 	addCalls    []ModelConfigInput
 	updateCalls []struct {
@@ -25,7 +25,7 @@ type applySetupMocks struct {
 func setupApplySetupMocks(t *testing.T) *applySetupMocks {
 	t.Helper()
 	base := setupModelCatalogMocks(t)
-	m := &applySetupMocks{modelCatalogMocks: *base}
+	m := &applySetupMocks{modelCatalogMocks: base}
 	i18n.SetLocale(i18n.LocaleEn)
 
 	origRead := modelCatalogReadDeclaredFn

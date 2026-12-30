@@ -266,8 +266,10 @@ type approveAndDispatchCallOptions struct {
 	Callbacks      *StreamCallbacks
 	IsHeadless     bool
 	EntriesByIndex map[int]ToolResultWithStatus
-	ExecDones      []chan struct{}
-	OnToolOutcome  ToolOutcomeHandler
+	// EntriesMu 保护并行执行时对结果表的并发写入（Go map 并发写会致命崩溃）。
+	EntriesMu     *sync.Mutex
+	ExecDones     []chan struct{}
+	OnToolOutcome ToolOutcomeHandler
 }
 
 type approvalOutcome struct {
@@ -430,6 +432,7 @@ func approveAndDispatchCall(options approveAndDispatchCallOptions) (result appro
 			ParallelCount:  options.ParallelCount,
 			PreHook:        preHook,
 			EntriesByIndex: entriesByIndex,
+			EntriesMu:      options.EntriesMu,
 			Callbacks:      callbacks,
 			OnToolOutcome:  options.OnToolOutcome,
 			Signal:         execSignal,
@@ -499,6 +502,7 @@ func ExecuteStreamedToolCalls(
 	}
 
 	entriesByIndex := map[int]ToolResultWithStatus{}
+	entriesMu := &sync.Mutex{}
 	execDones := make([]chan struct{}, len(preprocessedCalls))
 	hasRejection := false
 	stopStream := false
@@ -540,6 +544,7 @@ func ExecuteStreamedToolCalls(
 			Callbacks:      callbacks,
 			IsHeadless:     isHeadless,
 			EntriesByIndex: entriesByIndex,
+			EntriesMu:      entriesMu,
 			ExecDones:      execDones,
 			OnToolOutcome:  onToolOutcome,
 		})

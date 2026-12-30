@@ -9,12 +9,12 @@ import (
 
 // PermissionApprovalResult 是一次权限判定结果。
 type PermissionApprovalResult struct {
-	Approved bool
-	// DenialReason 是拒绝来源："user" 或 "policy"。
-	DenialReason string
-	Message      *string
 	// UpdatedArguments 是 hook 改写后的输入，已由规则层判定。
 	UpdatedArguments any
+	Message          *string
+	// DenialReason 是拒绝来源："user" 或 "policy"。
+	DenialReason string
+	Approved     bool
 	// StopStream 表示界面拒绝并要求停止本轮。
 	StopStream bool
 }

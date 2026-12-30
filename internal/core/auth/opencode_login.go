@@ -6,8 +6,6 @@ package auth
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -20,6 +18,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 const (
@@ -301,19 +300,11 @@ func CompleteOpenCodeDeviceSignIn(ctx context.Context, device OpenCodeDeviceCode
 }
 
 // continueHome 等价于 env.continueHome；传空串时解析为 TNT_GLOBAL_DIR 或 ~/.tnt。
-// shortcut: 内联 globalDir 规则，待 internal/core/util/env 落盘后替换。
 func continueHome(override string) string {
 	if override != "" {
 		return override
 	}
-	if dir := os.Getenv("TNT_GLOBAL_DIR"); dir != "" {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".tnt"
-	}
-	return filepath.Join(home, ".tnt")
+	return util.GlobalDir("")
 }
 
 // OpenCodeLoginPath 返回登录会话文件路径。
@@ -456,43 +447,7 @@ func LoginOpenCodeConsole(ctx context.Context, options LoginOptions) (OpenCodeLo
 	return session, nil
 }
 
-// writeFileAtomically 先写临时文件再 rename，避免中断时留下半截文件。
-// shortcut: 内联 atomicWrite.ts 语义，待 core/util/atomicWrite 落盘后替换。
+// writeFileAtomically 委托共享的原子写实现（util/atomicWrite）。
 func writeFileAtomically(filePath, contents string) error {
-	abs, err := filepath.Abs(filePath)
-	if err != nil {
-		abs = filePath
-	}
-	realPath := abs
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		realPath = resolved
-	} else if dir, err := filepath.EvalSymlinks(filepath.Dir(abs)); err == nil {
-		realPath = filepath.Join(dir, filepath.Base(abs))
-	}
-	var suffix [16]byte
-	if _, err := rand.Read(suffix[:]); err != nil {
-		return err
-	}
-	tmpPath := realPath + "." + hex.EncodeToString(suffix[:]) + ".tmp"
-	var mode os.FileMode
-	hasMode := false
-	if info, err := os.Stat(realPath); err == nil {
-		mode = info.Mode().Perm()
-		hasMode = true
-	}
-	if !hasMode {
-		mode = 0o644
-	}
-	if err := os.WriteFile(tmpPath, []byte(contents), mode); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	if hasMode {
-		_ = os.Chmod(tmpPath, mode)
-	}
-	if err := os.Rename(tmpPath, realPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return err
-	}
-	return nil
+	return util.WriteFileAtomically(filePath, contents)
 }

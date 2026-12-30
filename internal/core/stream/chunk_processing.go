@@ -87,12 +87,13 @@ func scanArgumentFragment(scan *tools.ArgScanState, fragment string) bool {
 }
 
 // ProcessToolCallDelta 把一个工具调用增量折进本轮的工具调用表。
+// 返回新建条目的 id（已有条目返回空串），调用方据此保留到达顺序。
 func ProcessToolCallDelta(
 	toolCallDelta apis.ChatCompletionMessageToolCall,
 	toolCallsMap map[string]*tools.ToolCall,
 	indexToIDMap map[int]string,
 	callbacks *StreamCallbacks,
-) {
+) string {
 	toolCallID := ""
 	if toolCallDelta.ID != "" {
 		toolCallID = toolCallDelta.ID
@@ -114,9 +115,10 @@ func ProcessToolCallDelta(
 		coreutil.SessionLog.Warn("Tool call delta without ID or valid index mapping", map[string]any{
 			"toolCallDelta": toolCallDelta,
 		})
-		return
+		return ""
 	}
 
+	created := ""
 	toolCall, ok := toolCallsMap[toolCallID]
 	if !ok {
 		toolCall = &tools.ToolCall{
@@ -127,6 +129,7 @@ func ProcessToolCallDelta(
 			StartNotified: false,
 		}
 		toolCallsMap[toolCallID] = toolCall
+		created = toolCallID
 	}
 
 	// 更新工具名
@@ -166,6 +169,7 @@ func ProcessToolCallDelta(
 	if toolCallDelta.ExtraContent != nil {
 		toolCall.ExtraContent = toolCallDelta.ExtraContent
 	}
+	return created
 }
 
 // itoa 简单整数转字符串，避免多引入 fmt。

@@ -22,9 +22,12 @@ func policyForTool(policies []coreperm.ToolPermissionPolicy, tool string) *corep
 }
 
 func builtInToolNames() []string {
-	names := make([]string, 0, len(tools.AllBuiltInTools))
-	for _, tool := range tools.AllBuiltInTools {
-		names = append(names, tool.Name)
+	all := tools.AllBuiltInTools()
+	names := make([]string, 0, len(all))
+	for _, tool := range all {
+		if tool != nil {
+			names = append(names, tool.Name)
+		}
 	}
 	return names
 }
@@ -58,8 +61,8 @@ func TestToolPolicyCoverageReadOnlyAllowedInBothModes(t *testing.T) {
 	agent := coreperm.GetDefaultToolPolicies()
 	plan := coreperm.PlanModePolicies
 	readOnly := 0
-	for _, tool := range tools.AllBuiltInTools {
-		if !tool.Readonly {
+	for _, tool := range tools.AllBuiltInTools() {
+		if tool == nil || !tool.Readonly {
 			continue
 		}
 		readOnly++

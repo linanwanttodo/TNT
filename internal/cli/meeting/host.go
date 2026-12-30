@@ -346,8 +346,8 @@ func (r *meetingRoom) contextFor(member MeetingMember, instruction string) strin
 			}
 		}
 		body := m.Body
-		if len(body) > meetingContextMessageChars {
-			body = body[:meetingContextMessageChars] + "…"
+		if runes := []rune(body); len(runes) > meetingContextMessageChars {
+			body = string(runes[:meetingContextMessageChars]) + "…"
 		}
 		entries = append(entries, fmt.Sprintf("[round %d %s] %s: %s", m.Round, m.Phase, author, body))
 	}

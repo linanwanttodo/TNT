@@ -141,17 +141,25 @@ type Sampler struct {
 
 // GenerationConfigType 对应 TS 的声明。
 type GenerationConfigType struct {
+	EarlyStopping                 any         `json:"early_stopping,omitempty"`
+	GenerationKwargs              any         `json:"generation_kwargs,omitempty"`
+	BadWordsIds                   [][]float64 `json:"bad_words_ids,omitempty"`
+	ForceWordsIds                 [][][]any   `json:"force_words_ids,omitempty"`
+	Constraints                   []any       `json:"constraints,omitempty"`
+	ForcedEosTokenId              []any       `json:"forced_eos_token_id,omitempty"`
+	ExponentialDecayLengthPenalty []float64   `json:"exponential_decay_length_penalty,omitempty"`
+	SuppressTokens                []float64   `json:"suppress_tokens,omitempty"`
+	BeginSuppressTokens           []float64   `json:"begin_suppress_tokens,omitempty"`
+	ForcedDecoderIds              [][]float64 `json:"forced_decoder_ids,omitempty"`
+	EosTokenId                    []any       `json:"eos_token_id,omitempty"`
 	MaxLength                     float64     `json:"max_length,omitempty"`
 	MaxNewTokens                  float64     `json:"max_new_tokens,omitempty"`
 	MinLength                     float64     `json:"min_length,omitempty"`
 	MinNewTokens                  float64     `json:"min_new_tokens,omitempty"`
-	EarlyStopping                 any         `json:"early_stopping,omitempty"`
 	MaxTime                       float64     `json:"max_time,omitempty"`
-	DoSample                      bool        `json:"do_sample,omitempty"`
 	NumBeams                      float64     `json:"num_beams,omitempty"`
 	NumBeamGroups                 float64     `json:"num_beam_groups,omitempty"`
 	PenaltyAlpha                  float64     `json:"penalty_alpha,omitempty"`
-	UseCache                      bool        `json:"use_cache,omitempty"`
 	Temperature                   float64     `json:"temperature,omitempty"`
 	TopK                          float64     `json:"top_k,omitempty"`
 	TopP                          float64     `json:"top_p,omitempty"`
@@ -163,28 +171,20 @@ type GenerationConfigType struct {
 	EncoderRepetitionPenalty      float64     `json:"encoder_repetition_penalty,omitempty"`
 	LengthPenalty                 float64     `json:"length_penalty,omitempty"`
 	NoRepeatNgramSize             float64     `json:"no_repeat_ngram_size,omitempty"`
-	BadWordsIds                   [][]float64 `json:"bad_words_ids,omitempty"`
-	ForceWordsIds                 [][][]any   `json:"force_words_ids,omitempty"`
-	RenormalizeLogits             bool        `json:"renormalize_logits,omitempty"`
-	Constraints                   []any       `json:"constraints,omitempty"`
 	ForcedBosTokenId              float64     `json:"forced_bos_token_id,omitempty"`
-	ForcedEosTokenId              []any       `json:"forced_eos_token_id,omitempty"`
-	RemoveInvalidValues           bool        `json:"remove_invalid_values,omitempty"`
-	ExponentialDecayLengthPenalty []float64   `json:"exponential_decay_length_penalty,omitempty"`
-	SuppressTokens                []float64   `json:"suppress_tokens,omitempty"`
-	BeginSuppressTokens           []float64   `json:"begin_suppress_tokens,omitempty"`
-	ForcedDecoderIds              [][]float64 `json:"forced_decoder_ids,omitempty"`
 	NumReturnSequences            float64     `json:"num_return_sequences,omitempty"`
+	PadTokenId                    float64     `json:"pad_token_id,omitempty"`
+	BosTokenId                    float64     `json:"bos_token_id,omitempty"`
+	EncoderNoRepeatNgramSize      float64     `json:"encoder_no_repeat_ngram_size,omitempty"`
+	DecoderStartTokenId           float64     `json:"decoder_start_token_id,omitempty"`
+	DoSample                      bool        `json:"do_sample,omitempty"`
+	UseCache                      bool        `json:"use_cache,omitempty"`
+	RenormalizeLogits             bool        `json:"renormalize_logits,omitempty"`
+	RemoveInvalidValues           bool        `json:"remove_invalid_values,omitempty"`
 	OutputAttentions              bool        `json:"output_attentions,omitempty"`
 	OutputHiddenStates            bool        `json:"output_hidden_states,omitempty"`
 	OutputScores                  bool        `json:"output_scores,omitempty"`
 	ReturnDictInGenerate          bool        `json:"return_dict_in_generate,omitempty"`
-	PadTokenId                    float64     `json:"pad_token_id,omitempty"`
-	BosTokenId                    float64     `json:"bos_token_id,omitempty"`
-	EosTokenId                    []any       `json:"eos_token_id,omitempty"`
-	EncoderNoRepeatNgramSize      float64     `json:"encoder_no_repeat_ngram_size,omitempty"`
-	DecoderStartTokenId           float64     `json:"decoder_start_token_id,omitempty"`
-	GenerationKwargs              any         `json:"generation_kwargs,omitempty"`
 }
 
 // 重新导出（TS）：export {};

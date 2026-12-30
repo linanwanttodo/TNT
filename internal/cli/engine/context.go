@@ -15,6 +15,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	corestream "github.com/linanwanttodo/TNT/internal/core/stream"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters/apis"
 )
@@ -221,6 +222,9 @@ func buildDefaultEngineServices() *coreengine.EngineServices {
 }
 
 func init() {
+	// 压缩缩减比例记入会话的分布桶（stream 不能反向依赖 session，由宿主接线）。
+	corestream.TrackCompactionReductionHook = session.TrackCompactionReduction
+	corestream.NoteUnreportedRequestHook = session.NoteUnreportedRequest
 	coreengine.RegisterDefaultEngineServices(func() *coreengine.EngineServices {
 		if defaultEngineServices == nil {
 			defaultEngineServices = buildDefaultEngineServices()

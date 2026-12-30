@@ -125,11 +125,16 @@ schema: v1
 `
 }
 
+var (
+	ruleNameInvalidRe    = regexp.MustCompile(`[^a-z0-9\s-]`)
+	ruleNameWhitespaceRe = regexp.MustCompile(`\s+`)
+	ruleFileExtensionRe  = regexp.MustCompile(`\.[^./\\]+$`)
+)
+
 func sanitizeRuleName(name string) string {
 	lower := strings.ToLower(name)
-	re := regexp.MustCompile(`[^a-z0-9\s-]`)
-	lower = re.ReplaceAllString(lower, "")
-	lower = regexp.MustCompile(`\s+`).ReplaceAllString(lower, "-")
+	lower = ruleNameInvalidRe.ReplaceAllString(lower, "")
+	lower = ruleNameWhitespaceRe.ReplaceAllString(lower, "-")
 	lower = strings.Trim(lower, "-")
 	return lower
 }
@@ -224,7 +229,7 @@ func FindAvailableFilename(
 	trimmedOverride := strings.TrimSpace(baseFilenameOverride)
 	if trimmedOverride != "" {
 		if blockType == BlockTypeRules {
-			withoutExtension := regexp.MustCompile(`\.[^./\\]+$`).ReplaceAllString(trimmedOverride, "")
+			withoutExtension := ruleFileExtensionRe.ReplaceAllString(trimmedOverride, "")
 			baseFilename = sanitizeRuleName(withoutExtension)
 		} else {
 			baseFilename = trimmedOverride

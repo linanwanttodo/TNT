@@ -160,7 +160,7 @@ type DocsService struct {
 	statusMu  sync.Mutex
 
 	docsIndexingQueue map[string]bool
-	lanceTableNames   map[string]bool
+	queueMu           sync.Mutex
 
 	configMu sync.RWMutex
 	config   *core.TntConfig
@@ -193,7 +193,6 @@ func NewDocsService(configHandler *config.ConfigHandler, ide core.IDE, messenger
 		IsInitialized:     make(chan struct{}),
 		statuses:          map[string]core.IndexingStatus{},
 		docsIndexingQueue: map[string]bool{},
-		lanceTableNames:   map[string]bool{},
 		ideInfoErr:        errors.New("ide info not loaded"),
 	}
 	go func() {
@@ -346,16 +345,40 @@ func maxDepthLabel(maxDepth int) string {
 	return fmt.Sprintf("%d", maxDepth)
 }
 
+func (s *DocsService) inIndexingQueue(startURL string) bool {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	return s.docsIndexingQueue[startURL]
+}
+
+func (s *DocsService) addToIndexingQueue(startURL string) {
+	s.queueMu.Lock()
+	s.docsIndexingQueue[startURL] = true
+	s.queueMu.Unlock()
+}
+
+func (s *DocsService) removeFromIndexingQueue(startURL string) {
+	s.queueMu.Lock()
+	delete(s.docsIndexingQueue, startURL)
+	s.queueMu.Unlock()
+}
+
+func (s *DocsService) indexingQueueLen() int {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	return len(s.docsIndexingQueue)
+}
+
 // Abort 中止正在进行的文档索引。
 func (s *DocsService) Abort(startURL string) {
-	if s.docsIndexingQueue[startURL] {
+	if s.inIndexingQueue(startURL) {
 		if status, ok := s.getStatus(startURL); ok {
 			status.Status = "aborted"
 			status.Progress = 0
 			status.Description = "Canceled"
 			s.HandleStatusUpdate(status)
 		}
-		delete(s.docsIndexingQueue, startURL)
+		s.removeFromIndexingQueue(startURL)
 	}
 }
 
@@ -524,7 +547,7 @@ func sleepCtx(ctx context.Context, ms int) {
 // IndexAndAdd 抓取并索引单个文档站点。
 func (s *DocsService) IndexAndAdd(ctx context.Context, siteIndexingConfig core.SiteIndexingConfig, forceReindex bool) error {
 	startURL := siteIndexingConfig.StartURL
-	if s.docsIndexingQueue[startURL] {
+	if s.inIndexingQueue(startURL) {
 		return nil
 	}
 	provider := s.GetEmbeddingsProvider(ctx)
@@ -582,8 +605,8 @@ func (s *DocsService) IndexAndAdd(ctx context.Context, siteIndexingConfig core.S
 		return nil
 	}
 
-	s.docsIndexingQueue[startURL] = true
-	defer delete(s.docsIndexingQueue, startURL)
+	s.addToIndexingQueue(startURL)
+	defer s.removeFromIndexingQueue(startURL)
 
 	if indexExists && forceReindex {
 		if err := s.deleteIndexes(ctx, startURL); err != nil {
@@ -627,7 +650,7 @@ func (s *DocsService) IndexAndAdd(ctx context.Context, siteIndexingConfig core.S
 		status.Progress = progress
 		s.HandleStatusUpdate(status)
 		processedPages++
-		sleepCtx(ctx, 100*len(s.docsIndexingQueue)+50)
+		sleepCtx(ctx, 100*s.indexingQueueLen()+50)
 	}
 
 	articles := []*ArticleWithChunks{}
@@ -645,7 +668,7 @@ func (s *DocsService) IndexAndAdd(ctx context.Context, siteIndexingConfig core.S
 		if article != nil {
 			articles = append(articles, article)
 		}
-		sleepCtx(ctx, 20*len(s.docsIndexingQueue)+10)
+		sleepCtx(ctx, 20*s.indexingQueueLen()+10)
 	}
 
 	chunks := []core.Chunk{}
@@ -675,7 +698,7 @@ func (s *DocsService) IndexAndAdd(ctx context.Context, siteIndexingConfig core.S
 			}
 			chunks = append(chunks, article.Chunks...)
 			embeddings = append(embeddings, subpathEmbeddings...)
-			sleepCtx(ctx, 100*len(s.docsIndexingQueue)+50)
+			sleepCtx(ctx, 100*s.indexingQueueLen()+50)
 		}
 	}
 
@@ -1209,7 +1232,7 @@ func (s *DocsService) deleteIndexes(ctx context.Context, startURL string) error 
 
 // Delete 删除站点索引、配置与状态。
 func (s *DocsService) Delete(ctx context.Context, startURL string) error {
-	delete(s.docsIndexingQueue, startURL)
+	s.removeFromIndexingQueue(startURL)
 	s.Abort(startURL)
 	if err := s.deleteIndexes(ctx, startURL); err != nil {
 		return err

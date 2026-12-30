@@ -22,10 +22,10 @@ import (
 
 // TelemetryConfig 是遥测开关与会话元数据配置。
 type TelemetryConfig struct {
-	Enabled            bool
 	SessionID          string
 	OrganizationID     string
 	AccountUUID        string
+	Enabled            bool
 	IncludeVersion     bool
 	IncludeAccountUUID bool
 }

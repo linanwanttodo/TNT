@@ -108,6 +108,6 @@ Returns nothing when the project has no language server configured.`,
 			}
 			lines = append(lines, strings.Repeat("  ", symbol.Depth)+SymbolKindName(symbol.Kind)+" "+symbol.Name+where)
 		}
-		return fmt.Sprintf("%d symbol(s) in %s:\n%s", len(symbols), filePath, joinLines(lines)), nil
+		return fmt.Sprintf("%d symbol(s) in %s:\n%s", len(symbols), filePath, strings.Join(lines, "\n")), nil
 	},
 }

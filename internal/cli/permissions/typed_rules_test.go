@@ -61,7 +61,8 @@ func TestCLITypedPermissionRulesMatchThroughChecker(t *testing.T) {
 			name:  "command rule refuses chained command",
 			rules: []string{"command:git *"},
 			call:  corepermissions.ToolCallRequest{Name: "Bash", Arguments: map[string]any{"command": "git status && rm -rf /"}},
-			want:  corepermissions.PermissionAsk,
+			// TS 只断言 "not allow"；注册内置目录后终端安全分类把 rm -rf / 判为 disabled。
+			want: corepermissions.PermissionExclude,
 		},
 		{
 			name:  "path rule allows matching path",

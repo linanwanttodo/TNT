@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var diagnosticSeverityNames = []string{"error", "warning", "info", "hint"}
@@ -123,7 +124,7 @@ Returns nothing useful when the project has no language server configured.`,
 		for _, diagnostic := range diagnostics {
 			lines = append(lines, FormatDiagnostic(filePath, diagnostic))
 		}
-		return fmt.Sprintf("%d diagnostic(s) for %s:\n%s", len(diagnostics), filePath, joinLines(lines)), nil
+		return fmt.Sprintf("%d diagnostic(s) for %s:\n%s", len(diagnostics), filePath, strings.Join(lines, "\n")), nil
 	},
 }
 

@@ -21,7 +21,7 @@ type declaringTool struct {
 	toolName string
 }
 
-var goToolNamePattern = regexp.MustCompile(`Name:\s*"([^"]+)"`)
+var goToolNamePattern = regexp.MustCompile(`(?m)^\s*Name:\s*"([^"]+)"`)
 
 func declaringPolicyTools(t *testing.T) []declaringTool {
 	t.Helper()
@@ -63,8 +63,10 @@ func TestDynamicPolicyReachabilityDeclarantsReachable(t *testing.T) {
 		t.Fatal("scan must find at least one tool declaring EvaluateToolCallPolicy")
 	}
 	registry := map[string]struct{}{}
-	for _, tool := range tools.AllBuiltInTools {
-		registry[tool.Name] = struct{}{}
+	for _, tool := range tools.AllBuiltInTools() {
+		if tool != nil {
+			registry[tool.Name] = struct{}{}
+		}
 	}
 	unreachable := []string{}
 	for _, declarant := range declarants {

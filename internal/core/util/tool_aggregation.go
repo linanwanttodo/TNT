@@ -207,9 +207,9 @@ type ToolAggregatePart struct {
 
 // FormatToolAggregateOptions 是摘要格式选项。
 type FormatToolAggregateOptions struct {
+	ThinkingMs     *int64
 	Locale         string
 	HasThinking    bool
-	ThinkingMs     *int64
 	ThinkingActive bool
 }
 

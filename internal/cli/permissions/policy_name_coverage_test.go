@@ -31,8 +31,10 @@ func governedPolicyNames() map[string]struct{} {
 func TestPolicyNameCoverageSweepsEveryGovernedName(t *testing.T) {
 	governed := governedPolicyNames()
 	swept := map[string]struct{}{}
-	for _, tool := range tools.AllBuiltInTools {
-		swept[tool.Name] = struct{}{}
+	for _, tool := range tools.AllBuiltInTools() {
+		if tool != nil {
+			swept[tool.Name] = struct{}{}
+		}
 	}
 	if len(governed) <= 20 {
 		t.Fatalf("governed names = %d, want > 20", len(governed))

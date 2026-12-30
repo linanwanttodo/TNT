@@ -252,25 +252,35 @@ func firstItem(history []core.ChatHistoryItem) *core.ChatHistoryItem {
 	return &history[0]
 }
 
-// DropOldestHistoryTurn 丢掉最旧的一个普通轮次；跳过已有的压缩摘要行，保持摘要分层可回溯。
-func DropOldestHistoryTurn(history []core.ChatHistoryItem) []core.ChatHistoryItem {
+// OldestHistoryTurnRange 返回 DropOldestHistoryTurn 会删掉的连续区段 [start, end)；
+// 无可删内容时 start == end。
+func OldestHistoryTurnRange(history []core.ChatHistoryItem) (int, int) {
 	firstBodyIndex := 0
 	if messageRole(firstItem(history)) == "system" {
 		firstBodyIndex = 1
 	}
 	if firstBodyIndex >= len(history) {
-		return history
+		return len(history), len(history)
 	}
 	start := firstBodyIndex
 	for start < len(history) && history[start].ConversationSummary != "" {
 		start++
 	}
 	if start >= len(history) {
-		return history
+		return len(history), len(history)
 	}
 	end := start + 1
 	for end < len(history) && !isUserTurnStart(&history[end]) {
 		end++
+	}
+	return start, end
+}
+
+// DropOldestHistoryTurn 丢掉最旧的一个普通轮次；跳过已有的压缩摘要行，保持摘要分层可回溯。
+func DropOldestHistoryTurn(history []core.ChatHistoryItem) []core.ChatHistoryItem {
+	start, end := OldestHistoryTurnRange(history)
+	if end == start || end <= start {
+		return history
 	}
 	result := make([]core.ChatHistoryItem, 0, len(history)-(end-start))
 	result = append(result, history[:start]...)

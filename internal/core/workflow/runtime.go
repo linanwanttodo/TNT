@@ -509,6 +509,7 @@ type WorkflowRun struct {
 	maxObservedTokens int
 	usageObserved     bool
 	budgetWaiters     []*budgetWaiter
+	dispatchServed    int
 	inFlight          map[chan struct{}]struct{}
 	userCancelCh      chan struct{}
 	userAborted       bool
@@ -876,7 +877,11 @@ func (b *outputBuffer) close() {
 }
 
 // runAgent 执行一次 agent() 调用（含重试）。它由沙箱桥在自己的 goroutine 里调用。
-func (r *WorkflowRun) runAgent(prompt any, rawOpts any) (any, error) {
+// releaseTurn 在并发名额/预算预留落定后释放，让脚本里先发起的 agent 仍按调用顺序抢占。
+func (r *WorkflowRun) runAgent(prompt any, rawOpts any, releaseTurn func()) (any, error) {
+	if releaseTurn != nil {
+		defer releaseTurn()
+	}
 	promptText, ok := prompt.(string)
 	if !ok {
 		return nil, &WorkflowTypeError{Message: "agent(prompt, opts): prompt must be a string"}
@@ -915,6 +920,9 @@ func (r *WorkflowRun) runAgent(prompt any, rawOpts any) (any, error) {
 		}
 	}
 	if err := r.acquireBudgetReservation(); err != nil {
+		if releaseTurn != nil {
+			releaseTurn()
+		}
 		r.releaseSem()
 		if dispatchErr := r.assertCanDispatch(); dispatchErr != nil {
 			return nil, dispatchErr
@@ -923,6 +931,9 @@ func (r *WorkflowRun) runAgent(prompt any, rawOpts any) (any, error) {
 			return nil, &WorkflowCancelledError{}
 		}
 		return nil, err
+	}
+	if releaseTurn != nil {
+		releaseTurn()
 	}
 	defer func() {
 		r.releaseBudgetReservation()
@@ -1102,7 +1113,24 @@ func (r *WorkflowRun) runAgent(prompt any, rawOpts any) (any, error) {
 
 // trackedAgent 记录每个 agent() 调用，脚本落定时可以中止并等待脚本没 await
 // 的派发。
-func (r *WorkflowRun) trackedAgent(prompt any, rawOpts any) (any, error) {
+func (r *WorkflowRun) trackedAgent(prompt any, rawOpts any, order int) (any, error) {
+	// 沙箱里 parallel() 的请求按脚本顺序到达；Go 的 goroutine 调度不保序，
+	// 这里用到达票号恢复 TS 的同步抢占顺序（先发起的先拿并发名额与预算预留）。
+	r.mu.Lock()
+	for r.dispatchServed != order && !r.aborted {
+		r.budgetCond.Wait()
+	}
+	r.mu.Unlock()
+	var releaseOnce sync.Once
+	releaseTurn := func() {
+		releaseOnce.Do(func() {
+			r.mu.Lock()
+			r.dispatchServed++
+			r.budgetCond.Broadcast()
+			r.mu.Unlock()
+		})
+	}
+	defer releaseTurn()
 	done := make(chan struct{})
 	r.mu.Lock()
 	r.inFlight[done] = struct{}{}
@@ -1113,7 +1141,7 @@ func (r *WorkflowRun) trackedAgent(prompt any, rawOpts any) (any, error) {
 		r.mu.Unlock()
 		close(done)
 	}()
-	return r.runAgent(prompt, rawOpts)
+	return r.runAgent(prompt, rawOpts, releaseTurn)
 }
 
 func (r *WorkflowRun) execute() WorkflowRunResult {
@@ -1188,8 +1216,8 @@ func (r *WorkflowRun) execute() WorkflowRunResult {
 	scriptDone := make(chan scriptOutcome, 1)
 	go func() {
 		bridge := WorkflowSandboxBridge{
-			Agent: func(prompt string, options any) (any, error) {
-				return r.trackedAgent(prompt, options)
+			Agent: func(prompt string, options any, order int) (any, error) {
+				return r.trackedAgent(prompt, options, order)
 			},
 			Phase:    func(title string) { r.phase(title) },
 			Log:      func(message string) { r.emitLog(message) },

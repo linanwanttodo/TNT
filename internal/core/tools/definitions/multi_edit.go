@@ -4,20 +4,16 @@ package definitions
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/edit/searchandreplace"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/packages/terminal_security"
 )
 
-// EditOperation 是单条编辑操作。
-type EditOperation struct {
-	OldString  string `json:"old_string"`
-	NewString  string `json:"new_string"`
-	ReplaceAll *bool  `json:"replace_all,omitempty"`
-}
+// EditOperation 是单条编辑操作（与 searchandreplace.EditOperation 同一类型）。
+type EditOperation = searchandreplace.EditOperation
 
 // MultiEditArgs 是多编辑工具参数。
 type MultiEditArgs struct {
@@ -25,22 +21,23 @@ type MultiEditArgs struct {
 	Edits    []EditOperation `json:"edits"`
 }
 
-// shortcut: core/edit/searchAndReplace（batch 12）尚未落盘，先以钩子占位；落盘后改为直接调用其多编辑校验与执行。
 type multiEditValidation struct {
 	Edits []EditOperation
 }
 
 var validateMultiEditFn = func(args map[string]any) (multiEditValidation, error) {
-	return multiEditValidation{}, errors.New("multi-edit validation is unavailable until core/edit/searchAndReplace is ported")
+	edits, err := searchandreplace.ValidateMultiEdit(args)
+	if err != nil {
+		return multiEditValidation{}, err
+	}
+	return multiEditValidation{Edits: edits}, nil
 }
 
 var validateMultiEditFilepathFn = func(filepath any, ide core.IDE) (string, error) {
-	return "", errors.New("search-and-replace filepath validation is unavailable until core/edit/searchAndReplace is ported")
+	return searchandreplace.ValidateSearchAndReplaceFilepath(context.Background(), filepath, ide)
 }
 
-var executeMultiFindAndReplaceFn = func(fileContent string, edits []EditOperation) (string, error) {
-	return "", errors.New("multi-edit execution is unavailable until core/edit/searchAndReplace is ported")
-}
+var executeMultiFindAndReplaceFn = searchandreplace.ExecuteMultiFindAndReplace
 
 // MultiEditTool 对应 TS 的 multiEditTool。
 var MultiEditTool = core.Tool{

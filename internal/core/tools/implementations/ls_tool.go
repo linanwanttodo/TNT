@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -22,57 +23,17 @@ func ResolveLsToolDirPath(dirPath string) string {
 const maxLsToolLines = 200
 
 // lsWalkDirFn 允许测试替换目录遍历（对应 TS 测试 mock walkDir）。
-// shortcut: core/indexing/walkDir.ts（batch 12）尚未落盘，先本地最小遍历（不解析 .gitignore 等）；落盘后改为调用 indexing.WalkDir。
 var lsWalkDirFn = walkDirForLs
 
-func lsEntryIsDir(value any) bool {
-	switch typed := value.(type) {
-	case core.FileType:
-		return typed == core.FileTypeDirectory
-	case int:
-		return typed == int(core.FileTypeDirectory)
-	case int64:
-		return int(typed) == int(core.FileTypeDirectory)
-	case float64:
-		return int(typed) == int(core.FileTypeDirectory)
-	default:
-		return false
-	}
-}
-
+// walkDirForLs 用 indexing.WalkDir 遍历目录：空 ignore 覆盖默认忽略，连 dist/、build/ 也列出。
 func walkDirForLs(ctx context.Context, ide core.IDE, dirURI string, recursive bool) ([]string, error) {
-	var out []string
-	var visit func(currentURI, relPrefix string) error
-	visit = func(currentURI, relPrefix string) error {
-		entries, err := ide.ListDir(ctx, currentURI)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			if len(entry) < 2 {
-				continue
-			}
-			name, ok := entry[0].(string)
-			if !ok {
-				continue
-			}
-			rel := name
-			if relPrefix != "" {
-				rel = relPrefix + "/" + name
-			}
-			out = append(out, rel)
-			if lsEntryIsDir(entry[1]) && recursive {
-				if err := visit(util.JoinPathsToURI(currentURI, name), rel); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}
-	if err := visit(dirURI, ""); err != nil {
-		return nil, err
-	}
-	return out, nil
+	recursiveValue := recursive
+	return indexing.WalkDir(ctx, dirURI, ide, &indexing.WalkerOptions{
+		ReturnRelativeUrisPaths: true,
+		Include:                 "both",
+		Recursive:               &recursiveValue,
+		OverrideDefaultIgnores:  indexing.NewIgnore(),
+	})
 }
 
 // LSToolImpl 对应 TS 的 lsToolImpl。

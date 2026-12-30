@@ -14,11 +14,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// goRetrievalParams 对应 TS util/parameters 的 RETRIEVAL_PARAMS（batch 12 其它文件未落盘前的最小常量）。
-//
-// shortcut: core/util/parameters（batch 12）未落盘，这里内联 bm25Threshold 默认值，落盘后改为引用其常量。
-var goRetrievalParamsBM25Threshold = -2.5
-
 var questionMarkRe = regexp.MustCompile(`\?`)
 
 // RetrieveConfig 是全文检索参数。
@@ -184,7 +179,7 @@ func (f *FullTextSearchCodebaseIndex) Retrieve(ctx context.Context, config Retri
 		chunkID int64
 		rank    float64
 	}
-	threshold := goRetrievalParamsBM25Threshold
+	threshold := util.RetrievalParams.Bm25Threshold
 	if config.BM25Threshold != nil {
 		threshold = *config.BM25Threshold
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
@@ -14,7 +15,9 @@ func TestServiceContainerWaiters(t *testing.T) {
 	t.Run("gives back both handlers when the load it waited on succeeds", func(t *testing.T) {
 		container := coreservices.NewServiceContainer()
 		release := make(chan string, 1)
+		entered := make(chan struct{})
 		container.Register("probe", func() (any, error) {
+			close(entered)
 			return <-release, nil
 		}, []string{})
 
@@ -28,11 +31,15 @@ func TestServiceContainerWaiters(t *testing.T) {
 			value, err := container.Load("probe")
 			loadingCh <- loadResult{value, err}
 		}()
+		// 等加载真正进入 Loading 后再发起读取，复现 TS 里 load 先于 get 的时序。
+		<-entered
 		go func() {
 			value, err := container.Get("probe")
 			waitingCh <- loadResult{value, err}
 		}()
 
+		// 让等待方先注册好监听器，复现 TS 里同步 get() 先挂回调再 settle 的时序。
+		time.Sleep(20 * time.Millisecond)
 		release <- "value"
 
 		loaded := <-loadingCh
@@ -50,7 +57,9 @@ func TestServiceContainerWaiters(t *testing.T) {
 	t.Run("gives back both handlers when the load it waited on fails", func(t *testing.T) {
 		container := coreservices.NewServiceContainer()
 		fail := make(chan error, 1)
+		entered := make(chan struct{})
 		container.Register("broken", func() (any, error) {
+			close(entered)
 			return nil, <-fail
 		}, []string{})
 
@@ -64,11 +73,13 @@ func TestServiceContainerWaiters(t *testing.T) {
 			value, err := container.Load("broken")
 			loadingCh <- loadResult{value, err}
 		}()
+		<-entered
 		go func() {
 			value, err := container.Get("broken")
 			waitingCh <- loadResult{value, err}
 		}()
 
+		time.Sleep(20 * time.Millisecond)
 		fail <- errors.New("factory died")
 
 		loaded := <-loadingCh

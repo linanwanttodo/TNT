@@ -35,7 +35,8 @@ type ServiceTable struct {
 	realmTree *RealmTree
 	slots     map[string]map[RealmID]*RealmSlot
 	cache     map[string]map[RealmID]any
-	listeners map[string][]func(any)
+	listeners map[string]map[int]func(any)
+	nextID    int
 }
 
 // NewServiceTable 创建服务表；tree 为空时新建一棵树。
@@ -47,7 +48,7 @@ func NewServiceTable(tree *RealmTree) *ServiceTable {
 		realmTree: tree,
 		slots:     map[string]map[RealmID]*RealmSlot{},
 		cache:     map[string]map[RealmID]any{},
-		listeners: map[string][]func(any){},
+		listeners: map[string]map[int]func(any){},
 	}
 }
 
@@ -59,32 +60,34 @@ func (t *ServiceTable) GetRealmTree() *RealmTree {
 // On 注册事件监听（对应 EventEmitter.on）；返回取消函数。
 func (t *ServiceTable) On(event string, listener func(any)) func() {
 	t.mu.Lock()
-	t.listeners[event] = append(t.listeners[event], listener)
+	if t.listeners[event] == nil {
+		t.listeners[event] = map[int]func(any){}
+	}
+	t.nextID++
+	id := t.nextID
+	t.listeners[event][id] = listener
 	t.mu.Unlock()
 	return func() {
 		t.mu.Lock()
-		defer t.mu.Unlock()
-		items := t.listeners[event]
-		for index, candidate := range items {
-			if candidate == nil {
-				continue
-			}
-			// Go 函数值不可比较，这里用闭包身份无法判断，按索引移除首次匹配项。
-			_ = index
-			_ = candidate
+		delete(t.listeners[event], id)
+		if len(t.listeners[event]) == 0 {
+			delete(t.listeners, event)
 		}
-		delete(t.listeners, event)
+		t.mu.Unlock()
 	}
 }
 
 func (t *ServiceTable) emit(event string, payload any) {
 	t.mu.Lock()
-	items := append([]func(any){}, t.listeners[event]...)
+	items := make([]func(any), 0, len(t.listeners[event]))
+	for _, listener := range t.listeners[event] {
+		if listener != nil {
+			items = append(items, listener)
+		}
+	}
 	t.mu.Unlock()
 	for _, listener := range items {
-		if listener != nil {
-			listener(payload)
-		}
+		listener(payload)
 	}
 }
 

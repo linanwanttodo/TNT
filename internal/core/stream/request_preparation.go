@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"reflect"
 	"strings"
 	"sync"
 	"unicode/utf16"
@@ -375,25 +374,18 @@ func PruneHistoryToContextLimit(options PruneHistoryToContextLimitOptions) (Prun
 				lastUserIndex = index
 			}
 		}
-		prunedChatHistory := compaction.DropOldestHistoryTurn(history)
-		if len(prunedChatHistory) == len(history) {
+		start, end := compaction.OldestHistoryTurnRange(history)
+		if end == start {
 			break
 		}
-		removedCount := len(history) - len(prunedChatHistory)
-		// DropOldestHistoryTurn 删除的是连续区段 [prefixLen, prefixLen+removedCount)。
-		prefixLen := 0
-		for prefixLen < len(prunedChatHistory) && prefixLen < len(history) &&
-			reflect.DeepEqual(history[prefixLen], prunedChatHistory[prefixLen]) {
-			prefixLen++
-		}
-		if lastUserIndex >= 0 && lastUserIndex >= prefixLen && lastUserIndex < prefixLen+removedCount {
+		if lastUserIndex >= 0 && lastUserIndex >= start && lastUserIndex < end {
 			break
 		}
-		for i := prefixLen; i < prefixLen+removedCount && i < len(itemTokens); i++ {
+		for i := start; i < end && i < len(itemTokens); i++ {
 			historyCount -= itemTokens[i]
 		}
-		itemTokens = append(itemTokens[:prefixLen], itemTokens[prefixLen+removedCount:]...)
-		history = prunedChatHistory
+		itemTokens = append(itemTokens[:start], itemTokens[end:]...)
+		history = compaction.DropOldestHistoryTurn(history)
 		prunedTurns++
 		validation = totalWith(historyCount + fixedTokens)
 	}

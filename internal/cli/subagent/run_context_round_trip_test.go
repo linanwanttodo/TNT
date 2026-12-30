@@ -197,8 +197,8 @@ func TestDelegatedReadOnlySessionHonorsAgentPermissionMode(t *testing.T) {
 }
 
 func TestDelegatedReadOnlySessionCarriesRuntimeRealm(t *testing.T) {
-	parentRealm := subagent.RealmID("4")
-	childRealm := subagent.RealmID("9")
+	parentRealm := subagent.RealmID(4)
+	childRealm := subagent.RealmID(9)
 	parent := roundTripParentContext()
 	parent.RealmID = &parentRealm
 	child := subagent.CreateChildContext(parent, subagent.ChildContextOverrides{
@@ -207,10 +207,10 @@ func TestDelegatedReadOnlySessionCarriesRuntimeRealm(t *testing.T) {
 		SystemMessage:   "Child",
 		RealmID:         &childRealm,
 	})
-	if child.RealmID == nil || *child.RealmID != "9" {
+	if child.RealmID == nil || *child.RealmID != 9 {
 		t.Fatalf("child realm = %v", child.RealmID)
 	}
-	if parent.RealmID == nil || *parent.RealmID != "4" {
+	if parent.RealmID == nil || *parent.RealmID != 4 {
 		t.Fatalf("parent realm = %v", parent.RealmID)
 	}
 }

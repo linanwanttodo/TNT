@@ -91,12 +91,22 @@ var (
 // Go 在每个用例开始时替换并在结束时恢复。
 func setupMockToolCatalog(t *testing.T) {
 	t.Helper()
-	original := tools.AllBuiltInTools
-	tools.AllBuiltInTools = []tools.Tool{
-		{Name: "Bash", EvaluateToolCallPolicy: bashMock.handler},
-		{Name: "Search", Readonly: true, EvaluateToolCallPolicy: searchMock.handler},
+	wrap := func(mock *toolPolicyMock) func(coreperm.ToolPolicyVerdict, map[string]any) coreperm.ToolPolicyVerdict {
+		return func(base coreperm.ToolPolicyVerdict, args map[string]any) coreperm.ToolPolicyVerdict {
+			return coreperm.ToolPolicyVerdict(fmt.Sprint(mock.handler(string(base), args)))
+		}
 	}
-	t.Cleanup(func() { tools.AllBuiltInTools = original })
+	coreperm.RegisterCliToolCatalog(func(toolName string) *coreperm.PermissionToolInfo {
+		switch toolName {
+		case "Bash":
+			return &coreperm.PermissionToolInfo{EvaluateToolCallPolicy: wrap(&bashMock)}
+		case "Search":
+			readonly := true
+			return &coreperm.PermissionToolInfo{Readonly: &readonly, EvaluateToolCallPolicy: wrap(&searchMock)}
+		}
+		return nil
+	}, nil)
+	t.Cleanup(tools.RegisterBuiltInToolPermissionCatalog)
 }
 
 func check(t *testing.T, name string, args map[string]any, policies []coreperm.ToolPermissionPolicy) coreperm.PermissionCheckResult {

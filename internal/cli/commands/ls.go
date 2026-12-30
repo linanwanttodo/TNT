@@ -35,8 +35,7 @@ type listedSessionsDocument struct {
 var listSessionsFn = session.ListSessions
 
 // SelectSessionFn 是 TUI 会话选择器入口：返回选中的会话 id 与是否选中。
-// shortcut: internal/cli/ui 的 SessionSelector（batch 18）落盘后接上真实选择器；
-// 未接线时命令只列出会话与空提示，不做交互。
+// 由 internal/cli/wire 注入 ui.RunSessionSelector；未注入时命令不做交互。
 var SelectSessionFn func(sessions []session.ExtendedSessionMetadata) (sessionID string, selected bool)
 
 // ListSessionsCommand 列出最近会话；JSON 模式直接输出，文本模式交给选择器。

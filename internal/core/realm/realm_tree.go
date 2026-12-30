@@ -5,6 +5,7 @@ package realm
 
 import (
 	"fmt"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -17,6 +18,7 @@ const RootRealm RealmID = 0
 
 // RealmTree 维护 realm 父子关系。
 type RealmTree struct {
+	mu      sync.Mutex
 	parents map[RealmID]RealmID
 	nextID  int
 }
@@ -31,6 +33,8 @@ func NewRealmTree() *RealmTree {
 
 // Fork 从 parent 分叉一个子 realm；子 realm 继承祖先定义，自身安装项只对其子树可见。
 func (t *RealmTree) Fork(parent RealmID) (RealmID, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	if _, ok := t.parents[parent]; !ok {
 		return 0, fmt.Errorf("%s", i18n.T("realm.unknownParent", map[string]any{"realm": parent}))
 	}
@@ -42,6 +46,12 @@ func (t *RealmTree) Fork(parent RealmID) (RealmID, error) {
 
 // ParentOf 返回 realm 的直接父级；根或未知返回 ok=false。
 func (t *RealmTree) ParentOf(realm RealmID) (RealmID, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.parentOfLocked(realm)
+}
+
+func (t *RealmTree) parentOfLocked(realm RealmID) (RealmID, bool) {
 	p, ok := t.parents[realm]
 	if !ok || p == -1 {
 		return 0, false
@@ -51,10 +61,12 @@ func (t *RealmTree) ParentOf(realm RealmID) (RealmID, bool) {
 
 // Ancestry 返回 realm 及其全部祖先，最近的在前。
 func (t *RealmTree) Ancestry(realm RealmID) []RealmID {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	chain := []RealmID{realm}
 	current := realm
 	for {
-		parent, ok := t.ParentOf(current)
+		parent, ok := t.parentOfLocked(current)
 		if !ok {
 			break
 		}

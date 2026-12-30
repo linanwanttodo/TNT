@@ -5,8 +5,8 @@ package permissions
 
 import (
 	coreperm "github.com/linanwanttodo/TNT/internal/core/permissions"
-	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/services"
+	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
 
 // InteractionBroker 是表面回答引擎请求的接口。

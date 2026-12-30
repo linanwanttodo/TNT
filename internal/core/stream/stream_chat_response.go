@@ -6,6 +6,7 @@ package stream
 
 import (
 	"context"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/agent"
@@ -145,6 +146,8 @@ func runStreamChatResponse(
 		verification = NewVerificationPhase(ctx)
 	}
 	toolBatch := 0
+	// 工具可并行执行：尾部提醒与结果回调会同时改这些共享状态，必须串行化。
+	var toolStateMu sync.Mutex
 
 	// 工具数组属于缓存前缀，整轮固定，只在轮次重新开始时重建。
 	var permissionTable *ToolPermissions
@@ -416,8 +419,8 @@ func runStreamChatResponse(
 			IsCompacting:               isCompacting,
 			CachePrefixVerdict:         cachePrefixVerdict,
 			CachePrefixComparison:      &CachePrefixComparison{Previous: previousRequestHeader, Current: requestHeader},
-			AgentType:                  overrideStringPtr(runOverrides, func(r *StreamRunOverrides) *string { return &r.AgentType }),
-			SessionID:                  overrideStringPtr(runOverrides, func(r *StreamRunOverrides) *string { return &r.SessionID }),
+			AgentType:                  nonEmptyOverride(runOverrides, func(r *StreamRunOverrides) string { return r.AgentType }),
+			SessionID:                  nonEmptyOverride(runOverrides, func(r *StreamRunOverrides) string { return r.SessionID }),
 			SystemPromptRewritten:      advancedPrompt.Action == SystemPromptActionRewrite,
 		})
 		if streamErr != nil {
@@ -706,6 +709,8 @@ func runStreamChatResponse(
 			*toolCallbacks = *callbacks
 		}
 		toolCallbacks.OnTailReminder = func(toolName string, argumentsJSON string) *string {
+			toolStateMu.Lock()
+			defer toolStateMu.Unlock()
 			notes := []string{}
 			utilsModel := modelConfigToUtils(model)
 			contextLimit := utils.GetModelContextLimit(utilsModel, nil)
@@ -745,6 +750,8 @@ func runStreamChatResponse(
 			Model:        model,
 			Signal:       abortCtx,
 			OnToolOutcome: func(toolName string, succeeded bool, err error, details *ToolOutcomeDetails) *string {
+				toolStateMu.Lock()
+				defer toolStateMu.Unlock()
 				if verification != nil {
 					verification.Observe(toolName, succeeded, details, outcomeBatch)
 				}
@@ -913,11 +920,16 @@ func overrideString(overrides *StreamRunOverrides, pick func(*StreamRunOverrides
 	return pick(overrides)
 }
 
-func overrideStringPtr(overrides *StreamRunOverrides, pick func(*StreamRunOverrides) *string) *string {
+// nonEmptyOverride 对应 TS 里未设置的 `runOverrides?.agentType`：空串视为未设置，
+// 否则顶层的每轮都会带上一个空的 agent 行维度。
+func nonEmptyOverride(overrides *StreamRunOverrides, pick func(*StreamRunOverrides) string) *string {
 	if overrides == nil {
 		return nil
 	}
-	return pick(overrides)
+	if value := pick(overrides); value != "" {
+		return &value
+	}
+	return nil
 }
 
 func carriesInHistorySystemMessages(llmAPI apis.BaseLlmApi, modelName string) bool {

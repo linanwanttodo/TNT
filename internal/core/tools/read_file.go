@@ -289,7 +289,7 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 				cacheDir = resultCache.Directory()
 			}
 			return nil, util.NewTntError(util.TntErrorReasonUnspecified, FormatToolResultCacheMiss(FormatToolResultCacheMissOptions{
-				Ref:      args["filepath"].(string),
+				Ref:      filePath,
 				Evicted:  cached.Evicted,
 				CacheDir: cacheDir,
 			}))

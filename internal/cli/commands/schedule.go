@@ -27,7 +27,6 @@ import (
 
 // ScheduleOptions 是 schedule 子命令的 flag 集合（对应 commander 的 options）。
 type ScheduleOptions struct {
-	JSON       bool
 	Name       string
 	TaskPrompt string
 	Workspace  string
@@ -37,6 +36,7 @@ type ScheduleOptions struct {
 	Every      string
 	Tz         string
 	Missed     string
+	JSON       bool
 	Disabled   bool
 }
 

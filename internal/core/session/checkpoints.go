@@ -5,12 +5,9 @@ package session
 
 import (
 	"context"
-	"crypto/sha1"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
@@ -229,9 +226,3 @@ func RestoreFilesAfterMessage(ctx context.Context, sessionID string, messageInde
 func ClearCheckpoints(sessionID string) {
 	_ = os.Remove(checkpointPath(sessionID))
 }
-
-var (
-	_ = sha1.New
-	_ = strings.TrimSpace
-	_ = time.Now
-)

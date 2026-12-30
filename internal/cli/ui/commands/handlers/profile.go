@@ -32,7 +32,8 @@ func HandleProfile(args []string) SlashCommandResult {
 		}
 		lines = append(lines, "", i18n.T("profile.available", nil))
 		for _, profile := range prompt.PromptProfiles {
-			lines = append(lines, "  "+cmdCyan(profile)+" - "+i18n.T("profile.desc."+profile, nil))
+			key := "profile.desc." + profile
+			lines = append(lines, "  "+cmdCyan(profile)+" - "+i18n.T(key, nil))
 		}
 		lines = append(lines, "", cmdDim(i18n.T("profile.usage", nil)))
 		return SlashCommandResult{Output: strings.Join(lines, "\n")}

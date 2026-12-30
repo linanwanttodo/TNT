@@ -333,8 +333,14 @@ func LookupLocalSymbols(ctx context.Context, root, query string, limit int) ([]S
 	}
 	wanted := strings.ToLower(trimmed)
 	hits := []SymbolIndexHit{}
-	for file, symbols := range index.files {
-		for _, symbol := range symbols {
+	// 按路径排序后再取：Go map 遍历顺序随机，命中数受 limit 截断时会时多时少。
+	paths := make([]string, 0, len(index.files))
+	for file := range index.files {
+		paths = append(paths, file)
+	}
+	sort.Strings(paths)
+	for _, file := range paths {
+		for _, symbol := range index.files[file] {
 			if strings.ToLower(symbol.Name) != wanted {
 				continue
 			}

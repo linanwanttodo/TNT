@@ -118,8 +118,7 @@ func loadLocalAgentInstructions(filePath string) string {
 
 // InitializeReviewServices 对应 services.initializeServices + getService(MODEL)。
 //
-// shortcut: services 装配层（batch 16/17）尚未落盘；未注入时 worker 初始化失败并回报错误，
-// 落盘后由装配层注入真实初始化。
+// 由 internal/cli/wire 注入真实初始化；测试未注入时返回错误。
 var InitializeReviewServices = func(ctx context.Context, options WorkerOptions, worktreePath string) (ReadyModelState, error) {
 	return ReadyModelState{}, errors.New("Failed to initialize model service")
 }

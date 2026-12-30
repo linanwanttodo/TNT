@@ -373,9 +373,23 @@ func ProcessStreamingResponse(ctx context.Context, options ProcessStreamingRespo
 		return ProcessStreamingResponseResult{}, streamErr
 	}
 
+	// 按到达顺序取工具调用（TS 的 Map 保序）；map 遍历顺序随机，会让并行工具乱序。
 	allToolCalls := make([]ToolCall, 0, len(streamState.ToolCallsMap))
-	for _, call := range streamState.ToolCallsMap {
-		allToolCalls = append(allToolCalls, *call)
+	for _, id := range streamState.ToolCallOrder {
+		if call, ok := streamState.ToolCallsMap[id]; ok {
+			allToolCalls = append(allToolCalls, *call)
+		}
+	}
+	if len(allToolCalls) < len(streamState.ToolCallsMap) {
+		seen := make(map[string]struct{}, len(allToolCalls))
+		for _, call := range allToolCalls {
+			seen[call.ID] = struct{}{}
+		}
+		for id, call := range streamState.ToolCallsMap {
+			if _, ok := seen[id]; !ok {
+				allToolCalls = append(allToolCalls, *call)
+			}
+		}
 	}
 	// 校验工具调用参数完整（至少有名字）
 	validToolCalls := make([]ToolCall, 0, len(allToolCalls))

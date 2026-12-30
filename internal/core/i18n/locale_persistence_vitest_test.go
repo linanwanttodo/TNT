@@ -7,11 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 func settingsFile(t *testing.T) string {
 	t.Helper()
-	return filepath.Join(continueHome(), "settings.json")
+	return filepath.Join(util.GlobalDir(""), "settings.json")
 }
 
 func leftoverTempFiles(t *testing.T) []string {

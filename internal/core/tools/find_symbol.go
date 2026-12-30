@@ -44,7 +44,7 @@ func localLayerAnswer(query string, hits []SymbolIndexHit, contextSentence strin
 	lines = append(lines, fmt.Sprintf("%d declaration(s) for %q from the local tree-sitter declaration index. %s", len(hits), query, contextSentence))
 	lines = append(lines, rows...)
 	lines = append(lines, "Lines are 1-based and the index is heuristic; Read the file to confirm before editing.")
-	return joinLines(lines)
+	return strings.Join(lines, "\n")
 }
 
 func lookupLocalSymbols(root, query string) []SymbolIndexHit {
@@ -145,6 +145,6 @@ When no language server is configured - or one has no match - the answer comes f
 			}
 			lines = append(lines, fmt.Sprintf("%s %s %s%s", where, kind, symbol.Name, container))
 		}
-		return fmt.Sprintf("%d symbol(s) for %q:\n%s", len(symbols), query, joinLines(lines)), nil
+		return fmt.Sprintf("%d symbol(s) for %q:\n%s", len(symbols), query, strings.Join(lines, "\n")), nil
 	},
 }

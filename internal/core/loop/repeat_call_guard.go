@@ -85,7 +85,7 @@ type RepeatCallGuard struct {
 // NewRepeatCallGuard 创建守卫；options 为 nil 时使用默认阈值。
 func NewRepeatCallGuard(options *RepeatCallGuardOptions) *RepeatCallGuard {
 	thresholds := append([]int(nil), defaultRepeatThresholds...)
-	if options != nil && len(options.Thresholds) > 0 {
+	if options != nil && options.Thresholds != nil {
 		thresholds = append([]int(nil), options.Thresholds...)
 	}
 	sort.Ints(thresholds)

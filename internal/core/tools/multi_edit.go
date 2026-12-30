@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/retrieval"
@@ -57,7 +58,7 @@ var multiEditTool = Tool{
 		currentContent := read.Content
 		edits := multiEditEditsFromAny(argsMap["edits"])
 		var newContent string
-		validated, err := validateMultiEdit(edits)
+		validated, err := validateMultiEditArgs(argsMap["edits"])
 		if err == nil {
 			edits = validated
 			newContent, err = executeMultiFindAndReplace(currentContent, edits)
@@ -191,10 +192,10 @@ var multiEditTool = Tool{
 		added, removed := telemetry.CalculateLinesOfCodeDiff(current.Content, nextContent)
 		language := telemetry.GetLanguageFromFilePath(filePath)
 		if added > 0 {
-			recordLinesOfCodeModified("added", added, language)
+			telemetry.TelemetryServiceInstance.RecordLinesOfCodeModified("added", float64(added), language)
 		}
 		if removed > 0 {
-			recordLinesOfCodeModified("removed", removed, language)
+			telemetry.TelemetryServiceInstance.RecordLinesOfCodeModified("removed", float64(removed), language)
 		}
 
 		diff := generateDiff(current.Content, nextContent, filePath)
@@ -207,19 +208,8 @@ var multiEditTool = Tool{
 			lines = append(lines, i18n.T("tools.editReapplied", nil))
 		}
 		lines = append(lines, "Diff:\n"+capDiffForResult(diff, "MultiEdit"))
-		return joinLines(lines), nil
+		return strings.Join(lines, "\n"), nil
 	},
-}
-
-func joinLines(lines []string) string {
-	out := ""
-	for i, line := range lines {
-		if i > 0 {
-			out += "\n"
-		}
-		out += line
-	}
-	return out
 }
 
 func multiEditEditsFromAny(raw any) []EditOperation {
@@ -335,16 +325,6 @@ type SingleEditRecipe struct {
 	OldString  string
 	NewString  string
 	ReplaceAll bool
-}
-
-// recordLinesOfCodeModified 是遥测 hook：telemetryService（batch 09）落盘后注入。
-// shortcut: telemetryService 尚未落盘，默认不记录。
-var recordLinesOfCodeModifiedHook func(kind string, count int, language string)
-
-func recordLinesOfCodeModified(kind string, count int, language string) {
-	if recordLinesOfCodeModifiedHook != nil {
-		recordLinesOfCodeModifiedHook(kind, count, language)
-	}
 }
 
 // DescribeEditFailureOptions 是 describeEditFailure 的入参。

@@ -21,7 +21,7 @@ func isReady(state *ReadyModelState) bool {
 
 // FindModelByName 对应 ModelService.findModelByName。
 //
-// shortcut: core/services/ModelService 尚未落盘；装配层注入真实查找，默认找不到。
+// 由 internal/cli/wire 注入真实查找；未注入时找不到。
 var FindModelByName = func(session ReadyModelState, name string) *ReadyModelState {
 	return nil
 }

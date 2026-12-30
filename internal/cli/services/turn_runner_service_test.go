@@ -121,25 +121,18 @@ func TestTurnRunnerServiceDrainAndStop(t *testing.T) {
 	t.Run("requestStop aborts the running turn and the runner goes idle", func(t *testing.T) {
 		runner := createRunner()
 		var observedAborted int32
-		runTurn := func(_ context.Context, _ *stream.QueuedMessage) error {
-			select {
-			case <-context.Background().Done():
-				return nil
-			default:
-				return nil
-			}
-		}
+		var turnStarted int32
 		blockingTurn := func(ctx context.Context, _ *stream.QueuedMessage) error {
+			atomic.StoreInt32(&turnStarted, 1)
 			<-ctx.Done()
 			atomic.StoreInt32(&observedAborted, 1)
 			return context.Canceled
 		}
-		_ = runTurn
 
 		stream.MessageQueueInstance.EnqueueMessage("stoppable prompt", nil, nil)
 		runner.StartDraining(context.Background(), blockingTurn)
-		if !waitForCondition(t, 2*time.Second, func() bool { return runner.IsRunning() }) {
-			t.Fatalf("runner did not start")
+		if !waitForCondition(t, 2*time.Second, func() bool { return atomic.LoadInt32(&turnStarted) == 1 }) {
+			t.Fatalf("turn did not start")
 		}
 
 		runner.RequestStop()

@@ -108,7 +108,7 @@ func TestBackgroundJobCleanupOnExit(t *testing.T) {
 	})
 
 	t.Run("kills a running job when the process exits", func(t *testing.T) {
-		service := coreservices.NewBackgroundJobService()
+		service := coreservices.BackgroundJobServiceInstance
 		workDir := t.TempDir()
 		pidFile := filepath.Join(workDir, "job.pid")
 		t.Setenv(helperEnvMode, "pid-writer")
@@ -141,7 +141,7 @@ func TestBackgroundJobCleanupOnExit(t *testing.T) {
 	})
 
 	t.Run("survives being swept twice, as a graceful exit followed by the hook does", func(t *testing.T) {
-		service := coreservices.NewBackgroundJobService()
+		service := coreservices.BackgroundJobServiceInstance
 		defer service.KillAllJobs()
 		service.KillAllJobs()
 		utils.RunShutdownCallbacks()
@@ -154,7 +154,7 @@ func TestBackgroundJobProcessControl(t *testing.T) {
 	}
 
 	t.Run("sweeps the processes a job started, not only the job", func(t *testing.T) {
-		service := coreservices.NewBackgroundJobService()
+		service := coreservices.BackgroundJobServiceInstance
 		workDir := t.TempDir()
 		pidFile := filepath.Join(workDir, "group.pid")
 		t.Setenv(helperEnvMode, "parent-child")
@@ -181,7 +181,7 @@ func TestBackgroundJobProcessControl(t *testing.T) {
 	})
 
 	t.Run("cancels a job that ignores SIGTERM", func(t *testing.T) {
-		service := coreservices.NewBackgroundJobService()
+		service := coreservices.BackgroundJobServiceInstance
 		workDir := t.TempDir()
 		pidFile := filepath.Join(workDir, "trap.pid")
 		t.Setenv(helperEnvMode, "trap-sigterm")
@@ -207,7 +207,7 @@ func TestBackgroundJobProcessControl(t *testing.T) {
 	})
 
 	t.Run("cancels the processes a job started", func(t *testing.T) {
-		service := coreservices.NewBackgroundJobService()
+		service := coreservices.BackgroundJobServiceInstance
 		workDir := t.TempDir()
 		pidFile := filepath.Join(workDir, "cancel-group.pid")
 		t.Setenv(helperEnvMode, "parent-child")

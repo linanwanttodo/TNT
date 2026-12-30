@@ -118,16 +118,17 @@ func readStorageSettings(root string) (any, any) {
 	return parsed["storage.indexMaxBytes"], parsed["storage.cacheMaxBytes"]
 }
 
+// envValue：显式传入的 env 优先；未传（nil）时回退进程环境，对应 TS 的 process.env。
 func envValue(env map[string]string, name string) (string, bool) {
+	if env == nil {
+		return os.LookupEnv(name)
+	}
 	value, ok := env[name]
 	return value, ok
 }
 
 // ResolveStorageLimits 解析上限：环境变量 > settings > 默认。
 func ResolveStorageLimits(root string, env map[string]string) ResolvedStorageLimits {
-	if env == nil {
-		env = map[string]string{}
-	}
 	errorsList := []string{}
 	indexSetting, cacheSetting := readStorageSettings(root)
 	resolveOne := func(envName string, settingValue any, settingName string, fallback int64) (int64, StorageLimitSource) {

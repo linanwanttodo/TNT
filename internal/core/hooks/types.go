@@ -38,24 +38,24 @@ var HookEventNames = []HookEventName{
 // HookHandler 是 settings.json 里一个 hook 处理器的配置。
 // TS 里是四种处理器联合类型；这里用单一结构承载 JSON 配置，字段与各类型一致。
 type HookHandler struct {
-	// Timeout 是超时秒数：command 默认 600，http/prompt 30，agent 60。
-	Timeout       float64 `json:"timeout,omitempty"`
-	StatusMessage string  `json:"statusMessage,omitempty"`
-	// Once 表示每个进程只运行一次，之后该事件不再运行它。
-	Once bool `json:"once,omitempty"`
 	// Enabled 为 false 时不运行但保留声明；省略视为启用。
-	Enabled *bool  `json:"enabled,omitempty"`
-	Type    string `json:"type"`
+	Enabled       *bool             `json:"enabled,omitempty"`
+	Headers       map[string]string `json:"headers,omitempty"`
+	StatusMessage string            `json:"statusMessage,omitempty"`
+	Type          string            `json:"type"`
 	// Command 处理器字段。
 	Command string `json:"command,omitempty"`
-	Async   bool   `json:"async,omitempty"`
 	// HTTP 处理器字段。
-	URL            string            `json:"url,omitempty"`
-	Headers        map[string]string `json:"headers,omitempty"`
-	AllowedEnvVars []string          `json:"allowedEnvVars,omitempty"`
+	URL string `json:"url,omitempty"`
 	// Prompt / Agent 处理器字段；$ARGUMENTS 会被替换为输入 JSON。
-	Prompt string `json:"prompt,omitempty"`
-	Model  string `json:"model,omitempty"`
+	Prompt         string   `json:"prompt,omitempty"`
+	Model          string   `json:"model,omitempty"`
+	AllowedEnvVars []string `json:"allowedEnvVars,omitempty"`
+	// Timeout 是超时秒数：command 默认 600，http/prompt 30，agent 60。
+	Timeout float64 `json:"timeout,omitempty"`
+	// Once 表示每个进程只运行一次，之后该事件不再运行它。
+	Once  bool `json:"once,omitempty"`
+	Async bool `json:"async,omitempty"`
 }
 
 func (h HookHandler) isEnabled() bool {

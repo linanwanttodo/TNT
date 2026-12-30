@@ -38,35 +38,35 @@ type TokenizerModel struct {
 //	get default_chat_template(): string
 //	apply_chat_template( conversation: { role: string; content: string; }[], { chat_template, add_generation_prompt, tokenize, padding, truncation, max_length, return_tensor, }?: { chat_template?: string; add_generation_prompt?: boolean; tokenize?: boolean; padding?: boolean; truncation?: boolean; max_length?: number; return_tensor?: boolean; }, ): string | Tensor | number[] | number[][]
 type PreTrainedTokenizer struct {
-	ReturnTokenTypeIds         bool            `json:"return_token_type_ids"`
-	DefaultChatTemplate        string          `json:"_default_chat_template"`
 	TokenizerConfig            any             `json:"_tokenizer_config"`
 	Normalizer                 any             `json:"normalizer"`
 	PreTokenizer               any             `json:"pre_tokenizer"`
-	Model                      *TokenizerModel `json:"model"`
 	PostProcessor              any             `json:"post_processor"`
 	Decoder                    any             `json:"decoder"`
-	SpecialTokens              []any           `json:"special_tokens"`
-	AllSpecialIds              []float64       `json:"all_special_ids"`
-	AddedTokens                []any           `json:"added_tokens"`
 	AdditionalSpecialTokens    any             `json:"additional_special_tokens"`
 	AddedTokensRegex           any             `json:"added_tokens_regex"`
-	MaskToken                  string          `json:"mask_token"`
-	MaskTokenId                float64         `json:"mask_token_id"`
-	PadToken                   string          `json:"pad_token"`
-	PadTokenId                 float64         `json:"pad_token_id"`
-	SepToken                   string          `json:"sep_token"`
-	SepTokenId                 float64         `json:"sep_token_id"`
-	UnkToken                   string          `json:"unk_token"`
-	UnkTokenId                 float64         `json:"unk_token_id"`
 	ModelMaxLength             any             `json:"model_max_length"`
-	RemoveSpace                bool            `json:"remove_space"`
 	CleanUpTokenizationSpaces  any             `json:"clean_up_tokenization_spaces"`
 	DoLowercaseAndRemoveAccent any             `json:"do_lowercase_and_remove_accent"`
 	PaddingSide                any             `json:"padding_side"`
-	Legacy                     bool            `json:"legacy"`
 	ChatTemplate               any             `json:"chat_template"`
 	CompiledTemplateCache      any             `json:"_compiled_template_cache"`
+	Model                      *TokenizerModel `json:"model"`
+	DefaultChatTemplate        string          `json:"_default_chat_template"`
+	MaskToken                  string          `json:"mask_token"`
+	PadToken                   string          `json:"pad_token"`
+	SepToken                   string          `json:"sep_token"`
+	UnkToken                   string          `json:"unk_token"`
+	SpecialTokens              []any           `json:"special_tokens"`
+	AllSpecialIds              []float64       `json:"all_special_ids"`
+	AddedTokens                []any           `json:"added_tokens"`
+	MaskTokenId                float64         `json:"mask_token_id"`
+	PadTokenId                 float64         `json:"pad_token_id"`
+	SepTokenId                 float64         `json:"sep_token_id"`
+	UnkTokenId                 float64         `json:"unk_token_id"`
+	ReturnTokenTypeIds         bool            `json:"return_token_type_ids"`
+	RemoveSpace                bool            `json:"remove_space"`
+	Legacy                     bool            `json:"legacy"`
 	WarnedAboutChatTemplate    bool            `json:"_warned_about_chat_template"`
 }
 

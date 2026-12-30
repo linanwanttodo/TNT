@@ -17,32 +17,27 @@ import (
 // ValidationOptions 是根命令与公共 flag 的待校验选项。
 // 数值字段用指针区分“未提供”和 0/NaN；Fork 指针区分 undefined 与空串。
 type ValidationOptions struct {
-	Print          bool
-	Format         string
-	Silent         bool
-	OutputSchema   string
-	MaxSteps       *float64
-	TimeoutSeconds *float64
-
-	Readonly                   bool
-	Auto                       bool
+	MaxSteps                   *float64
+	TimeoutSeconds             *float64
+	Fork                       *string
+	Format                     string
+	OutputSchema               string
 	Mode                       string
 	PermissionMode             string
-	DangerouslySkipPermissions bool
 	Config                     string
-
-	Resume bool
-	Fork   *string
-
-	Model []string
-	MCP   []string
-
-	Allow   []string
-	Ask     []string
-	Exclude []string
-
-	IsRootCommand bool
-	CommandName   string
+	CommandName                string
+	Model                      []string
+	MCP                        []string
+	Allow                      []string
+	Ask                        []string
+	Exclude                    []string
+	Print                      bool
+	Silent                     bool
+	Readonly                   bool
+	Auto                       bool
+	DangerouslySkipPermissions bool
+	Resume                     bool
+	IsRootCommand              bool
 }
 
 // ValidationError 是单条校验失败，带稳定错误码和面向用户的文案。

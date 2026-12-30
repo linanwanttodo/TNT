@@ -311,3 +311,12 @@ Query with the capability you need, such as "search the web" or "create an issue
 		return FormatToolMatches(matches, len(deferred), query), nil
 	},
 }
+
+// init 把目录搜索工具注入内置工具清单（TS 在 allBuiltIns.ts 直接引用；
+// Go 因包循环改为由 selection 包注册）。
+func init() {
+	tools.SetToolSearchToolHook(func() *tools.Tool {
+		tool := ToolSearchTool
+		return &tool
+	})
+}

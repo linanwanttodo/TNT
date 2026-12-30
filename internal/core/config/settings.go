@@ -21,7 +21,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/linanwanttodo/TNT/internal/core/compaction"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 // TntSettings 是合并后的设置对象（保留所有未知字段）。
@@ -376,7 +378,54 @@ func LoadSettings(cwd string) TntSettings {
 	cachedEffectiveMu.Lock()
 	cachedEffective = &effective
 	cachedEffectiveMu.Unlock()
+	registerHotPathSettings(effective)
 	return merged
+}
+
+// SetGlobalContextWindowHook 由 llm 包在 init 中注册，把设置的全局窗口覆盖值送进 llm
+// （config 不能直接 import llm，llm 的流式代码依赖 config）。
+var SetGlobalContextWindowHook func(value any)
+
+// registerHotPathSettings 把设置层的窗口/压缩调参注册到热路径注册表。
+func registerHotPathSettings(effective EffectiveContextSettings) {
+	if SetGlobalContextWindowHook != nil {
+		SetGlobalContextWindowHook(effective.ContextWindow)
+	}
+	defaultContext := float64(effective.DefaultContextLength)
+	ollamaContext := float64(effective.OllamaContextLength)
+	utils.SetModelCapabilityDefaults(utils.ModelCapabilityDefaults{
+		ContextWindow:        effective.ContextWindow,
+		DefaultContextLength: &defaultContext,
+		OllamaContextLength:  &ollamaContext,
+	})
+	overrides := compaction.CompactionSettingsOverrides{
+		PrepareRatio:     effective.PrepareRatio,
+		PrepareTimeoutMs: floatToIntPtr(effective.PrepareTimeoutMs),
+		CompactCeiling:   floatToIntPtr(effective.CompactCeilingTokens),
+		RetainCeiling:    floatToIntPtr(effective.RetainCeilingTokens),
+	}
+	if effective.CompactRatioExplicit {
+		ratio := effective.CompactRatio
+		overrides.CompactRatio = &ratio
+	}
+	if effective.RetainRatioExplicit {
+		ratio := effective.RetainRatio
+		overrides.RetainRatio = &ratio
+	}
+	if effective.KeepRecentExplicit {
+		overrides.KeepRecentTokens = floatToIntPtr(effective.KeepRecentTokens)
+	} else {
+		overrides.RetainCeiling = floatToIntPtr(effective.RetainCeilingTokens)
+	}
+	compaction.SetCompactionSettingsOverrides(overrides)
+}
+
+func floatToIntPtr(value *float64) *int {
+	if value == nil {
+		return nil
+	}
+	converted := int(*value)
+	return &converted
 }
 
 // GetEffectiveContextSettings 返回热路径可用的上下文设置；首次读取时懒加载。

@@ -42,7 +42,8 @@ import (
 // WorkflowSandboxBridge 是运行时提供给沙箱的宿主桥。
 type WorkflowSandboxBridge struct {
 	// Agent 的 prompt/opts 在宿主侧已解析；返回值由沙箱 JSON 编码后回传。
-	Agent func(prompt string, opts any) (any, error)
+	// order 是按消息到达顺序分配的票号（从 0 开始），用于恢复脚本调用顺序。
+	Agent func(prompt string, opts any, order int) (any, error)
 	Phase func(title string)
 	Log   func(message string)
 	// ArgsJSON 是 JSON 编码后的 args，在上下文内解析；nil 表示无 args。
@@ -1291,6 +1292,7 @@ func ExecuteWorkflowScript(scriptBody string, bridge WorkflowSandboxBridge, opti
 	lastHeartbeat.Store(time.Now().UnixMilli())
 
 	messages := make(chan workerMessage, 64)
+	agentMessageCount := 0
 	readerDone := make(chan struct{})
 	go func() {
 		defer close(readerDone)
@@ -1419,6 +1421,8 @@ func ExecuteWorkflowScript(scriptBody string, bridge WorkflowSandboxBridge, opti
 					bridge.Log(sliceChars(message.Message, maxLogMessageChars))
 				}
 			case "agent":
+				agentOrder := agentMessageCount
+				agentMessageCount++
 				prompt := message.Prompt
 				optsJSON := message.OptsJSON
 				if prompt == nil || (optsJSON != nil && len(*optsJSON) > maxAgentOptsJSONChars) {
@@ -1440,8 +1444,8 @@ func ExecuteWorkflowScript(scriptBody string, bridge WorkflowSandboxBridge, opti
 					}
 					opts = parsed
 				}
-				go func(id any, prompt string, opts any) {
-					value, callErr := bridge.Agent(prompt, opts)
+				go func(id any, prompt string, opts any, order int) {
+					value, callErr := bridge.Agent(prompt, opts, order)
 					if callErr != nil {
 						reply(id, false, map[string]any{
 							"name":    errName(callErr),
@@ -1463,7 +1467,7 @@ func ExecuteWorkflowScript(scriptBody string, bridge WorkflowSandboxBridge, opti
 					}
 					text := string(data)
 					reply(id, true, map[string]any{"json": text})
-				}(message.ID, *prompt, opts)
+				}(message.ID, *prompt, opts, agentOrder)
 			case "result":
 				if message.JSON == nil {
 					finish(nil, nil)

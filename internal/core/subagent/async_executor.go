@@ -14,6 +14,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
+	"github.com/linanwanttodo/TNT/internal/core/realm"
 	subagentruntime "github.com/linanwanttodo/TNT/internal/core/subagent/runtime"
 )
 
@@ -165,16 +166,15 @@ var (
 	runRegistry   = map[string]*SubagentRun{}
 	runSessionIdx = map[string]string{}
 	runSeq        int64
-	realmSeq      int64
 )
 
-// ForkRealm 从父 realm 分叉出一个子 realm。
+// ForkRealm 在进程级 realm 树上从父 realm 分叉出一个子 realm。
 func ForkRealm(parent RealmID) RealmID {
-	if parent == "" {
-		parent = RootRealm
+	id, err := realm.RealmTreeSingleton.Fork(parent)
+	if err != nil {
+		return parent
 	}
-	seq := atomic.AddInt64(&realmSeq, 1)
-	return RealmID(fmt.Sprintf("%s/%d", parent, seq))
+	return id
 }
 
 func createSubagentRun(options struct {

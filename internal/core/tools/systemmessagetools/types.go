@@ -29,13 +29,13 @@ type SystemMessageToolsFramework interface {
 
 // ToolCallParseState 是逐行解析工具调用代码块的累积状态。
 type ToolCallParseState struct {
+	ProcessedArgNames map[string]struct{} // 对应 TS 的 Set<string>
 	ToolCallID        string
-	IsWithinArgStart  bool
 	CurrentArgName    string // 空串表示当前不在参数体内（对应 TS 的 undefined）
 	CurrentArgChunks  []string
-	ProcessedArgNames map[string]struct{} // 对应 TS 的 Set<string>
-	CurrentLineIndex  int
 	LineChunks        [][]string
+	CurrentLineIndex  int
+	IsWithinArgStart  bool
 	Done              bool
 }
 

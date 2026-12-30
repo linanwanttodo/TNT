@@ -113,6 +113,10 @@ func startMCPTestService(t *testing.T, idleTimeoutMs string, delayMs int) *cores
 	t.Helper()
 	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
 	t.Setenv("TNT_MCP_IDLE_TIMEOUT_MS", idleTimeoutMs)
+	// 隔离本机已装插件的 MCP 服务器，tests 只保留 assistant 里的 srv。
+	origPluginServers := coreservices.PluginMCPServersLoader
+	coreservices.PluginMCPServersLoader = nil
+	t.Cleanup(func() { coreservices.PluginMCPServersLoader = origPluginServers })
 	service := coreservices.NewMCPService()
 	t.Cleanup(func() { _ = service.Cleanup() })
 	if _, err := service.Initialize(assistantWithMCPServer(delayMs), false, nil); err != nil {

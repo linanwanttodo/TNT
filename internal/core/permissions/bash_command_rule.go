@@ -11,8 +11,8 @@ import (
 )
 
 type shellScan struct {
-	redirection  bool
 	embedded     []string
+	redirection  bool
 	unterminated bool
 }
 
@@ -649,15 +649,15 @@ type wrapperSpec struct {
 	shortFlags             string
 	shortWithArg           string
 	shortOptionalAttach    string
+	payloadShort           string
+	payloadLong            string
+	skipOperandUnlessShort string
+	skipOperandUnlessLong  string
 	longFlags              []string
 	longWithArg            []string
 	longOptionalArg        []string
-	allowAssignments       bool
-	payloadShort           string
-	payloadLong            string
 	skipOperands           int
-	skipOperandUnlessShort string
-	skipOperandUnlessLong  string
+	allowAssignments       bool
 	legacyAdjustment       bool
 	dashIsOption           bool
 }

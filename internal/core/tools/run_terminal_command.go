@@ -23,32 +23,20 @@ import (
 	"github.com/linanwanttodo/TNT/internal/packages/terminal_security"
 )
 
-// createJobWithProcessHook 与遥测 hook 由宿主注入。
-// shortcut: JobManager（batch 16）与 telemetryService（batch 09）尚未落盘，先用 hook。
-var (
-	createJobWithProcessHook     func(command string, cmd *exec.Cmd, stdout, kind, sessionID string) *BackgroundJobInfo
-	recordCommitCreatedHook      func()
-	recordPullRequestCreatedHook func()
-)
+// createJobWithProcessHook 由宿主注入（JobManager 在 services 包，tools 不能反向导入）。
+// shortcut: CLI 启动时需要调用 SetTerminalHooks 注入 createJobWithProcess（尚未接线），
+// 否则用户要求“转到后台”会退化为前台继续运行。
+var createJobWithProcessHook func(command string, cmd *exec.Cmd, stdout, kind, sessionID string) *BackgroundJobInfo
 
 // BackgroundJobInfo 是后台作业的最小信息。
 type BackgroundJobInfo struct {
 	ID string
 }
 
-// SetTerminalHooks 注入一次性命令转后台与 git 遥测实现。
-func SetTerminalHooks(
-	createJobWithProcess func(command string, cmd *exec.Cmd, stdout, kind, sessionID string) *BackgroundJobInfo,
-	commit, pullRequest func(),
-) {
+// SetTerminalHooks 注入一次性命令转后台的实现。
+func SetTerminalHooks(createJobWithProcess func(command string, cmd *exec.Cmd, stdout, kind, sessionID string) *BackgroundJobInfo) {
 	if createJobWithProcess != nil {
 		createJobWithProcessHook = createJobWithProcess
-	}
-	if commit != nil {
-		recordCommitCreatedHook = commit
-	}
-	if pullRequest != nil {
-		recordPullRequestCreatedHook = pullRequest
 	}
 }
 
@@ -522,10 +510,10 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 			return
 		}
 		if code == 0 && waitErr == nil {
-			if telemetry.IsGitCommitCommand(command) && recordCommitCreatedHook != nil {
-				recordCommitCreatedHook()
-			} else if telemetry.IsPullRequestCommand(command) && recordPullRequestCreatedHook != nil {
-				recordPullRequestCreatedHook()
+			if telemetry.IsGitCommitCommand(command) {
+				telemetry.TelemetryServiceInstance.RecordCommitCreated()
+			} else if telemetry.IsPullRequestCommand(command) {
+				telemetry.TelemetryServiceInstance.RecordPullRequestCreated()
 			}
 		}
 		presented := presentOutput(stdout, maxChars, maxLines, parallelCount)

@@ -15,6 +15,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/cache"
 	"github.com/linanwanttodo/TNT/internal/core/compaction"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
+	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
@@ -54,10 +55,14 @@ type AutoCompactionResult struct {
 	Abandoned bool
 }
 
-// FirePreCompactHook 触发 PreCompact hook；blocked 时拒绝摘要（core/hooks/fireHook.ts，batch 09）。
-// shortcut: core/hooks（batch 09）未落盘，默认不拦截。
+// FirePreCompactHook 触发 PreCompact hook；blocked 时拒绝摘要。
 var FirePreCompactHook = func(ctx context.Context, trigger string, sessionID any) engine.HookEventResult {
-	return engine.HookEventResult{}
+	result := hooks.FirePreCompact(ctx, trigger, nil)
+	return engine.HookEventResult{
+		Blocked:           result.Blocked,
+		BlockReason:       result.BlockReason,
+		AdditionalContext: result.AdditionalContext,
+	}
 }
 
 var (

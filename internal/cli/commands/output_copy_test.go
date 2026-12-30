@@ -114,7 +114,6 @@ func TestOutputCopy(t *testing.T) {
 			"chat.go :: TUI is not available yet",
 			"checks.go :: unreachable",
 			"plugin.go :: plugin command handler is not available yet",
-			"review.go :: patch does not apply",
 			"serve_helpers.go :: chat history service is not available",
 		}
 		if strings.Join(got, "\n") != strings.Join(want, "\n") {

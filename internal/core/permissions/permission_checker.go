@@ -4,10 +4,12 @@
 package permissions
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -149,14 +151,43 @@ func isTruthy(value any) bool {
 	}
 }
 
+// jsString 等价于 JS 的 String(value ?? "")：数组用逗号连接，布尔/数字按其 JS 文本。
 func jsString(value any) string {
-	if value == nil {
+	switch v := value.(type) {
+	case nil:
 		return ""
+	case string:
+		return v
+	case bool:
+		if v {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return strconv.FormatFloat(v, 'g', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(v), 'g', -1, 32)
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case json.Number:
+		return v.String()
+	case []any:
+		parts := make([]string, len(v))
+		for i, item := range v {
+			if item == nil {
+				parts[i] = ""
+			} else {
+				parts[i] = jsString(item)
+			}
+		}
+		return strings.Join(parts, ",")
+	case map[string]any:
+		return "[object Object]"
+	default:
+		return fmt.Sprint(value)
 	}
-	if s, ok := value.(string); ok {
-		return s
-	}
-	return fmt.Sprint(value)
 }
 
 var permissionPathArgumentKeys = map[string]struct{}{
@@ -724,11 +755,9 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 	basePermission := PermissionAsk
 	var matchedPolicy *ToolPermissionPolicy
 	for i := range policies {
-		policy := policies[i]
-		if matchesPolicy(policy, toolCall, boundary, context.PatchPaths) {
-			basePermission = policy.Permission
-			matched := policy
-			matchedPolicy = &matched
+		if matchesPolicy(policies[i], toolCall, boundary, context.PatchPaths) {
+			basePermission = policies[i].Permission
+			matchedPolicy = &policies[i]
 			break
 		}
 	}

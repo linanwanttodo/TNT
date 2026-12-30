@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/TNT/internal/core/tools/definitions"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -71,25 +70,25 @@ func TestValidateMultiEdit(t *testing.T) {
 func TestExecuteMultiFindAndReplace(t *testing.T) {
 	originalContent := "Hello world\nThis is a test file\nGoodbye world"
 
-	op := func(oldStr, newStr string, replaceAll *bool) definitions.EditOperation {
-		return definitions.EditOperation{OldString: oldStr, NewString: newStr, ReplaceAll: replaceAll}
+	op := func(oldStr, newStr string, replaceAll *bool) EditOperation {
+		return EditOperation{OldString: oldStr, NewString: newStr, ReplaceAll: replaceAll}
 	}
 
 	cases := []struct {
 		name    string
 		content string
-		edits   []definitions.EditOperation
+		edits   []EditOperation
 		want    string
 	}{
-		{"single edit", originalContent, []definitions.EditOperation{op("Hello world", "Hi there", nil)}, "Hi there\nThis is a test file\nGoodbye world"},
-		{"multiple edits", originalContent, []definitions.EditOperation{op("Hello world", "Hi there", nil), op("Goodbye world", "See you later", nil)}, "Hi there\nThis is a test file\nSee you later"},
-		{"replace_all", originalContent, []definitions.EditOperation{op("world", "universe", boolPtr(true))}, "Hello universe\nThis is a test file\nGoodbye universe"},
-		{"empty old insertion", originalContent, []definitions.EditOperation{op("", "New first line\n", nil)}, "New first line\nHello world\nThis is a test file\nGoodbye world"},
-		{"empty file insertion", "", []definitions.EditOperation{op("", "Content for empty file", nil)}, "Content for empty file"},
-		{"sequential edits", originalContent, []definitions.EditOperation{op("Hello world", "Hi universe", nil), op("Hi universe", "Greetings cosmos", nil)}, "Greetings cosmos\nThis is a test file\nGoodbye world"},
-		{"whitespace differences", "function test() {\n  return true;\n}", []definitions.EditOperation{op("function test(){return true;}", "function test() { return false; }", nil)}, "function test() { return false; }"},
-		{"mixed replace_all", "x y x z x", []definitions.EditOperation{op("x", "a", boolPtr(true)), op("y", "b", nil)}, "a b a z a"},
-		{"count edits correctly", originalContent, []definitions.EditOperation{op("Hello", "Hi", nil), op("world", "universe", boolPtr(true))}, "Hi universe\nThis is a test file\nGoodbye universe"},
+		{"single edit", originalContent, []EditOperation{op("Hello world", "Hi there", nil)}, "Hi there\nThis is a test file\nGoodbye world"},
+		{"multiple edits", originalContent, []EditOperation{op("Hello world", "Hi there", nil), op("Goodbye world", "See you later", nil)}, "Hi there\nThis is a test file\nSee you later"},
+		{"replace_all", originalContent, []EditOperation{op("world", "universe", boolPtr(true))}, "Hello universe\nThis is a test file\nGoodbye universe"},
+		{"empty old insertion", originalContent, []EditOperation{op("", "New first line\n", nil)}, "New first line\nHello world\nThis is a test file\nGoodbye world"},
+		{"empty file insertion", "", []EditOperation{op("", "Content for empty file", nil)}, "Content for empty file"},
+		{"sequential edits", originalContent, []EditOperation{op("Hello world", "Hi universe", nil), op("Hi universe", "Greetings cosmos", nil)}, "Greetings cosmos\nThis is a test file\nGoodbye world"},
+		{"whitespace differences", "function test() {\n  return true;\n}", []EditOperation{op("function test(){return true;}", "function test() { return false; }", nil)}, "function test() { return false; }"},
+		{"mixed replace_all", "x y x z x", []EditOperation{op("x", "a", boolPtr(true)), op("y", "b", nil)}, "a b a z a"},
+		{"count edits correctly", originalContent, []EditOperation{op("Hello", "Hi", nil), op("world", "universe", boolPtr(true))}, "Hi universe\nThis is a test file\nGoodbye universe"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -104,19 +103,19 @@ func TestExecuteMultiFindAndReplace(t *testing.T) {
 	}
 
 	t.Run("old_string not found", func(t *testing.T) {
-		_, err := ExecuteMultiFindAndReplace(originalContent, []definitions.EditOperation{op("Not found", "Hi there", nil)})
+		_, err := ExecuteMultiFindAndReplace(originalContent, []EditOperation{op("Not found", "Hi there", nil)})
 		expectTntReason(t, err, util.TntErrorReasonFindAndReplaceOldStringNotFound)
 	})
 	t.Run("multiple occurrences without replace_all", func(t *testing.T) {
-		_, err := ExecuteMultiFindAndReplace(originalContent, []definitions.EditOperation{op("world", "universe", boolPtr(false))})
+		_, err := ExecuteMultiFindAndReplace(originalContent, []EditOperation{op("world", "universe", boolPtr(false))})
 		expectTntReason(t, err, util.TntErrorReasonFindAndReplaceMultipleOccurrences)
 	})
 	t.Run("not found in sequence", func(t *testing.T) {
-		_, err := ExecuteMultiFindAndReplace("Hello world", []definitions.EditOperation{op("Hello", "Hi", nil), op("not found", "test", nil)})
+		_, err := ExecuteMultiFindAndReplace("Hello world", []EditOperation{op("Hello", "Hi", nil), op("not found", "test", nil)})
 		expectTntReason(t, err, util.TntErrorReasonFindAndReplaceOldStringNotFound)
 	})
 	t.Run("blames the earlier edit", func(t *testing.T) {
-		_, err := ExecuteMultiFindAndReplace("Hello world\nGoodbye world", []definitions.EditOperation{
+		_, err := ExecuteMultiFindAndReplace("Hello world\nGoodbye world", []EditOperation{
 			op("Hello world", "Hi there", nil),
 			op("Hello world", "Hey", nil),
 		})
@@ -132,7 +131,7 @@ func TestExecuteMultiFindAndReplace(t *testing.T) {
 		}
 	})
 	t.Run("does not blame earlier edit for text never in file", func(t *testing.T) {
-		_, err := ExecuteMultiFindAndReplace("Hello world\nGoodbye world", []definitions.EditOperation{
+		_, err := ExecuteMultiFindAndReplace("Hello world\nGoodbye world", []EditOperation{
 			op("Hello world", "Hi there", nil),
 			op("never in the file", "Hey", nil),
 		})

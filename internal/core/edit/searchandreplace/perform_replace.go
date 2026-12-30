@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/linanwanttodo/TNT/internal/core/tools/definitions"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -56,6 +55,13 @@ func getLineIndentAtPosition(fileContent string, position int) string {
 	}
 	line := fromUTF16(units[lineStart:lineEnd])
 	return leadingWhitespace(line)
+}
+
+// EditOperation 是单条编辑操作（对应 TS 的 definitions/multiEdit.ts 的 EditOperation）。
+type EditOperation struct {
+	OldString  string `json:"old_string"`
+	NewString  string `json:"new_string"`
+	ReplaceAll *bool  `json:"replace_all,omitempty"`
 }
 
 // utf16IndexToByte 把 UTF-16 码元偏移换算成字节偏移。
@@ -147,7 +153,7 @@ func ExecuteFindAndReplace(fileContent string, oldString string, newString strin
 const EarlyEditCauseLine = "An earlier edit in this call changed the text this edit looks for. It is still in the file as you read it, but not after the edits before it - search for the text the earlier edit produced, or move this one ahead of it."
 
 // ExecuteMultiFindAndReplace 按顺序执行多条编辑。
-func ExecuteMultiFindAndReplace(fileContent string, edits []definitions.EditOperation) (string, error) {
+func ExecuteMultiFindAndReplace(fileContent string, edits []EditOperation) (string, error) {
 	result := fileContent
 	for editIndex, edit := range edits {
 		replaceAll := edit.ReplaceAll != nil && *edit.ReplaceAll

@@ -74,15 +74,15 @@ func workflowLabelFor(member TeamWorkflowGraphMember, fallback string) string {
 	if source == "" {
 		source = strings.TrimSpace(member.Name)
 	}
-	if len(source) > maxLabelLength {
-		source = source[:maxLabelLength]
+	if runes := []rune(source); len(runes) > maxLabelLength {
+		source = string(runes[:maxLabelLength])
 	}
 	if source != "" {
 		return source
 	}
 	name := member.Name
-	if len(name) > maxLabelLength {
-		name = name[:maxLabelLength]
+	if runes := []rune(name); len(runes) > maxLabelLength {
+		name = string(runes[:maxLabelLength])
 	}
 	return name
 }
@@ -120,8 +120,8 @@ func BuildTeamWorkflowGraph(input TeamWorkflowGraphInput) ToolCallCreateWorkflow
 	lanes = append(lanes, WorkflowLane{ID: leadLaneID})
 	for index, member := range members {
 		name := member.Name
-		if len(name) > maxLabelLength {
-			name = name[:maxLabelLength]
+		if runes := []rune(name); len(runes) > maxLabelLength {
+			name = string(runes[:maxLabelLength])
 		}
 		lanes = append(lanes, WorkflowLane{ID: memberLaneID(index), Name: name})
 	}

@@ -74,15 +74,15 @@ func scriptSection(script string) []string {
 
 // FormatWorkflowPlanOptions 是确认文案的输入。
 type FormatWorkflowPlanOptions struct {
-	Name   string
+	// Args 是暴露给脚本的 args 值，一并展示让批准覆盖它。
+	Args   any
 	Meta   *WorkflowMeta
 	Limits *WorkflowLimits
+	Name   string
 	// Script 是真正会跑的脚本；原样（截断后）展示。
 	Script    string
 	HasScript bool
-	// Args 是暴露给脚本的 args 值，一并展示让批准覆盖它。
-	Args    any
-	HasArgs bool
+	HasArgs   bool
 }
 
 // FormatWorkflowPlan 生成确认文案。

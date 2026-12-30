@@ -17,8 +17,7 @@ import (
 
 var warnedUntrustedProject bool
 
-// pluginSettingsBaseHook 允许插件层提供最低优先级默认值。
-// shortcut: core/plugins/pluginSettings.ts（batch 16）尚未落盘，先保留注入点。
+// pluginSettingsBaseHook 允许插件层提供最低优先级默认值；core/plugins 的 init 会注册它。
 var pluginSettingsBaseHook func() map[string]any
 
 // SetPluginSettingsBaseHook 注入插件设置默认值来源。

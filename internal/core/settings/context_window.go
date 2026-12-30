@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"sync/atomic"
 )
 
 const (
@@ -65,23 +66,24 @@ func ValidContextWindow(value any) (int, bool) {
 	return int(number), true
 }
 
-// 进程级上下文窗口覆盖值，由统一设置在每次加载时注册。
-// shortcut: core/llm/contextWindow.ts（batch 06）尚未落盘，暂存于本包；落盘后改为调用该包同一组函数。
-var configuredContextWindow *int
+// configuredContextWindow 是进程级上下文窗口覆盖值（0 表示未设置）。
+// 这是唯一存储：llm.SetGlobalContextWindow / GetGlobalContextWindow 委托到本包。
+var configuredContextWindow atomic.Int64
 
 // SetGlobalContextWindow 注册全局上下文窗口覆盖值；非法值清空。
 func SetGlobalContextWindow(value any) {
 	if valid, ok := ValidContextWindow(value); ok {
-		configuredContextWindow = &valid
+		configuredContextWindow.Store(int64(valid))
 		return
 	}
-	configuredContextWindow = nil
+	configuredContextWindow.Store(0)
 }
 
 // GetGlobalContextWindow 返回当前全局上下文窗口覆盖值。
 func GetGlobalContextWindow() (int, bool) {
-	if configuredContextWindow == nil {
+	value := configuredContextWindow.Load()
+	if value == 0 {
 		return 0, false
 	}
-	return *configuredContextWindow, true
+	return int(value), true
 }

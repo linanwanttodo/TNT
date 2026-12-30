@@ -227,7 +227,7 @@ func TestAsyncSubagentRuntime(t *testing.T) {
 			ParentSessionID: "parent-1",
 			ParentContext:   aeParentContext(),
 		})
-		if dispatched.SessionID != "child-1" || dispatched.Status != subagent.RunStatusRunning || dispatched.RealmID == "" {
+		if dispatched.SessionID != "child-1" || dispatched.Status != subagent.RunStatusRunning || dispatched.RealmID == 0 {
 			t.Fatalf("dispatched = %+v", dispatched)
 		}
 		if run := subagent.GetSubagentRun(dispatched.RunID); run == nil || run.Status != subagent.RunStatusRunning {

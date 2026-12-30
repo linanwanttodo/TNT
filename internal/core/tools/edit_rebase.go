@@ -5,45 +5,66 @@
 package tools
 
 import (
+	"github.com/linanwanttodo/TNT/internal/core/edit/searchandreplace"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// 以下函数由 12 批次的 internal/core/edit/searchandreplace 提供；落盘后在此接线。
-// shortcut: 搜索替换核心未落盘时返回明确错误，待 searchandreplace 包落盘后替换为直接调用。
-var (
-	validateSingleEditFn         func(oldString, newString, replaceAll any, index *int) (SingleEditRecipe, error)
-	executeFindAndReplaceFn      func(fileContent, oldString, newString string, replaceAll bool, editIndex int) (string, error)
-	validateMultiEditFn          func(edits []EditOperation) ([]EditOperation, error)
-	executeMultiFindAndReplaceFn func(fileContent string, edits []EditOperation) (string, error)
-)
+func toCoreEditOperations(edits []EditOperation) []searchandreplace.EditOperation {
+	out := make([]searchandreplace.EditOperation, len(edits))
+	for i, edit := range edits {
+		out[i] = searchandreplace.EditOperation{
+			OldString:  edit.OldString,
+			NewString:  edit.NewString,
+			ReplaceAll: edit.ReplaceAll,
+		}
+	}
+	return out
+}
+
+func fromCoreEditOperations(edits []searchandreplace.EditOperation) []EditOperation {
+	out := make([]EditOperation, len(edits))
+	for i, edit := range edits {
+		out[i] = EditOperation{
+			OldString:  edit.OldString,
+			NewString:  edit.NewString,
+			ReplaceAll: edit.ReplaceAll,
+		}
+	}
+	return out
+}
 
 func validateSingleEdit(oldString, newString, replaceAll any, index *int) (SingleEditRecipe, error) {
-	if validateSingleEditFn == nil {
-		return SingleEditRecipe{}, util.NewTntError(util.TntErrorReasonUnspecified, "validateSingleEdit is unavailable: the search-and-replace module has not been ported yet")
+	if replaceAll == nil {
+		replaceAll = searchandreplace.Undefined
 	}
-	return validateSingleEditFn(oldString, newString, replaceAll, index)
+	validated, err := searchandreplace.ValidateSingleEdit(oldString, newString, replaceAll, index)
+	if err != nil {
+		return SingleEditRecipe{}, err
+	}
+	replaceAllValue := validated.ReplaceAll != nil && *validated.ReplaceAll
+	return SingleEditRecipe{
+		OldString:  validated.OldString,
+		NewString:  validated.NewString,
+		ReplaceAll: replaceAllValue,
+	}, nil
 }
 
 func executeFindAndReplace(fileContent, oldString, newString string, replaceAll bool, editIndex int) (string, error) {
-	if executeFindAndReplaceFn == nil {
-		return "", util.NewTntError(util.TntErrorReasonUnspecified, "executeFindAndReplace is unavailable: the search-and-replace module has not been ported yet")
-	}
-	return executeFindAndReplaceFn(fileContent, oldString, newString, replaceAll, editIndex)
+	return searchandreplace.ExecuteFindAndReplace(fileContent, oldString, newString, replaceAll, editIndex)
 }
 
-func validateMultiEdit(edits []EditOperation) ([]EditOperation, error) {
-	if validateMultiEditFn == nil {
-		return nil, util.NewTntError(util.TntErrorReasonUnspecified, "validateMultiEdit is unavailable: the search-and-replace module has not been ported yet")
+// validateMultiEditArgs 校验整份 MultiEdit 参数（保留缺字段的原始错误）。
+func validateMultiEditArgs(edits any) ([]EditOperation, error) {
+	validated, err := searchandreplace.ValidateMultiEdit(map[string]any{"edits": edits})
+	if err != nil {
+		return nil, err
 	}
-	return validateMultiEditFn(edits)
+	return fromCoreEditOperations(validated), nil
 }
 
 func executeMultiFindAndReplace(fileContent string, edits []EditOperation) (string, error) {
-	if executeMultiFindAndReplaceFn == nil {
-		return "", util.NewTntError(util.TntErrorReasonUnspecified, "executeMultiFindAndReplace is unavailable: the search-and-replace module has not been ported yet")
-	}
-	return executeMultiFindAndReplaceFn(fileContent, edits)
+	return searchandreplace.ExecuteMultiFindAndReplace(fileContent, toCoreEditOperations(edits))
 }
 
 func editRebaseUnavailable() error {
@@ -104,11 +125,11 @@ func rebaseMultiEdit(plan RebasePlan) (string, error) {
 	if len(plan.Edits) == 0 {
 		return "", editRebaseUnavailable()
 	}
-	edits, err := validateMultiEdit(plan.Edits)
+	validated, err := searchandreplace.ValidateMultiEdit(map[string]any{"edits": toCoreEditOperations(plan.Edits)})
 	if err != nil {
 		return "", editRebaseFailed(err, plan.CurrentContent, plan.Edits[0].OldString)
 	}
-	result, err := executeMultiFindAndReplace(plan.CurrentContent, edits)
+	result, err := executeMultiFindAndReplace(plan.CurrentContent, fromCoreEditOperations(validated))
 	if err != nil {
 		return "", editRebaseFailed(err, plan.CurrentContent, plan.Edits[0].OldString)
 	}

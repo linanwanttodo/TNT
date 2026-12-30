@@ -21,7 +21,7 @@ func ReadCurrentlyOpenFileImpl(ctx context.Context, _ map[string]any, extras cor
 		if err := throwIfFileIsSecurityConcern(result.Path); err != nil {
 			return nil, err
 		}
-		if err := throwIfFileExceedsHalfOfContext(result.Path, result.Contents, extras.Config.SelectedModelByRole["chat"]); err != nil {
+		if err := ThrowIfFileExceedsHalfOfContext(ctx, result.Path, result.Contents, extras.Config.SelectedModelByRole["chat"]); err != nil {
 			return nil, err
 		}
 		workspaceDirs, err := extras.IDE.GetWorkspaceDirs(ctx)

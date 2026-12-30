@@ -15,6 +15,8 @@ import (
 	"io"
 	"os"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/linanwanttodo/TNT/internal/cli"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
@@ -106,11 +108,22 @@ var (
 	shouldDisableLineWrappingFn  = func(alternateScreen, ambiguousWide bool) bool { return alternateScreen || ambiguousWide }
 	disableLineWrappingFn        = func() {}
 	enableLineWrappingFn         = func() {}
-	// renderGuardedTUIFn 渲染根组件（Bubble Tea 根组件落盘后接入）。
+	// renderGuardedTUIFn 渲染根组件：启动 Bubble Tea 程序并阻塞到退出。
 	renderGuardedTUIFn = func(node any, options TUIRenderOptions) (*TUIView, error) {
-		// shortcut: TUI 根组件（AppRoot → Bubble Tea）尚未落盘，返回“未接入”错误；
-		// 18/19 批落地后替换为 renderGuardedTui + AppRoot。
-		return nil, errors.New("TUI root is not wired yet")
+		props, _ := node.(TUIRootProps)
+		model := newChatTUIModel(props)
+		programOptions := []tea.ProgramOption{tea.WithMouseCellMotion()}
+		if options.Stdin != nil {
+			programOptions = append(programOptions, tea.WithInput(options.Stdin))
+		}
+		if options.Stdout != nil {
+			programOptions = append(programOptions, tea.WithOutput(options.Stdout))
+		}
+		program := tea.NewProgram(model, programOptions...)
+		if _, err := program.Run(); err != nil {
+			return nil, err
+		}
+		return &TUIView{Unmount: func() { program.Quit() }}, nil
 	}
 	setTUIUnmountFn       = cli.SetTUIUnmount
 	enableSigintHandlerFn = cli.EnableSigintHandler

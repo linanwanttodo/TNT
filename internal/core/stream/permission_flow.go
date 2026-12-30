@@ -9,6 +9,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
+	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
@@ -212,10 +213,27 @@ const markerPermissionDenied = "Permission denied by user"
 var (
 	// FirePermissionRequestHook 触发 PermissionRequest hook 事件。
 	FirePermissionRequestHook = func(ctx context.Context, toolName string, args map[string]any) engine.HookEventResult {
-		return engine.HookEventResult{}
+		result := hooks.FirePermissionRequest(ctx, toolName, args)
+		converted := engine.HookEventResult{
+			Blocked:           result.Blocked,
+			BlockReason:       result.BlockReason,
+			AdditionalContext: result.AdditionalContext,
+			UpdatedInput:      result.UpdatedInput,
+		}
+		if result.PermissionRequestDecision != nil {
+			converted.PermissionRequestDecision = &engine.HookPermissionDecision{
+				Behavior:     result.PermissionRequestDecision.Behavior,
+				UpdatedInput: result.PermissionRequestDecision.UpdatedInput,
+				Message:      result.PermissionRequestDecision.Message,
+			}
+			converted.HasPermissionRequestResult = true
+		}
+		return converted
 	}
 	// FireNotificationHook 触发通知 hook（如 permission_prompt）。
-	FireNotificationHook = func(ctx context.Context, message string, notificationType string, toolName string) {}
+	FireNotificationHook = func(ctx context.Context, message string, notificationType string, toolName string) {
+		hooks.FireNotification(ctx, message, notificationType, toolName)
+	}
 )
 
 // HandlePermissionDenied 把拒绝结果写入工具消息并通知回调。

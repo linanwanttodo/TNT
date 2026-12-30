@@ -7,11 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"strconv"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/context/providers"
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -128,96 +129,9 @@ func implRestoreWriteArgs(args map[string]any) (map[string]any, error) {
 }
 
 // ---------- 安全关注文件检查 ----------
-// shortcut: core/indexing/ignore.ts（batch 12）尚未落盘，先按 TS 的 DEFAULT_SECURITY_IGNORE_* 规则本地内联最小实现；
-// 落盘后改为调用 indexing.ThrowIfFileIsSecurityConcern。
-
-var securityIgnoreFilePatterns = []string{
-	"*.env", "*.env.*", ".env*", "config.json", "config.yaml", "config.yml", "settings.json", "appsettings.json", "appsettings.*.json",
-	"*.key", "*.pem", "*.p12", "*.pfx", "*.crt", "*.cer", "*.jks", "*.keystore", "*.truststore",
-	"*.db", "*.sqlite", "*.sqlite3", "*.mdb", "*.accdb",
-	"*.secret", "*.secrets", "auth.json", "*.token",
-	"*.bak", "*.backup", "*.old", "*.orig",
-	"docker-compose.override.yml", "docker-compose.override.yaml",
-	"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "*.ppk", "*.gpg",
-}
-
-var securityIgnoreDirPatterns = []string{
-	".env", "env", ".aws", ".gcp", ".azure", ".kube", ".docker",
-	"secrets", ".secrets", "private", ".private", "certs", "certificates", "keys", ".ssh", ".gnupg", ".gpg",
-	"tmp/secrets", "temp/secrets", ".tmp",
-}
-
-// isSecurityConcern 判断路径是否命中安全关注的文件名或目录。
-func isSecurityConcern(filePathOrURI string) bool {
-	if filePathOrURI == "" {
-		return false
-	}
-	filepathLike := util.LocalPathOrUriToPath(filePathOrURI)
-	normalized := strings.ReplaceAll(filepathLike, "\\", "/")
-	segments := strings.Split(normalized, "/")
-	if len(segments) == 0 {
-		return false
-	}
-	basename := segments[len(segments)-1]
-	for _, pattern := range securityIgnoreFilePatterns {
-		if matched, err := path.Match(pattern, basename); err == nil && matched {
-			return true
-		}
-	}
-	for _, pattern := range securityIgnoreDirPatterns {
-		patternSegments := strings.Split(pattern, "/")
-		for start := 0; start+len(patternSegments) <= len(segments); start++ {
-			match := true
-			for offset, patternSegment := range patternSegments {
-				if segments[start+offset] != patternSegment {
-					match = false
-					break
-				}
-			}
-			if match {
-				return true
-			}
-		}
-	}
-	return false
-}
 
 func throwIfFileIsSecurityConcern(filePath string) error {
-	if isSecurityConcern(filePath) {
-		return util.NewTntError(
-			util.TntErrorReasonFileIsSecurityConcern,
-			fmt.Sprintf("Reading or Editing %s is not allowed because it is a security concern. Do not attempt to read or edit this file in any way.", filePath),
-		)
-	}
-	return nil
-}
-
-// throwIfFileExceedsHalfOfContext 在内容超过模型一半上下文时拒绝读取。
-// shortcut: core/tools/implementations/readFileLimit.ts（batch 10 其他子批次）尚未落盘，先本地内联；落盘后改为调用其实现。
-func throwIfFileExceedsHalfOfContext(filepath, content string, model core.ILLM) error {
-	if model == nil {
-		return nil
-	}
-	contextLength := 0
-	if withLength, ok := model.(interface{ ContextLength() int }); ok {
-		contextLength = withLength.ContextLength()
-	}
-	if contextLength <= 0 {
-		return nil
-	}
-	tokens := model.CountTokens(content)
-	tokenLimit := contextLength / 2
-	if tokens > tokenLimit {
-		return util.NewTntError(
-			util.TntErrorReasonFileTooLarge,
-			implFormatToolError(
-				fmt.Sprintf("File %s is too large (%d tokens vs %d token limit).", filepath, tokens, tokenLimit),
-				"reading the whole file would exceed half of the context window",
-				"read a range with offset/limit or start_line/end_line, or search the file with Search for the part you need",
-			),
-		)
-	}
-	return nil
+	return indexing.ThrowIfFileIsSecurityConcern(filePath)
 }
 
 func implItoa(value int) string { return strconv.Itoa(value) }
@@ -227,7 +141,4 @@ func implErrNoWorkspaceDir() error {
 }
 
 // getUrlContextItemsFn 对应 core/context/providers/URLContextProvider.ts 的 getUrlContextItems。
-// shortcut: URLContextProvider（batch 07）尚未落盘，先以钩子占位；落盘后改为调用 providers.GetUrlContextItems。
-var getUrlContextItemsFn = func(ctx context.Context, query string, fetchFn core.FetchFunction) ([]core.ContextItem, error) {
-	return nil, errors.New("URL context provider is unavailable until context/providers/URLContextProvider is ported")
-}
+var getUrlContextItemsFn = providers.GetURLContextItems
