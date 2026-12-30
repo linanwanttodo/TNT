@@ -1,6 +1,13 @@
-// CLI 语音转写入口：默认走本地模型（选中的 sherpa-onnx 模型在本机运行）。
-// 只有显式配置了 Whisper 兼容端点（TNT_TRANSCRIPTION_API_BASE /
-// TNT_TRANSCRIPTION_API_KEY）才走远端，绝不复用聊天模型的凭据。
+// CLI 语音转写入口：优先本地模型（选中的 sherpa-onnx 模型在本机运行），
+// 本地不可用或失败时，若显式配置了远端端点（TNT_TRANSCRIPTION_API_BASE，
+// 按需 TNT_TRANSCRIPTION_API_KEY）则走远端，绝不复用聊天模型的凭据。
+//
+// 远端地址与密钥只从环境变量读取，默认不内置任何线上地址。设置方式：
+//   - BareZen-Link（TNT 服务端）：TNT_TRANSCRIPTION_API_BASE=http://<host>:8787
+//     或 https://<host>:8443（裸源或完整 /link-pair/v0/voice/transcribe 路径），
+//     请求体为原始 WAV 字节，服务端不需要鉴权（需要时再设 TNT_TRANSCRIPTION_API_KEY）。
+//   - Whisper 兼容端点：TNT_TRANSCRIPTION_API_BASE=https://api.example.com/v1，
+//     走 multipart /audio/transcriptions。
 //
 // 来源：extensions/cli/src/voice/transcribe.ts
 package voice
@@ -16,6 +23,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -48,6 +56,26 @@ type VoiceTranscribeDeps struct {
 }
 
 var groqBaseRE = regexp.MustCompile(`(?i)\bgroq\b`)
+
+// voiceServerPath 是 BareZen-Link 服务端的语音转写路由。
+const voiceServerPath = "/link-pair/v0/voice/transcribe"
+
+// transcriptionEndpoint 根据 BASE 判定远端协议：裸源（无路径）或含 /link-pair/
+// 时是 TNT 服务端，以原始 WAV 请求体 POST；带路径（如 /v1）时是 Whisper 兼容端点。
+func transcriptionEndpoint(apiBase string) (endpoint string, tntServer bool) {
+	base := strings.TrimSuffix(strings.TrimSpace(apiBase), "/")
+	if strings.Contains(base, "/link-pair/") {
+		if strings.HasSuffix(base, voiceServerPath) {
+			return base, true
+		}
+		return base + voiceServerPath, true
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || parsed.Path == "" || parsed.Path == "/" {
+		return base + voiceServerPath, true
+	}
+	return base + "/audio/transcriptions", false
+}
 
 // VoiceLocalHint 提示先下载推荐模型。
 func VoiceLocalHint() string {
@@ -139,7 +167,7 @@ func buildTranscriptionForm(wav []byte, env map[string]string) (*bytes.Buffer, s
 }
 
 func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]string, timeoutMs int) TranscribeResult {
-	apiBase := strings.TrimSuffix(strings.TrimSpace(envValue(env, "TNT_TRANSCRIPTION_API_BASE")), "/")
+	apiBase := strings.TrimSpace(envValue(env, "TNT_TRANSCRIPTION_API_BASE"))
 	if apiBase == "" {
 		return TranscribeResult{Error: VoiceLocalHint()}
 	}
@@ -150,10 +178,21 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 			return http.DefaultClient.Do(req)
 		}
 	}
+	endpoint, tntServer := transcriptionEndpoint(apiBase)
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutMs)*time.Millisecond)
 	defer cancel()
-	body, contentType := buildTranscriptionForm(wav, env)
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, apiBase+"/audio/transcriptions", body)
+	var body io.Reader
+	var contentType string
+	if tntServer {
+		// BareZen-Link 直接读请求体作为 WAV 字节。
+		body = bytes.NewReader(wav)
+		contentType = "audio/wav"
+	} else {
+		var buf *bytes.Buffer
+		buf, contentType = buildTranscriptionForm(wav, env)
+		body = buf
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
 		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
 	}
@@ -166,17 +205,23 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
 	}
 	defer response.Body.Close()
+	data, err := io.ReadAll(response.Body)
+	if err != nil {
+		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
+	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		data, _ := io.ReadAll(response.Body)
 		text := string(data)
+		// 服务端错误体为 {"error": "..."}，优先展示其中的消息。
+		var serverErr struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(data, &serverErr) == nil && serverErr.Error != "" {
+			text = serverErr.Error
+		}
 		if runes := []rune(text); len(runes) > 200 {
 			text = string(runes[:200])
 		}
 		return TranscribeResult{Error: fmt.Sprintf("Transcription failed (%d): %s", response.StatusCode, text)}
-	}
-	data, err := io.ReadAll(response.Body)
-	if err != nil {
-		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
 	}
 	var parsed struct {
 		Text string `json:"text"`
@@ -188,7 +233,7 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 }
 
 // TranscribeWav 转写一段 WAV：空录音直接返回空文本，超限拒绝，静音跳过，
-// 显式配置了 BYO 端点才走远端，否则本地转写。
+// 优先本地转写，失败或本地模型缺失且配置了远端端点时回退远端。
 func TranscribeWav(deps VoiceTranscribeDeps, wav []byte) TranscribeResult {
 	if len(wav) == 0 {
 		return TranscribeResult{Text: ""}
@@ -215,9 +260,17 @@ func TranscribeWav(deps VoiceTranscribeDeps, wav []byte) TranscribeResult {
 	if silenceCheck(wav) {
 		return TranscribeResult{Text: ""}
 	}
-	// 显式 BYO 端点优先；否则始终本地转写。
-	if strings.TrimSpace(envValue(env, "TNT_TRANSCRIPTION_API_BASE")) != "" {
-		return transcribeRemote(deps, wav, env, timeoutMs)
+	// 本地优先；本地不可用或失败时，配置了远端端点才回退到远端。
+	local := transcribeLocally(deps, wav, env, timeoutMs)
+	if local.Error == "" {
+		return local
 	}
-	return transcribeLocally(deps, wav, env, timeoutMs)
+	if strings.TrimSpace(envValue(env, "TNT_TRANSCRIPTION_API_BASE")) == "" {
+		return local
+	}
+	remote := transcribeRemote(deps, wav, env, timeoutMs)
+	if remote.Error != "" {
+		return TranscribeResult{Error: local.Error + " (remote fallback: " + remote.Error + ")"}
+	}
+	return remote
 }

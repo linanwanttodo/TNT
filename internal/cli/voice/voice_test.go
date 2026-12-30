@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func jsonResponse(status int, body string) *http.Response {
@@ -231,7 +233,7 @@ func TestTranscribeWavLocalFirst(t *testing.T) {
 		}
 	})
 
-	t.Run("surfaces a local transcription failure instead of falling back to the cloud", func(t *testing.T) {
+	t.Run("surfaces a local transcription failure when no remote endpoint is configured", func(t *testing.T) {
 		fetchCalled := false
 		result := TranscribeWav(VoiceTranscribeDeps{
 			Env: map[string]string{},
@@ -275,4 +277,136 @@ func TestVoiceLocalHintFormat(t *testing.T) {
 	if !strings.Contains(hint, "tnt voice download sensevoice-small-int8") || !strings.Contains(hint, "239 MB") {
 		t.Fatalf("unexpected hint: %q", hint)
 	}
+}
+
+func TestTranscribeWavRemoteTNTService(t *testing.T) {
+	wav := []byte("RIFF-fake-wav-bytes")
+
+	t.Run("falls back to the configured TNT server with raw wav body", func(t *testing.T) {
+		var seenPath, seenContentType, seenAuth string
+		var seenBody []byte
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seenPath = r.URL.Path
+			seenContentType = r.Header.Get("Content-Type")
+			seenAuth = r.Header.Get("Authorization")
+			seenBody, _ = io.ReadAll(r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"text":" 你好世界 "}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env: map[string]string{
+				"TNT_TRANSCRIPTION_API_BASE": server.URL,
+				"TNT_TRANSCRIPTION_API_KEY":  "key-123",
+			},
+			ModelDownloaded: func(string) bool { return false },
+		}, wav)
+		if result.Error != "" {
+			t.Fatalf("unexpected error: %q", result.Error)
+		}
+		if result.Text != "你好世界" {
+			t.Errorf("text = %q, want 你好世界", result.Text)
+		}
+		if seenPath != "/link-pair/v0/voice/transcribe" {
+			t.Errorf("path = %q", seenPath)
+		}
+		if seenContentType != "audio/wav" {
+			t.Errorf("content-type = %q, want audio/wav", seenContentType)
+		}
+		if seenAuth != "Bearer key-123" {
+			t.Errorf("authorization = %q", seenAuth)
+		}
+		if string(seenBody) != string(wav) {
+			t.Errorf("body = %q, want raw wav", seenBody)
+		}
+	})
+
+	t.Run("accepts the full endpoint path without an api key", func(t *testing.T) {
+		var seenAuth string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			seenAuth = r.Header.Get("Authorization")
+			if r.URL.Path != "/link-pair/v0/voice/transcribe" {
+				t.Errorf("path = %q", r.URL.Path)
+			}
+			_, _ = w.Write([]byte(`{"text":"ok"}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env:             map[string]string{"TNT_TRANSCRIPTION_API_BASE": server.URL + "/link-pair/v0/voice/transcribe"},
+			ModelDownloaded: func(string) bool { return false },
+		}, wav)
+		if result.Text != "ok" {
+			t.Fatalf("text = %q, error = %q", result.Text, result.Error)
+		}
+		if seenAuth != "" {
+			t.Errorf("authorization = %q, want empty", seenAuth)
+		}
+	})
+
+	t.Run("handles non-2xx responses with the server error message", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"voice transcription unavailable"}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env:             map[string]string{"TNT_TRANSCRIPTION_API_BASE": server.URL},
+			ModelDownloaded: func(string) bool { return false },
+		}, wav)
+		if !strings.Contains(result.Error, "Transcription failed (503)") || !strings.Contains(result.Error, "voice transcription unavailable") {
+			t.Errorf("error = %q", result.Error)
+		}
+	})
+
+	t.Run("times out a hung server", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// 服务端慢于客户端超时即可；用短 sleep 避免 Close 等不到连接结束。
+			time.Sleep(300 * time.Millisecond)
+			_, _ = w.Write([]byte(`{"text":"too late"}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env:             map[string]string{"TNT_TRANSCRIPTION_API_BASE": server.URL},
+			ModelDownloaded: func(string) bool { return false },
+			TimeoutMs:       30,
+		}, wav)
+		if !strings.Contains(result.Error, "Transcription request failed") {
+			t.Errorf("error = %q, want request failure", result.Error)
+		}
+	})
+
+	t.Run("local failure falls back to the remote endpoint", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte(`{"text":"远端结果"}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env:             map[string]string{"TNT_TRANSCRIPTION_API_BASE": server.URL},
+			ModelDownloaded: func(string) bool { return true },
+			LocalTranscribe: func([]byte, LocalTranscribeOptions) (TranscribeResult, error) {
+				return TranscribeResult{}, errors.New("model load failed")
+			},
+		}, wav)
+		if result.Error != "" || result.Text != "远端结果" {
+			t.Errorf("result = %+v, want 远端结果", result)
+		}
+	})
+
+	t.Run("reports both errors when local and remote fail", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":"boom"}`))
+		}))
+		defer server.Close()
+		result := TranscribeWav(VoiceTranscribeDeps{
+			Env:             map[string]string{"TNT_TRANSCRIPTION_API_BASE": server.URL},
+			ModelDownloaded: func(string) bool { return true },
+			LocalTranscribe: func([]byte, LocalTranscribeOptions) (TranscribeResult, error) {
+				return TranscribeResult{}, errors.New("model load failed")
+			},
+		}, wav)
+		if !strings.Contains(result.Error, "Local transcription failed") || !strings.Contains(result.Error, "remote fallback") || !strings.Contains(result.Error, "boom") {
+			t.Errorf("error = %q", result.Error)
+		}
+	})
 }
