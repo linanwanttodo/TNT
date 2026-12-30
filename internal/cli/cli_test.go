@@ -1,3 +1,5 @@
+// CLI 入口测试。
+// 来源：extensions/cli/src/index.test.ts（导出符号）与基线 CLI 冒烟测试。
 package cli
 
 import (
@@ -5,10 +7,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
 
 func TestRun(t *testing.T) {
+	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	t.Setenv("LANG", "en_US.UTF-8")
+	t.Setenv("LC_ALL", "")
+	t.Setenv("LC_MESSAGES", "")
+	t.Setenv("LANGUAGE", "")
+	i18n.SetLocale(i18n.LocaleEn)
+
 	cases := []struct {
 		name       string
 		args       []string
@@ -24,7 +34,7 @@ func TestRun(t *testing.T) {
 		{name: "--version", args: []string{"--version"}, wantCode: 0, wantOut: "tnt " + version.Version},
 		{name: "-v", args: []string{"-v"}, wantCode: 0, wantOut: "tnt " + version.Version},
 		{name: "version command", args: []string{"version"}, wantCode: 0, wantOut: "tnt " + version.Version},
-		{name: "unknown command", args: []string{"bogus"}, wantCode: 1, wantErr: `unknown command "bogus"`, checkUsage: true},
+		{name: "unknown command", args: []string{"bogus"}, wantCode: 1, wantErr: "Unknown command", checkUsage: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,4 +60,16 @@ func TestVersionDefault(t *testing.T) {
 	if version.Version == "" {
 		t.Fatal("version.Version must not be empty")
 	}
+}
+
+// 来源：extensions/cli/src/index.test.ts
+func TestExportsExitMessageHelpers(t *testing.T) {
+	// 验证入口导出的退出消息处理函数可调用。
+	SetExitMessageCallback(func() {})
+	SetTUIUnmount(func() {})
+	if ShouldShowExitMessage() {
+		t.Fatal("ShouldShowExitMessage() = true immediately after reset")
+	}
+	SetExitMessageCallback(nil)
+	SetTUIUnmount(nil)
 }

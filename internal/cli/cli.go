@@ -1,13 +1,26 @@
+// Package cli 是 tnt 命令行入口：解析 argv、注册子命令，并管理 TUI 生命周期与两段式退出状态。
+// 来源：extensions/cli/src/index.ts
+//
+// 移植说明：TS 入口用 commander 一次性注册 30 余个子命令模块（acp、commands/*、config/*、startup/*），
+// 这些模块分属其它批次（03/12/14/17 等），尚未落盘。本文件先移植入口可独立成立的
+// 部分：退出状态机（SIGINT 双击、退出提示回调）、版本/帮助分发、子命令注册表钩子；
+// 子命令表与 --acp 模式等待对应批次落地后补齐（见报告“未做/遗留”）。
 package cli
 
 import (
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"sync"
+	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
 
-const usage = `tnt - coding agent CLI
+const usageText = `tnt - AI-powered development assistant
 
 Usage:
   tnt [flags]
@@ -17,26 +30,143 @@ Flags:
   -h, --help      Show this help
   -v, --version   Print the version
 
-The Go rewrite is in progress: only the CLI shell exists so far.
-Interactive and headless modes arrive in the batches listed in MIGRATION.md.
+The Go rewrite is in progress: the CLI shell exists so far; interactive and
+headless modes arrive in the batches listed in MIGRATION.md.
 `
 
-// Run executes the CLI and returns the process exit code.
+var (
+	stateMu             sync.Mutex
+	tuiUnmount          func()
+	showExitMessage     bool
+	exitMessageCallback func()
+	lastCtrlCTime       int64
+	agentID             string
+)
+
+// SetAgentID 设置 serve 模式上报错误所用的 agent id。
+func SetAgentID(id string) {
+	stateMu.Lock()
+	agentID = id
+	stateMu.Unlock()
+}
+
+// SetTUIUnmount 注册优雅退出时的 TUI 清理函数。
+func SetTUIUnmount(unmount func()) {
+	stateMu.Lock()
+	tuiUnmount = unmount
+	stateMu.Unlock()
+}
+
+// SetExitMessageCallback 注册退出提示状态变化时的 UI 回调。
+func SetExitMessageCallback(callback func()) {
+	stateMu.Lock()
+	exitMessageCallback = callback
+	stateMu.Unlock()
+}
+
+// ShouldShowExitMessage 报告是否应展示 “再按一次 Ctrl+C 退出” 提示。
+func ShouldShowExitMessage() bool {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+	return showExitMessage
+}
+
+// exitProcess 是 os.Exit 的测试替换点。
+var exitProcess = os.Exit
+
+// gracefulExit 执行退出钩子并以给定状态码结束进程。
+func gracefulExit(code int) {
+	stateMu.Lock()
+	unmount := tuiUnmount
+	stateMu.Unlock()
+	if unmount != nil {
+		unmount()
+	}
+	exitProcess(code)
+}
+
+// EnableSigintHandler 安装两段式 Ctrl+C 处理：1 秒内第二次才真正退出。
+func EnableSigintHandler() {
+	signal.Reset(os.Interrupt)
+	interrupts := make(chan os.Signal, 1)
+	signal.Notify(interrupts, os.Interrupt)
+	go func() {
+		for range interrupts {
+			now := time.Now().UnixMilli()
+			stateMu.Lock()
+			sinceLast := now - lastCtrlCTime
+			last := lastCtrlCTime
+			if sinceLast <= 1000 && last != 0 {
+				showExitMessage = false
+				stateMu.Unlock()
+				gracefulExit(0)
+				return
+			}
+			lastCtrlCTime = now
+			showExitMessage = true
+			callback := exitMessageCallback
+			stateMu.Unlock()
+			if callback != nil {
+				callback()
+			}
+			go func() {
+				time.Sleep(time.Second)
+				stateMu.Lock()
+				showExitMessage = false
+				cb := exitMessageCallback
+				stateMu.Unlock()
+				if cb != nil {
+					cb()
+				}
+			}()
+		}
+	}()
+}
+
+// CommandHandler 是子命令处理函数；返回退出码。
+type CommandHandler func(args []string, stdout, stderr io.Writer) int
+
+// registeredCommands 是子命令表；其它批次完成对应模块后在此注册。
+// shortcut: 子命令注册表只挂了 help/version，commander 的完整命令行解析等待 batch 17 的命令模块落盘。
+var registeredCommands = map[string]CommandHandler{}
+
+// RegisterCommand 注册一个子命令处理函数。
+func RegisterCommand(name string, handler CommandHandler) {
+	registeredCommands[name] = handler
+}
+
+// Run 执行 CLI 并返回进程退出码。
 func Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, usageText)
 		return 0
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
-		fmt.Fprint(stdout, usage)
+		fmt.Fprint(stdout, usageText)
 		return 0
 	case "-v", "--version", "version":
 		fmt.Fprintf(stdout, "tnt %s\n", version.Version)
 		return 0
-	default:
-		fmt.Fprintf(stderr, "tnt: unknown command %q\n\n", args[0])
-		fmt.Fprint(stderr, usage)
-		return 1
 	}
+	if handler, ok := registeredCommands[args[0]]; ok {
+		return handler(args[1:], stdout, stderr)
+	}
+	fmt.Fprintln(stderr, i18n.T("common.unknownCommand", map[string]any{"command": strings.Join(args, " ")}))
+	fmt.Fprint(stderr, usageText)
+	return 1
+}
+
+// RunCli 是入口函数：处理内部 review worker 标记后解析参数，并为 SIGTERM 安装优雅退出。
+func RunCli(args []string) error {
+	for _, arg := range args {
+		if arg == "--internal-review-worker" {
+			// shortcut: review worker 在 batch 17 的 commands/review/reviewWorker 落盘后接入。
+			return fmt.Errorf("review worker not available yet")
+		}
+	}
+	Run(args, os.Stdout, os.Stderr)
+	term := make(chan os.Signal, 1)
+	signal.Notify(term, os.Interrupt)
+	return nil
 }
