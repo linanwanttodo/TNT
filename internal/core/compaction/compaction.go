@@ -123,6 +123,8 @@ type CompactionOptions struct {
 	Summarize SummarizeHistory
 	// Instructions 是用户本次压缩的指令（/compact <instructions>）。
 	Instructions string
+	// Restore 是压缩后上下文恢复的选项；nil 时用默认预算与当前会话/工作区。
+	Restore *RestoreOptions
 }
 
 // compactionPromptTokens 是固定压缩提示词的 token 估算（与 tokenizer 的计数方式一致）。
@@ -500,7 +502,6 @@ func CompactChatHistory(
 		if todoCarry != nil {
 			compactionMessage.ContextItems = []core.ContextItemWithID{*todoCarry}
 		}
-
 		compactedHistory := make([]core.ChatHistoryItem, 0, len(split.RetainedHistory)+2)
 		if systemMessage != nil {
 			compactedHistory = append(compactedHistory, *systemMessage)
@@ -527,9 +528,21 @@ func CompactChatHistory(
 			}, nil
 		}
 
+		// 摘要确实缩短了历史才补回读过的文件、plan、skill 与后台任务，
+		// 避免恢复内容把一次本来就勉强缩短的压缩又推回放弃条件。
+		restoreOptions := RestoreOptions{}
+		if opts.Restore != nil {
+			restoreOptions = *opts.Restore
+		}
+		if restoreItem := BuildRestoreContextItem(historyToUse, model, restoreOptions); restoreItem != nil {
+			compactionMessage.ContextItems = append(compactionMessage.ContextItems, *restoreItem)
+		}
 		index := 0
 		if systemMessage != nil {
+			compactedHistory[1] = compactionMessage
 			index = 1
+		} else {
+			compactedHistory[0] = compactionMessage
 		}
 		return &CompactionResult{
 			CompactedHistory:  compactedHistory,

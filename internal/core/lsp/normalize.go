@@ -314,3 +314,89 @@ func RenderHover(answer any) *string {
 	}
 	return nil
 }
+
+// LspTextEdit 是一次文本替换；行列坐标保持 LSP 的 0 计数。
+type LspTextEdit struct {
+	StartLine      int
+	StartCharacter int
+	EndLine        int
+	EndCharacter   int
+	NewText        string
+}
+
+// LspWorkspaceEdit 是归一后的工作区编辑：按文件 URI 归类文本替换。
+type LspWorkspaceEdit struct {
+	Changes map[string][]LspTextEdit
+}
+
+func parseTextEdit(raw any) (LspTextEdit, bool) {
+	entry := asMap(raw)
+	if entry == nil {
+		return LspTextEdit{}, false
+	}
+	newText, ok := entry["newText"].(string)
+	if !ok {
+		return LspTextEdit{}, false
+	}
+	rng := asMap(entry["range"])
+	start := mapOf2(rng, "start")
+	end := mapOf2(rng, "end")
+	if start == nil || end == nil {
+		return LspTextEdit{}, false
+	}
+	startLine, ok1 := numberValue(start["line"])
+	startChar, ok2 := numberValue(start["character"])
+	endLine, ok3 := numberValue(end["line"])
+	endChar, ok4 := numberValue(end["character"])
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		return LspTextEdit{}, false
+	}
+	return LspTextEdit{
+		StartLine:      startLine,
+		StartCharacter: startChar,
+		EndLine:        endLine,
+		EndCharacter:   endChar,
+		NewText:        newText,
+	}, true
+}
+
+func appendTextEdits(changes map[string][]LspTextEdit, uri string, rawEdits any) {
+	if uri == "" {
+		return
+	}
+	for _, raw := range asSlice(rawEdits) {
+		if edit, ok := parseTextEdit(raw); ok {
+			changes[uri] = append(changes[uri], edit)
+		}
+	}
+}
+
+// NormalizeWorkspaceEdit 解析 textDocument/rename 的 WorkspaceEdit：
+// changes 与 documentChanges 两种形态合并成同一张表，文件操作类变更忽略。
+func NormalizeWorkspaceEdit(answer any) *LspWorkspaceEdit {
+	root := asMap(answer)
+	if root == nil {
+		return nil
+	}
+	changes := map[string][]LspTextEdit{}
+	if rawChanges := asMap(root["changes"]); rawChanges != nil {
+		for uri, rawEdits := range rawChanges {
+			appendTextEdits(changes, uri, rawEdits)
+		}
+	}
+	for _, item := range asSlice(root["documentChanges"]) {
+		entry := asMap(item)
+		if entry == nil {
+			continue
+		}
+		textDocument := asMap(entry["textDocument"])
+		if textDocument == nil {
+			continue
+		}
+		appendTextEdits(changes, stringOrEmpty(textDocument["uri"]), entry["edits"])
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	return &LspWorkspaceEdit{Changes: changes}
+}

@@ -39,6 +39,7 @@ func AllBuiltInTools() []*Tool {
 		&notebookEditTool,
 		&readFileTool,
 		&referencesTool,
+		&renameSymbolTool,
 		&reportFailureTool,
 		&runTerminalCommandTool,
 		&searchCodeTool,

@@ -16,6 +16,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/compaction"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/hooks"
+	"github.com/linanwanttodo/TNT/internal/core/subagent"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
@@ -232,6 +233,28 @@ func handleCompactionError(err error, isHeadless bool, callbacks *AutoCompaction
 	}
 }
 
+// compactionRestoreOptions 给出压缩后上下文恢复的会话与工作区（plan 文件按会话定位），
+// 并带上当前仍在运行的子 agent 摘要。
+func compactionRestoreOptions(ctx context.Context, session engine.SessionPort) *compaction.RestoreOptions {
+	sessionID := ""
+	if session != nil {
+		sessionID = session.SessionID()
+	} else {
+		sessionID = engine.CurrentEngineSessionID(ctx)
+	}
+	options := &compaction.RestoreOptions{
+		SessionID: sessionID,
+		Root:      coreutil.WorkspaceRoot(ctx),
+	}
+	runs := subagent.LiveSubagentRuns()
+	options.LiveSubagents = &compaction.RestoreAgentRuns{
+		Count:     runs.Count,
+		ByType:    runs.ByType,
+		LongestMs: runs.LongestMs,
+	}
+	return options
+}
+
 func measuredRequestForPrefix(prefixKey *string) *compaction.MeasuredRequest {
 	if prefixKey == nil {
 		return nil
@@ -436,6 +459,7 @@ func HandleAutoCompaction(
 			Tools:                tools,
 			ToolResultsCompacted: true,
 			Summarize:            SummarizeWithEngine,
+			Restore:              compactionRestoreOptions(ctx, session),
 		},
 	)
 
@@ -598,6 +622,7 @@ func maybePrepareCompaction(ctx context.Context, args prepareArgs) {
 					SystemMessageTokens: systemMessageTokens,
 					Tools:               args.tools,
 					Summarize:           SummarizeWithEngine,
+					Restore:             compactionRestoreOptions(ctx, currentEngineSession(ctx)),
 				},
 			)
 		},

@@ -32,6 +32,7 @@ var BuiltInToolNamesList = []string{
 	"NotebookEdit",
 	"Read",
 	"References",
+	"RenameSymbol",
 	"ReportFailure",
 	"Bash",
 	"Search",

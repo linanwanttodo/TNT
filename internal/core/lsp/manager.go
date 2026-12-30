@@ -523,6 +523,38 @@ func (m *LspManager) ReferencesAt(filePath string, line, character int, includeD
 	return []LspLocation{}, nil
 }
 
+// RenameAt 询问服务器把位置上的符号改成 newName 需要哪些编辑；
+// 服务器返回空或没有可用编辑时返回 nil,nil。
+func (m *LspManager) RenameAt(filePath string, line, character int, newName string) (*LspWorkspaceEdit, error) {
+	absolute := resolvePath(filePath)
+	text, ok := readTextFileOrError(absolute)
+	if !ok {
+		return nil, nil
+	}
+	entries := m.touch(m.clientsForFile(absolute))
+	var lastErr error
+	for _, entry := range entries {
+		client := entry.Client
+		client.OpenOrUpdate(absolute, text)
+		answer, err := client.Request("textDocument/rename", map[string]any{
+			"textDocument": map[string]any{"uri": fileURIForPath(absolute)},
+			"position":     map[string]any{"line": line - 1, "character": character - 1},
+			"newName":      newName,
+		})
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		if edit := NormalizeWorkspaceEdit(answer); edit != nil {
+			return edit, nil
+		}
+	}
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, nil
+}
+
 // CallHierarchyAt 查询位置的调用层级：协议需要 prepare 再按方向请求；
 // 不支持任一请求的服务器返回 nil，而不是误导性的空列表。
 func (m *LspManager) CallHierarchyAt(filePath string, line, character int, direction string) (*LspCallHierarchy, error) {

@@ -6,8 +6,12 @@ package stream
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/loop"
+	"github.com/linanwanttodo/TNT/internal/core/lsp"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -29,6 +33,8 @@ type VerificationPhase struct {
 	planned       bool
 	rounds        int
 	lastEditBatch int
+	editedFiles   []string
+	seenFiles     map[string]bool
 }
 
 // NewVerificationPhase 创建一个验证阶段；ctx 用于解析工作区根目录。
@@ -59,6 +65,7 @@ func (p *VerificationPhase) Observe(toolName string, succeeded bool, details *To
 		p.ensurePlanned()
 		state.NoteEdit()
 		p.lastEditBatch = batchIndex
+		p.recordEditedFile(details.Arguments)
 		return
 	}
 	if toolName != "Bash" || !state.HasEdits() {
@@ -124,10 +131,22 @@ func (p *VerificationPhase) Observe(toolName string, succeeded bool, details *To
 // Decide 在模型停止调用工具时决定下一步。
 func (p *VerificationPhase) Decide() VerificationDecision {
 	state := p.ensureState()
+	diagnostics := p.diagnosticsSummary()
+	if diagnostics != "" {
+		util.SessionLog.Info("Language server diagnostics for edited files", map[string]any{
+			"files":   len(p.editedFiles),
+			"summary": diagnostics,
+		})
+	}
 	prompt := loop.VerificationPrompt(state)
 	if prompt == nil {
 		return VerificationDecision{Kind: "done"}
 	}
+	text := *prompt
+	if diagnostics != "" {
+		text += "\n\n" + diagnostics
+	}
+	prompt = &text
 	checkIDs := checkIDsOf(state.Checks())
 	failureIDs := make([]string, 0)
 	for _, failure := range state.Failures() {
@@ -166,4 +185,110 @@ func (p *VerificationPhase) ensurePlanned() {
 	}
 	p.planned = true
 	p.ensureState().Plan(loop.LoadProjectChecks(util.WorkspaceRoot(p.ctx)))
+}
+
+func (p *VerificationPhase) recordEditedFile(args map[string]any) {
+	filePath, _ := args["file_path"].(string)
+	if strings.TrimSpace(filePath) == "" {
+		filePath, _ = args["path"].(string)
+	}
+	if strings.TrimSpace(filePath) == "" {
+		return
+	}
+	root := util.WorkspaceRoot(p.ctx)
+	if !filepath.IsAbs(filePath) {
+		filePath = filepath.Join(root, filePath)
+	}
+	filePath = filepath.Clean(filePath)
+	if p.seenFiles == nil {
+		p.seenFiles = map[string]bool{}
+	}
+	if p.seenFiles[filePath] {
+		return
+	}
+	p.seenFiles[filePath] = true
+	p.editedFiles = append(p.editedFiles, filePath)
+}
+
+// diagnosticsSummary 在本轮改过文件时向语言服务器要一次诊断摘要；
+// 没有可用的语言服务器时不产生文本。
+func (p *VerificationPhase) diagnosticsSummary() string {
+	if len(p.editedFiles) == 0 {
+		return ""
+	}
+	root := util.WorkspaceRoot(p.ctx)
+	manager := lsp.GetLspManager(root)
+	lines := []string{}
+	for _, file := range p.editedFiles {
+		if len(lines) >= 20 {
+			break
+		}
+		running, err := manager.EnsureStarted(root, file)
+		if err != nil || running == 0 {
+			continue
+		}
+		diagnostics, err := manager.CollectDiagnostics(file)
+		if err != nil || len(diagnostics) == 0 {
+			continue
+		}
+		relative, relErr := filepath.Rel(root, file)
+		if relErr != nil {
+			relative = file
+		}
+		for _, diagnostic := range diagnostics {
+			if len(lines) >= 20 {
+				lines = append(lines, "[more diagnostics omitted]")
+				break
+			}
+			severity := "error"
+			if diagnostic.Severity != nil {
+				switch *diagnostic.Severity {
+				case 2:
+					severity = "warning"
+				case 3:
+					severity = "info"
+				case 4:
+					severity = "hint"
+				}
+			}
+			where := ""
+			if start := diagnosticRangeStart(diagnostic.Range); start != "" {
+				where = ":" + start
+			}
+			lines = append(lines, fmt.Sprintf("%s%s %s: %s", relative, where, severity, diagnostic.Message))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Language server diagnostics for the files you changed:\n" + strings.Join(lines, "\n")
+}
+
+func diagnosticRangeStart(rng any) string {
+	entry, ok := rng.(map[string]any)
+	if !ok {
+		return ""
+	}
+	start, ok := entry["start"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	line, lineOK := number(start["line"])
+	character, charOK := number(start["character"])
+	if !lineOK || !charOK {
+		return ""
+	}
+	return fmt.Sprintf("%d:%d", int(line)+1, int(character)+1)
+}
+
+func number(value any) (float64, bool) {
+	switch typed := value.(type) {
+	case float64:
+		return typed, true
+	case int:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	}
+	return 0, false
 }
