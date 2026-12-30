@@ -1,0 +1,132 @@
+// Package providers 存放 llm-info 各模型提供商的内置模型目录。
+// 用途：按提供商提供模型上下文窗口/输出上限/regex 等静态元数据。
+// 来源：packages/llm-info/src/providers/gemini.ts
+package providers
+
+import (
+	"regexp"
+)
+
+// Gemini 提供商的模型目录（多模态）。
+var Gemini = ModelProvider{
+	ID:          "gemini",
+	DisplayName: "Gemini",
+	Models: []LlmInfo{
+		{
+			Model:               "gemini-3.1-pro-preview",
+			DisplayName:         "Gemini 3.1 Pro Preview",
+			Description:         "Google's most capable model with 2M context window and high precision multimodal capabilities.",
+			ContextLength:       2097152,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-3\.1-pro-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-3.1-flash-lite-preview",
+			DisplayName:         "Gemini 3.1 Flash Lite Preview",
+			Description:         "Cost-efficient model optimized for high-volume tasks with fast inference.",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-3\.1-flash-lite-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-3.1-flash-image-preview",
+			DisplayName:         "Gemini 3.1 Flash Image Preview",
+			Description:         "Image generation model with improved visual quality.",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-3\.1-flash-image-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-3-flash-preview",
+			DisplayName:         "Gemini 3 Flash Preview",
+			Description:         "High-speed thinking model for agentic workflows, multi-turn chat, and coding.",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-3-flash-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.5-pro",
+			DisplayName:         "Gemini 2.5 Pro",
+			Description:         "Google's advanced model with strong reasoning, multimodal capabilities, and advanced coding skills",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)^gemini-2\.5-pro$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.5-pro-preview-05-06",
+			DisplayName:         "Gemini 2.5 Pro Preview",
+			Description:         "Google's advanced model with strong reasoning, multimodal capabilities, and advanced coding skills",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-2\.5-pro-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.5-flash",
+			DisplayName:         "Gemini 2.5 Flash",
+			Description:         "Fast, token-efficient multimodal model for complex tasks with 1M context window",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)^gemini-2\.5-flash$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.5-flash-preview-05-20",
+			DisplayName:         "Gemini 2.5 Flash Preview",
+			Description:         "Fast, token-efficient multimodal model for complex tasks with 1M context window",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-2\.5-flash-preview`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.5-flash-lite",
+			DisplayName:         "Gemini 2.5 Flash Lite",
+			Description:         "Lightweight, fast model optimized for low-latency tasks with 1M context window",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 65536,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)gemini-2\.5-flash-lite`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.0-flash",
+			DisplayName:         "Gemini 2.0 Flash",
+			Description:         "Fast, efficient model with strong multimodal capabilities",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 8192,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)^gemini-2\.0-flash$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gemini-2.0-flash-lite",
+			DisplayName:         "Gemini 2.0 Flash Lite",
+			Description:         "Small, fast model with reduced latency and memory requirements",
+			ContextLength:       1048576,
+			MaxCompletionTokens: 8192,
+			MediaTypes:          AllMediaTypes,
+			Regex:               regexp.MustCompile(`(?i)^gemini-2\.0-flash-lite$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:          "models/text-embedding-004",
+			DisplayName:    "Gemini Text Embedding",
+			Description:    "Text embedding model for vectorizing content",
+			RecommendedFor: []UseCase{UseCaseEmbed},
+		},
+	},
+}

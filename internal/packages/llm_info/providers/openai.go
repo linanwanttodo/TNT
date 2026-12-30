@@ -1,0 +1,238 @@
+// Package providers 存放 llm-info 各模型提供商的内置模型目录。
+// 用途：按提供商提供模型上下文窗口/输出上限/regex 等静态元数据。
+// 来源：packages/llm-info/src/providers/openai.ts
+package providers
+
+import (
+	"regexp"
+)
+
+// OpenAI 提供商的模型目录。
+var OpenAi = ModelProvider{
+	ID:          "openai",
+	DisplayName: "OpenAI",
+	Models: []LlmInfo{
+		{
+			Model:               "gpt-3.5-turbo",
+			DisplayName:         "GPT-3.5 Turbo",
+			ContextLength:       16385,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-3.5-turbo-0613",
+			DisplayName:         "GPT-3.5 Turbo",
+			ContextLength:       16385,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-3.5-turbo-16k",
+			DisplayName:         "GPT-3.5 Turbo 16K",
+			ContextLength:       16384,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-35-turbo-16k",
+			DisplayName:         "GPT-3.5 Turbo 16K",
+			ContextLength:       16384,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-35-turbo-0613",
+			DisplayName:         "GPT-3.5 Turbo (0613)",
+			ContextLength:       4096,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-35-turbo",
+			DisplayName:         "GPT-3.5 Turbo",
+			ContextLength:       4096,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-4",
+			DisplayName:         "GPT-4",
+			ContextLength:       8192,
+			MaxCompletionTokens: 8192,
+		},
+		{
+			Model:               "gpt-4-32k",
+			DisplayName:         "GPT-4 32K",
+			ContextLength:       32000,
+			MaxCompletionTokens: 8192,
+		},
+		{
+			Model:               "gpt-4-turbo-preview",
+			DisplayName:         "GPT-4 Turbo Preview",
+			ContextLength:       128000,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-4-vision",
+			DisplayName:         "GPT-4 Vision",
+			ContextLength:       128000,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-4-0125-preview",
+			DisplayName:         "GPT-4 (0125 Preview)",
+			ContextLength:       128000,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-4-1106-preview",
+			DisplayName:         "GPT-4 (1106 Preview)",
+			ContextLength:       128000,
+			MaxCompletionTokens: 4096,
+		},
+		{
+			Model:               "gpt-5",
+			DisplayName:         "GPT-5",
+			ContextLength:       128000,
+			MaxCompletionTokens: 16384,
+			Regex:               regexp.MustCompile(`^gpt-5$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-5-codex",
+			DisplayName:         "GPT-5 Codex",
+			ContextLength:       400000,
+			MaxCompletionTokens: 128000,
+			Regex:               regexp.MustCompile(`gpt-5-codex`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-5.1",
+			DisplayName:         "GPT-5.1",
+			ContextLength:       400000,
+			MaxCompletionTokens: 128000,
+			Regex:               regexp.MustCompile(`^gpt-5\.1$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-4.1",
+			DisplayName:         "GPT-4.1",
+			ContextLength:       1047576,
+			MaxCompletionTokens: 32768,
+			Regex:               regexp.MustCompile(`^gpt-4\.1$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-4.1-mini",
+			DisplayName:         "GPT-4.1 Mini",
+			ContextLength:       1047576,
+			MaxCompletionTokens: 32768,
+			Regex:               regexp.MustCompile(`gpt-4\.1-mini`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-4.1-nano",
+			DisplayName:         "GPT-4.1 Nano",
+			ContextLength:       1047576,
+			MaxCompletionTokens: 32768,
+			Regex:               regexp.MustCompile(`gpt-4\.1-nano`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-5-mini",
+			DisplayName:         "GPT-5 Mini",
+			ContextLength:       400000,
+			MaxCompletionTokens: 128000,
+			Regex:               regexp.MustCompile(`gpt-5-mini`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-5-pro",
+			DisplayName:         "GPT-5 Pro",
+			ContextLength:       400000,
+			MaxCompletionTokens: 272000,
+			Regex:               regexp.MustCompile(`gpt-5-pro`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "gpt-5.2",
+			DisplayName:         "GPT-5.2",
+			ContextLength:       400000,
+			MaxCompletionTokens: 128000,
+			Regex:               regexp.MustCompile(`^gpt-5\.2$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "codex-mini-latest",
+			DisplayName:         "Codex Mini",
+			ContextLength:       200000,
+			MaxCompletionTokens: 100000,
+			Regex:               regexp.MustCompile(`codex-mini`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o1",
+			DisplayName:         "o1",
+			ContextLength:       200000,
+			MaxCompletionTokens: 100000,
+			Regex:               regexp.MustCompile(`^o1$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o3",
+			DisplayName:         "o3",
+			ContextLength:       200000,
+			MaxCompletionTokens: 100000,
+			Regex:               regexp.MustCompile(`^o3$`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o4-mini",
+			DisplayName:         "o4 Mini",
+			ContextLength:       200000,
+			MaxCompletionTokens: 100000,
+			Regex:               regexp.MustCompile(`o4-mini`),
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:          "gpt-4o",
+			DisplayName:    "GPT-4o",
+			ContextLength:  128000,
+			RecommendedFor: []UseCase{UseCaseChat},
+		},
+		{
+			Model:          "gpt-4o-mini",
+			DisplayName:    "GPT-4o Mini",
+			ContextLength:  128000,
+			RecommendedFor: []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o1-preview",
+			DisplayName:         "o1 Preview",
+			ContextLength:       128000,
+			MaxCompletionTokens: 32768,
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o1-mini",
+			DisplayName:         "o1 Mini",
+			ContextLength:       128000,
+			MaxCompletionTokens: 65536,
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:               "o3-mini",
+			DisplayName:         "o3 Mini",
+			ContextLength:       128000,
+			MaxCompletionTokens: 65536,
+			RecommendedFor:      []UseCase{UseCaseChat},
+		},
+		{
+			Model:          "text-embedding-3-large",
+			DisplayName:    "Text Embedding 3-Large",
+			RecommendedFor: []UseCase{UseCaseEmbed},
+		},
+		{
+			Model:       "text-embedding-3-small",
+			DisplayName: "Text Embedding 3-Small",
+		},
+		{
+			Model:       "text-embedding-ada-002",
+			DisplayName: "Text Embedding Ada-002",
+		},
+	},
+}
