@@ -31,9 +31,11 @@ func TestRun(t *testing.T) {
 		{name: "--help", args: []string{"--help"}, wantCode: 0, wantOut: "Usage:"},
 		{name: "-h", args: []string{"-h"}, wantCode: 0, wantOut: "Usage:"},
 		{name: "help command", args: []string{"help"}, wantCode: 0, wantOut: "Usage:"},
-		{name: "--version", args: []string{"--version"}, wantCode: 0, wantOut: "tnt " + version.Version},
-		{name: "-v", args: []string{"-v"}, wantCode: 0, wantOut: "tnt " + version.Version},
-		{name: "version command", args: []string{"version"}, wantCode: 0, wantOut: "tnt " + version.Version},
+		// TS 用 commander：program.version(getVersion(), "-v, --version", ...)（extensions/cli/src/index.ts:217），
+		// 输出的是裸版本号而非 "tnt <version>"。
+		{name: "--version", args: []string{"--version"}, wantCode: 0, wantOut: version.Version},
+		{name: "-v", args: []string{"-v"}, wantCode: 0, wantOut: version.Version},
+		{name: "version command", args: []string{"version"}, wantCode: 0, wantOut: version.Version},
 		{name: "unknown command", args: []string{"bogus"}, wantCode: 1, wantErr: "Unknown command", checkUsage: true},
 	}
 	for _, tc := range cases {

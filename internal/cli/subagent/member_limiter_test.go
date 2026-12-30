@@ -251,10 +251,11 @@ func TestGlobalSubagentConcurrencyRunsNoMoreThanConfigured(t *testing.T) {
 			})
 		}(gate)
 	}
+	// 等 5 个 goroutine 全部到达：goroutine 启动时机不确定，只看 running==2 会提前断言 queued。
 	waitForLimiterTest(t, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		return running == 2
+		return running == 2 && subagent.GetQueuedSubagentCount() == 3
 	})
 	if got := subagent.GetActiveSubagentCount(); got != 2 {
 		t.Fatalf("active = %d", got)
