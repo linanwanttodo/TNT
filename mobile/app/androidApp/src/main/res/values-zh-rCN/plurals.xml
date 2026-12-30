@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="session_queue_sheet_caption">
+        <item quantity="other">已排队 %1$d 条消息，智能体完成后发送。</item>
+    </plurals>
+    <plurals name="session_queue_sheet_paused_caption">
+        <item quantity="other">已排队 %1$d 条消息，队列已暂停。</item>
+    </plurals>
+    <plurals name="turn_changes_card_title">
+        <item quantity="other">%1$d 个文件已更改</item>
+    </plurals>
+</resources>

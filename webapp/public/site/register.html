@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get started — TNT</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="icon.png" alt="">TNT</a>
+  <a href="index.html#download">Download</a>
+  <a href="index.html#interface">Features</a>
+  <a href="login.html">Log in</a>
+  <a href="register.html"><strong>Get started</strong></a>
+  <button class="theme-toggle" id="themeToggle" type="button">暗色</button>
+</header>
+<main class="auth-shell">
+  <h1>Create your account</h1>
+  <p class="lead">注册 TNT，开始管理你的智能体会话与用量。</p>
+  <form id="form">
+    <label>昵称<input id="name" type="text" required placeholder="你希望被怎么称呼"></label>
+    <label>邮箱<input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+    <label>密码<input id="password" type="password" required minlength="6" autocomplete="new-password" placeholder="至少 6 位"></label>
+    <div class="err" id="err" hidden></div>
+    <button class="submit" id="submit" type="submit">Create account</button>
+  </form>
+  <p class="alt">已有账号？<a href="login.html">去登录</a></p>
+</main>
+<script>
+(function(){var t=localStorage.getItem('bz-theme');if(!t)t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('themeToggle');function l(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'浅色':'暗色'}l();b.addEventListener('click',function(){var n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('bz-theme',n);l()})})();
+</script>
+<script>
+const API='';
+document.getElementById('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const err = document.getElementById('err');
+  err.hidden = true;
+  const btn = document.getElementById('submit');
+  btn.disabled = true;
+  const email = document.getElementById('email').value;
+  const password = document.getElementById('password').value;
+  const nameEl = document.getElementById('name');
+  const payload = { email, password, name: nameEl ? nameEl.value : '' };
+  try {
+    const res = await fetch('/api/auth/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    localStorage.setItem('acplink_token', data.token);
+    location.href = 'dashboard.html';
+  } catch (ex) {
+    err.textContent = ex.message || '操作失败';
+    err.hidden = false;
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

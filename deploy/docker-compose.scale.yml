@@ -1,0 +1,60 @@
+# 文件说明：水平扩展示例部署，nginx 反向代理 + 两个服务端实例 + Redis 共享总线。
+services:
+  # Redis 提供跨实例广播频道以及在线状态、会话路由键存储。
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # 服务端实例 1：写入 BAREZEN_REDIS_ADDR 后启用水平扩展模式。
+  server1:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      BAREZEN_REDIS_ADDR: redis:6379
+      BAREZEN_DATA_DIR: /data
+      BAREZEN_ADMIN_TOKEN: ${BAREZEN_ADMIN_TOKEN:-admin-test-token}
+    volumes:
+      - server1-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # 服务端实例 2：与实例 1 共享广播、在线状态与会话路由键。
+  server2:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      BAREZEN_REDIS_ADDR: redis:6379
+      BAREZEN_DATA_DIR: /data
+      BAREZEN_ADMIN_TOKEN: ${BAREZEN_ADMIN_TOKEN:-admin-test-token}
+    volumes:
+      - server2-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # nginx 作为统一入口，转发 HTTP 与 WebSocket 请求到两个服务端实例。
+  nginx:
+    image: nginx:1.27-alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./nginx.scale.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - server1
+      - server2
+    restart: unless-stopped
+
+volumes:
+  server1-data:
+  server2-data:

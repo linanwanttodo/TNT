@@ -1,0 +1,40 @@
+# 文件说明：TNT 服务端 systemd 单元示例，包含高并发所需的句柄上限配置。
+[Unit]
+Description=TNT server (HTTP/WebSocket)
+Documentation=https://github.com/barezen/tnt
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=barezen
+Group=barezen
+WorkingDirectory=/opt/tnt
+Environment=BAREZEN_DATA_DIR=/var/lib/tnt/data
+# 全局 WebSocket 连接预算，超过后在升级前返回 503 + Retry-After。
+Environment=BAREZEN_MAX_WS_CONNS=4096
+EnvironmentFile=-/etc/tnt/tnt.env
+ExecStart=/opt/tnt/tnt-server -addr 127.0.0.1:8787
+Restart=on-failure
+RestartSec=2
+# 优雅退出：SIGTERM 触发排空进行中的回合，最多等待 30 秒后强制结束。
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+# 提升文件句柄与进程数上限，避免高并发 WebSocket / 附件下载时出现 EMFILE / ENFILE。
+# 经验值：LimitNOFILE 至少为 BAREZEN_MAX_WS_CONNS 的 4 倍（连接本端 + 上游 + 静态文件）。
+LimitNOFILE=65536
+LimitNPROC=8192
+
+# 基础安全加固
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/tnt
+
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

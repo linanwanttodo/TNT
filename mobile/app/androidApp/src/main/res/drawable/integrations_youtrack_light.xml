@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+  <group>
+    <clip-path
+        android:pathData="M1,1h14v14h-14z"/>
+    <path
+        android:pathData="M1.286,12.21C1.276,12.203 1.268,12.192 1.265,12.179C1.261,12.167 1.263,12.154 1.269,12.142L2.94,8.702L1.013,6.401C1.008,6.395 1.005,6.389 1.003,6.382C1,6.375 1,6.368 1,6.361C1.001,6.354 1.003,6.347 1.006,6.341C1.01,6.334 1.015,6.329 1.02,6.324L6.639,1.641C7.125,1.237 7.734,1.011 8.366,1.001C8.998,0.99 9.614,1.196 10.113,1.585C10.611,1.972 10.961,2.519 11.104,3.134C11.248,3.748 11.176,4.393 10.901,4.961L10.288,6.223C10.527,6.142 10.764,6.07 10.997,6.004L13.77,5.208C13.8,5.199 13.831,5.218 13.838,5.248L14.998,10.407C15,10.415 15,10.422 14.999,10.43C14.997,10.438 14.994,10.445 14.99,10.451C14.986,10.458 14.98,10.463 14.974,10.467C14.967,10.471 14.96,10.474 14.952,10.475C14.584,10.521 12.576,10.81 10.078,11.859C7.247,13.049 5.378,14.738 5.113,14.986C5.104,14.995 5.092,15 5.079,15.001C5.066,15.001 5.053,14.997 5.043,14.989L1.286,12.21Z">
+      <aapt:attr name="android:fillColor">
+        <gradient
+            android:startX="0.977"
+            android:startY="8"
+            android:endX="15.011"
+            android:endY="8"
+            android:type="linear">
+          <item android:offset="0" android:color="#FFFB43FF"/>
+          <item android:offset="0.97" android:color="#FFFB406D"/>
+        </gradient>
+      </aapt:attr>
+    </path>
+    <path
+        android:pathData="M12.375,3.625H3.625V12.375H12.375V3.625Z"
+        android:fillColor="#000000"/>
+    <path
+        android:pathData="M5.695,6.769L4.495,4.717H5.184L5.928,6.028L6.015,6.215L6.101,6.025L6.826,4.717H7.503L6.322,6.764V8H5.695V6.769ZM8.219,10.625H4.719V11.281H8.219V10.625ZM10.258,4.717H7.626V5.294H8.625V8H9.264V5.294H10.259L10.258,4.717Z"
+        android:fillColor="#ffffff"/>
+  </group>
+</vector>

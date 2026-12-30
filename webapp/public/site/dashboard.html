@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard — TNT</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img src="icon.png" alt="">TNT</a>
+  <a href="index.html#download">Download</a>
+  <a href="index.html#interface">Features</a>
+  <a href="login.html">Log in</a>
+  <a href="register.html"><strong>Get started</strong></a>
+  <button class="theme-toggle" id="themeToggle" type="button">暗色</button>
+</header>
+<main class="dash-shell">
+  <h1 id="name">…</h1>
+  <p class="who" id="who"></p>
+  <div id="content"><p class="who">正在加载用量数据…</p></div>
+</main>
+<script>
+(function(){var t=localStorage.getItem('bz-theme');if(!t)t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('themeToggle');function l(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'浅色':'暗色'}l();b.addEventListener('click',function(){var n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('bz-theme',n);l()})})();
+</script>
+<script>
+const token = localStorage.getItem('acplink_token') || '';
+const fmt = n => Number(n).toLocaleString('en-US');
+async function api(path) {
+  const res = await fetch(path, { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('unauthorized');
+  return res.json();
+}
+(async () => {
+  if (!token) { location.href = 'login.html'; return; }
+  try {
+    const me = await api('/api/me');
+    document.getElementById('name').textContent = me.user.name;
+    document.getElementById('who').innerHTML = me.user.email + ' · ' + me.user.plan + ' 方案 · <a href="#" id="logout">退出登录</a>';
+    document.getElementById('logout').onclick = (e) => { e.preventDefault(); localStorage.removeItem('acplink_token'); location.href = 'index.html'; };
+    const u = await api('/api/usage');
+    const maxDay = Math.max(1, ...u.days.map(d => d.tokens));
+    const maxModel = Math.max(1, ...u.models.map(m => m.tokens));
+    const hit = Math.round(u.tokens.cacheRead / Math.max(1, u.tokens.input) * 100);
+    const perM = ((u.cost / Math.max(1, u.tokens.total)) * 1e6).toFixed(2);
+    document.getElementById('content').innerHTML = `
+      <div class="dash-grid">
+        <div class="dash-card"><div class="k">总 Token</div><div class="v">${fmt(u.tokens.total)}</div></div>
+        <div class="dash-card"><div class="k">输入</div><div class="v">${fmt(u.tokens.input)}</div></div>
+        <div class="dash-card"><div class="k">输出</div><div class="v">${fmt(u.tokens.output)}</div></div>
+        <div class="dash-card"><div class="k">总费用</div><div class="v">$${u.cost.toFixed(2)}</div></div>
+      </div>
+      <div class="dash-panel"><h2>近 14 天用量</h2>
+        <div class="bars">${u.days.map(d => `<div class="col"><div class="bar" style="height:${Math.max(4, d.tokens/maxDay*100)}%" title="${fmt(d.tokens)} · $${d.cost.toFixed(2)}"></div><span class="lbl">${d.label}</span></div>`).join('')}</div>
+      </div>
+      <div class="dash-panel"><h2>按模型分布</h2>
+        ${u.models.map(m => `<div class="model-row"><div class="mh"><b>${m.name}</b><span>${fmt(m.tokens)} · $${m.cost.toFixed(2)}</span></div><div class="mbar"><i style="width:${m.tokens/maxModel*100}%"></i></div></div>`).join('')}
+      </div>
+      <div class="dash-panel"><h2>缓存与效率</h2>
+        <div class="dash-grid" style="margin-bottom:0">
+          <div><div class="k">缓存读取</div><div class="v" style="font-size:20px">${fmt(u.tokens.cacheRead)}</div></div>
+          <div><div class="k">缓存命中率</div><div class="v" style="font-size:20px">${hit}%</div></div>
+          <div><div class="k">每百万 Token 均价</div><div class="v" style="font-size:20px">$${perM}</div></div>
+        </div>
+      </div>`;
+  } catch (e) {
+    localStorage.removeItem('acplink_token');
+    location.href = 'login.html';
+  }
+})();
+</script>
+</body>
+</html>

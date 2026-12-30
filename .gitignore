@@ -4,3 +4,14 @@
 *.out
 coverage.*
 .idea/
+
+# BareZen-Link 迁移：移动端/前端/运行期产物
+mobile/.gradle/
+mobile/.kotlin/
+mobile/**/build/
+mobile/local.properties
+webapp/node_modules/
+webapp/dist/
+webapp/*.tsbuildinfo
+data/
+dist/

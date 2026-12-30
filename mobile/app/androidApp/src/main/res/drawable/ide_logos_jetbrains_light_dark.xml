@@ -1,0 +1,27 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+  <group>
+    <clip-path
+        android:pathData="M0,0h16v16h-16z"/>
+    <path
+        android:pathData="M16,0H0V16H16V0Z"
+        android:fillColor="#FF021D"/>
+    <path
+        android:pathData="M15,1H1V15H15V1Z"
+        android:fillColor="#000000"/>
+    <path
+        android:pathData="M3.874,6.352L3,7.176C3.348,7.646 3.866,8 4.718,8C5.278,8 5.738,7.826 6.06,7.504C6.388,7.176 6.542,6.744 6.542,6.128V3.026H5.194V6.122C5.194,6.576 4.978,6.806 4.642,6.806C4.334,6.806 4.112,6.638 3.874,6.352Z"
+        android:fillColor="#ffffff"/>
+    <path
+        android:pathData="M7.344,3.11H9.852C10.468,3.11 10.904,3.258 11.186,3.542C11.384,3.742 11.5,4.004 11.5,4.338C11.5,4.904 11.178,5.254 10.746,5.442C11.34,5.638 11.716,5.974 11.716,6.638C11.716,7.476 11.032,8 9.864,8H7.342V3.108L7.344,3.11ZM10.168,4.634C10.168,4.362 9.952,4.2 9.552,4.2H8.664V5.06H9.516C9.928,5.06 10.168,4.92 10.168,4.634ZM9.7,6.01H8.666V6.912H9.714C10.132,6.912 10.364,6.75 10.364,6.464C10.364,6.198 10.156,6.008 9.7,6.008V6.01Z"
+        android:fillColor="#ffffff"
+        android:fillType="evenOdd"/>
+    <path
+        android:pathData="M8,12H3V13H8V12Z"
+        android:fillColor="#ffffff"/>
+  </group>
+</vector>
+

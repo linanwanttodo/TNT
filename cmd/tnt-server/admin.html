@@ -1,0 +1,944 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>TNT Admin 控制台</title>
+<style>
+  /* 与公开站点一致的深色主题变量 */
+  :root{--bg:#18191B;--panel:#1f2023;--surface:#252629;--raised:#343538;--border:rgba(255,255,255,.129);--text:#E0E1E4;--sub:rgba(255,255,255,.522);--accent:#0870E4;--accent-pressed:#1D61BA;--green:#169068;--green-text:#77CDA8;--red:#E1465E;--amber:#E59408;--info:#5D93F1}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--bg);color:var(--text);font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,"PingFang SC","Noto Sans SC",sans-serif;display:flex}
+  aside{width:224px;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 10px;flex:none}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;padding:4px 8px 18px}
+  .brand i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#0870E4,#5D93F1);display:inline-block}
+  .nav{display:flex;flex-direction:column;gap:3px;flex:1}
+  .nav button{background:transparent;border:1px solid transparent;color:var(--sub);text-align:left;padding:9px 12px;border-radius:10px;font:inherit;font-size:13.5px;cursor:pointer}
+  .nav button:hover{background:var(--surface);color:var(--text)}
+  .nav button.active{background:var(--surface);color:var(--text);border-color:var(--border)}
+  .side-foot{border-top:1px solid var(--border);padding-top:10px}
+  .ghost{background:transparent;border:1px solid var(--border);color:var(--sub);border-radius:9px;padding:7px 10px;font-size:12px;cursor:pointer;width:100%}
+  .ghost:hover{color:var(--text);border-color:var(--raised)}
+  main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:auto}
+  header{padding:18px 26px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--sub);font-size:12px}
+  .spacer{flex:1}
+  .content{padding:24px 26px 48px;max-width:1180px;width:100%}
+  .tab{display:none}
+  .tab.active{display:block}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:18px}
+  .card h2{margin:0 0 4px;font-size:14px}
+  .card p.hint{color:var(--sub);font-size:12.5px;margin:0 0 14px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  input[type=text],input[type=password],input[type=url],textarea,select{background:var(--surface);border:1px solid rgba(255,255,255,.173);color:var(--text);border-radius:9px;padding:8px 11px;font:inherit;font-size:13px;outline:none;min-width:0}
+  input:focus,textarea:focus,select:focus{border-color:var(--accent)}
+  textarea{resize:vertical;min-height:84px;width:100%}
+  label.field{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--sub);margin-bottom:12px}
+  .btn{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+  .btn:hover{background:var(--accent-pressed)}
+  .btn:disabled{opacity:.55;cursor:default}
+  .btn.secondary{background:transparent;border:1px solid var(--border);color:var(--text);font-weight:500}
+  .btn.secondary:hover{border-color:var(--raised)}
+  .btn.danger{background:transparent;border:1px solid var(--border);color:var(--red);font-weight:500}
+  .btn.small{padding:4px 9px;font-size:12px;border-radius:7px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{color:var(--sub);text-align:left;font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;padding:0 10px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+  td{padding:10px;border-bottom:1px solid var(--border);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  td.mono,th.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+  td.num{font-variant-numeric:tabular-nums;text-align:right}
+  th.num{text-align:right}
+  .empty{color:var(--sub);padding:18px 10px;font-size:13px}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;border-radius:999px;padding:2px 9px;border:1px solid var(--border);color:var(--sub)}
+  .pill.ok{color:var(--green-text);border-color:rgba(63,185,140,.35);background:rgba(63,185,140,.08)}
+  .pill.off{color:var(--red);border-color:rgba(225,70,94,.35);background:rgba(225,70,94,.08)}
+  .pill.warn{color:var(--amber);border-color:rgba(229,148,8,.35);background:rgba(229,148,8,.08)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+  .stat .label{color:var(--sub);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
+  .stat .value{font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:900px){.grid2{grid-template-columns:1fr}}
+  .toast{position:fixed;right:20px;bottom:20px;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transform:translateY(8px);transition:.18s;pointer-events:none;max-width:360px}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.err{border-color:rgba(225,70,94,.5);color:#ffb4bf}
+  .login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg);z-index:5;padding:20px}
+  .login-card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:26px}
+  .login-card h1{margin:0 0 4px;font-size:17px}
+  .login-card p{color:var(--sub);font-size:12.5px;margin:0 0 18px}
+  .login-card input{width:100%;margin-bottom:12px}
+  .login-card .btn{width:100%}
+  .hidden{display:none!important}
+  .ver-form{max-width:600px}
+  .switch{display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:18px}
+  .switch .t{font-size:13px;font-weight:600}
+  .switch .d{font-size:12px;color:var(--sub);margin-top:2px}
+  .checkbox{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin-bottom:12px}
+  .checkbox input{width:16px;height:16px;accent-color:var(--accent)}
+  .log{margin-top:14px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--sub);white-space:pre-wrap;background:var(--bg);border:1px solid var(--border);border-radius:10px;padding:10px 12px;display:none}
+  .log.show{display:block}
+  /* 实时指标条 */
+  .metrics-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:1px;background:var(--border);border-bottom:1px solid var(--border);flex:none}
+  .metric{background:var(--panel);padding:10px 18px}
+  .metric .label{color:var(--sub);font-size:11px;letter-spacing:.03em}
+  .metric .value{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:2px}
+  .metric .value small{font-size:11px;font-weight:400;color:var(--sub);margin-left:4px}
+  /* 图表 */
+  .chart-card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:16px 18px;margin-bottom:18px;min-width:0}
+  .chart-card h3{margin:0 0 2px;font-size:13.5px;font-weight:600}
+  .chart-card .hint{color:var(--sub);font-size:12px;margin:0 0 10px}
+  .chart-box svg{width:100%;height:auto;display:block;overflow:visible}
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media (max-width:900px){.chart-grid{grid-template-columns:1fr}}
+  /* 分页 */
+  .pager{display:flex;align-items:center;gap:10px;justify-content:flex-end;margin-top:12px}
+  .pager .info{color:var(--sub);font-size:12px}
+</style>
+</head>
+<body>
+<div class="login" id="loginView">
+  <form class="login-card" id="loginForm">
+    <div class="brand" style="padding:0 0 16px"><i></i> TNT Admin</div>
+    <h1>管理控制台 Admin console</h1>
+    <p>输入管理员令牌以管理用户、遥测、版本与推送。Enter the admin token to manage users, telemetry, versions and push.</p>
+    <input type="password" id="loginToken" placeholder="管理员令牌 / Admin token" autocomplete="current-password" required/>
+    <button class="btn" type="submit" id="loginBtn">登录 Sign in</button>
+  </form>
+</div>
+
+<div id="appView" class="hidden" style="display:flex;width:100%;height:100%">
+  <aside>
+    <div class="brand"><i></i> TNT Admin</div>
+    <nav class="nav" id="nav">
+      <button data-tab="users" class="active">用户 Users</button>
+      <button data-tab="telemetry">遥测 Telemetry</button>
+      <button data-tab="versions">版本 Versions</button>
+      <button data-tab="push">推送 Push</button>
+    </nav>
+    <div class="side-foot">
+      <a class="ghost" href="/" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">返回站点 Back to site</a>
+      <button class="ghost" id="logoutBtn">退出登录 Sign out</button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <h1 id="pageTitle">用户 Users</h1>
+      <span class="sub" id="pageSub"></span>
+      <span class="spacer"></span>
+      <span class="pill" id="serverBadge">已连接 Connected</span>
+    </header>
+    <!-- 实时指标条：来自 /api/admin/metrics -->
+    <div class="metrics-strip" id="metricsStrip">
+      <div class="metric"><div class="label">用户 Users</div><div class="value" id="metricUsers">—</div></div>
+      <div class="metric"><div class="label">会话 Sessions</div><div class="value" id="metricSessions">—</div></div>
+      <div class="metric"><div class="label">遥测批次 Batches</div><div class="value" id="metricBatches">—</div></div>
+      <div class="metric"><div class="label">待发推送 Pending push</div><div class="value" id="metricPending">—</div></div>
+      <div class="metric"><div class="label">已发推送 Dispatched</div><div class="value" id="metricDispatched">—</div></div>
+      <div class="metric"><div class="label">运行时间 Uptime</div><div class="value" id="metricUptime">—</div></div>
+    </div>
+    <div class="content">
+      <section class="tab active" id="tab-users">
+        <div class="card">
+          <div class="row" style="margin-bottom:14px">
+            <input type="text" id="userSearch" placeholder="搜索邮箱、姓名或套餐 / Search email, name or plan" style="flex:1;min-width:220px"/>
+            <button class="btn secondary" id="userRefresh">搜索 Search</button>
+            <button class="btn secondary" id="userExport">导出 CSV Export CSV</button>
+          </div>
+          <div style="overflow:auto">
+            <table>
+              <thead><tr><th>邮箱 Email</th><th>姓名 Name</th><th>套餐 Plan</th><th>状态 Status</th><th>注册时间 Registered</th><th></th></tr></thead>
+              <tbody id="userRows"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="userEmpty" hidden>未找到用户 / No users found.</div>
+          <div class="pager">
+            <span class="info" id="userPageInfo">—</span>
+            <button class="btn small secondary" id="userPrev">上一页 Prev</button>
+            <button class="btn small secondary" id="userNext">下一页 Next</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-telemetry">
+        <div class="switch">
+          <div>
+            <div class="t">遥测采集 Telemetry ingestion</div>
+            <div class="d" id="telemetryState">检查中… / Checking…</div>
+          </div>
+          <button class="btn" id="telemetryToggle">切换 Toggle</button>
+        </div>
+        <div class="stats" id="telemetryStats"></div>
+
+        <!-- 用量图表：纯内联 SVG，不依赖外部库 -->
+        <div class="chart-grid">
+          <div class="chart-card">
+            <h3>每日请求量 Requests by day</h3>
+            <p class="hint">按天汇总的请求次数 / Daily request totals.</p>
+            <div class="chart-box" id="chartRequests"></div>
+          </div>
+          <div class="chart-card">
+            <h3>每日 Tokens Daily tokens</h3>
+            <p class="hint">输入与输出 tokens 趋势 / Tokens in and out by day.</p>
+            <div class="chart-box" id="chartTokens"></div>
+          </div>
+          <div class="chart-card">
+            <h3>Top Agents 代理排行</h3>
+            <p class="hint">按总 tokens 排序 / Ranked by total tokens.</p>
+            <div class="chart-box" id="chartAgents"></div>
+          </div>
+          <div class="chart-card">
+            <h3>Top Models 模型排行</h3>
+            <p class="hint">按总 tokens 排序 / Ranked by total tokens.</p>
+            <div class="chart-box" id="chartModels"></div>
+          </div>
+          <div class="chart-card">
+            <h3>OS 分布 OS split</h3>
+            <p class="hint">设备平台占比 / Device platform share.</p>
+            <div class="chart-box" id="chartOS"></div>
+          </div>
+          <div class="chart-card">
+            <h3>会话 Sessions</h3>
+            <p class="hint">当前活跃会话与全部会话 / Current active vs total sessions.</p>
+            <div class="chart-box" id="chartSessions"></div>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div class="card"><h2>按 Agent By Agent</h2><p class="hint">仅聚合计数，不暴露原始批次。Aggregated counters only — no raw batches are exposed.</p>
+            <div style="overflow:auto"><table><thead><tr><th>Agent</th><th class="num">条目 Entries</th><th class="num">请求 Requests</th><th class="num">Tokens In</th><th class="num">Tokens Out</th></tr></thead><tbody id="agentRows"></tbody></table></div>
+          </div>
+          <div class="card"><h2>按模型 By Model</h2><p class="hint">每个模型 ID 的 token 用量。Token usage per model id.</p>
+            <div style="overflow:auto"><table><thead><tr><th>Model</th><th class="num">条目 Entries</th><th class="num">请求 Requests</th><th class="num">Tokens In</th><th class="num">Tokens Out</th></tr></thead><tbody id="modelRows"></tbody></table></div>
+          </div>
+          <div class="card"><h2>按系统 By OS</h2><p class="hint">设备平台分布。Device platform distribution.</p>
+            <div style="overflow:auto"><table><thead><tr><th>OS</th><th class="num">条目 Entries</th><th class="num">请求 Requests</th><th class="num">Tokens In</th><th class="num">Tokens Out</th></tr></thead><tbody id="osRows"></tbody></table></div>
+          </div>
+          <div class="card"><h2>按天 By Day</h2><p class="hint">每日用量汇总。Daily usage totals.</p>
+            <div style="overflow:auto"><table><thead><tr><th>日期 Day</th><th class="num">条目 Entries</th><th class="num">请求 Requests</th><th class="num">Tokens In</th><th class="num">Tokens Out</th></tr></thead><tbody id="dayRows"></tbody></table></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-versions">
+        <div class="card ver-form">
+          <h2>应用版本 App version</h2>
+          <p class="hint">发布到公开接口 <code>GET /api/version</code>。Published on the public <code>GET /api/version</code> endpoint.</p>
+          <form id="versionForm">
+            <label class="field">版本号 Version<input type="text" id="verVersion" placeholder="0.1.0" required/></label>
+            <label class="field">发布通道 Channel
+              <select id="verChannel">
+                <option value="stable">stable 正式版</option>
+                <option value="beta">beta 测试版</option>
+                <option value="nightly">nightly 每夜版</option>
+              </select>
+            </label>
+            <label class="field">下载地址 Download URL<input type="url" id="verUrl" placeholder="https://example.com/download"/></label>
+            <label class="field">更新说明 Release notes<textarea id="verNotes" placeholder="此版本更新了什么 / What changed in this release"></textarea></label>
+            <label class="checkbox"><input type="checkbox" id="verForce"/> 强制更新 Force update</label>
+            <div class="row">
+              <button class="btn" type="submit">保存版本 Save version</button>
+              <button class="btn secondary" type="button" id="verReload">重新加载 Reload</button>
+            </div>
+            <div class="log" id="verLog"></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-push">
+        <div class="card">
+          <h2>已注册设备 Registered devices</h2>
+          <p class="hint">通过配对接口注册的设备。Devices registered through the pairing API.</p>
+          <div style="overflow:auto">
+            <table>
+              <thead><tr><th>设备 ID Device ID</th><th>名称 Name</th><th>平台 Platform</th><th>最近活跃 Last active</th></tr></thead>
+              <tbody id="pushDeviceRows"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="pushDeviceEmpty" hidden>暂无注册设备 / No devices registered yet.</div>
+          <div class="row" style="margin-top:12px"><button class="btn secondary" id="pushRefresh">刷新设备 Refresh devices</button></div>
+        </div>
+        <div class="card">
+          <h2>待发推送队列 Push queue</h2>
+          <p class="hint">队列记录保存在 <code>data/push-queue.jsonl</code>；此处的派发仅标记状态，不调用外部推送服务。Dispatch only flips status; no external provider call is made.</p>
+          <div class="row" style="margin-bottom:12px">
+            <button class="btn" id="pushDispatchAll">全部派发 Dispatch all</button>
+            <button class="btn secondary" id="pushQueueRefresh">刷新队列 Refresh queue</button>
+            <span class="pill" id="pushQueueCount">0 待发</span>
+          </div>
+          <div style="overflow:auto">
+            <table>
+              <thead><tr><th>ID</th><th>标题 Title</th><th>目标 Target</th><th>事件 Event</th><th>创建时间 Created</th><th></th></tr></thead>
+              <tbody id="pushQueueRows"></tbody>
+            </table>
+          </div>
+          <div class="empty" id="pushQueueEmpty" hidden>队列为空 / Queue is empty.</div>
+        </div>
+        <div class="card">
+          <h2>发送测试推送 Send test push</h2>
+          <p class="hint">测试消息记录在 <code>data/push.jsonl</code>。Test messages are recorded in <code>data/push.jsonl</code>.</p>
+          <div class="row">
+            <label class="field" style="flex:1;min-width:160px">目标设备 Target device
+              <select id="pushDevice"></select>
+            </label>
+            <label class="field" style="flex:1;min-width:160px">平台 Platform
+              <input type="text" id="pushPlatform" placeholder="all"/>
+            </label>
+          </div>
+          <label class="field">标题 Title<input type="text" id="pushTitle" placeholder="TNT test"/></label>
+          <label class="field">内容 Message<textarea id="pushBody" placeholder="来自管理控制台的测试通知 / Test notification from admin console"></textarea></label>
+          <button class="btn" id="pushSend">发送测试推送 Send test push</button>
+          <div class="log" id="pushLog"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var token = localStorage.getItem('bz-admin-token') || '';
+  var users = [];
+  var summary = null;
+  var timeseries = null;
+  var userPage = 1;
+  var pageSize = 10;
+  var metricsTimer = null;
+  var CHART_COLORS = ['#0870E4','#77CDA8','#E59408','#8F6BFF','#E1465E','#5D93F1','#13BF86','#C68446'];
+
+  var $ = function(id){ return document.getElementById(id); };
+  function esc(v){
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function num(v){ return Number(v || 0).toLocaleString(); }
+  function fmtDate(sec){
+    if(!sec) return '—';
+    var d = new Date(sec * 1000);
+    if(isNaN(d.getTime())) return '—';
+    return d.toLocaleString();
+  }
+  // 紧凑数字格式：1234 -> 1.2k
+  function fmtCompact(v){
+    v = Number(v || 0);
+    var abs = Math.abs(v);
+    if(abs >= 1e9) return (v / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+    if(abs >= 1e6) return (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
+    if(abs >= 1e3) return (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
+    return String(Math.round(v));
+  }
+  // 运行时长：秒 -> 天/时/分
+  function fmtUptime(sec){
+    sec = Number(sec || 0);
+    var d = Math.floor(sec / 86400);
+    var h = Math.floor((sec % 86400) / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    if(d > 0) return d + '天 ' + h + '时';
+    if(h > 0) return h + '时 ' + m + '分';
+    return m + '分 ' + Math.floor(sec % 60) + '秒';
+  }
+  // 取整到 1/2/5/10 的刻度上限
+  function niceMax(v){
+    if(v <= 0) return 1;
+    var exp = Math.floor(Math.log10(v));
+    var base = Math.pow(10, exp);
+    var n = v / base;
+    var m = n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10;
+    return m * base;
+  }
+  function shortLabel(v){
+    v = String(v == null ? '' : v);
+    return v.length > 10 ? v.slice(0, 9) + '…' : v;
+  }
+  function emptyChart(msg){
+    return '<div class="empty">' + esc(msg || '暂无数据 / No data yet.') + '</div>';
+  }
+
+  // 绘图：竖向柱状图（按日请求量）
+  function barChartSvg(rows, labelKey, valueKey, color){
+    if(!rows || !rows.length) return emptyChart();
+    var W = 560, H = 210, padL = 48, padR = 12, padT = 14, padB = 34;
+    var innerW = W - padL - padR, innerH = H - padT - padB;
+    var maxVal = 0;
+    rows.forEach(function(r){ maxVal = Math.max(maxVal, Number(r[valueKey] || 0)); });
+    var max = niceMax(maxVal);
+    var step = innerW / rows.length;
+    var gap = Math.min(step * 0.22, 12);
+    var bw = Math.max(2, step - gap);
+    var parts = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">'];
+    for(var g = 0; g <= 4; g++){
+      var gy = padT + innerH - innerH * g / 4;
+      parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3 4" opacity="' + (g === 0 ? '0.9' : '0.4') + '"/>');
+      parts.push('<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--sub)">' + esc(fmtCompact(max * g / 4)) + '</text>');
+    }
+    var labelEvery = Math.max(1, Math.ceil(rows.length / 7));
+    rows.forEach(function(r, i){
+      var val = Number(r[valueKey] || 0);
+      var h = max > 0 ? innerH * val / max : 0;
+      var x = padL + i * step + gap / 2;
+      var y = padT + innerH - h;
+      parts.push('<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + Math.max(1, h).toFixed(1) + '" rx="2" fill="' + color + '"><title>' + esc(r[labelKey]) + ': ' + esc(num(val)) + '</title></rect>');
+      // 最后一个刻度仅在不会与前一标签重叠时显示
+      if(i % labelEvery === 0 || (i === rows.length - 1 && (rows.length - 1) % labelEvery === 0)){
+        parts.push('<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="10" fill="var(--sub)">' + esc(shortLabel(r[labelKey])) + '</text>');
+      }
+    });
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  // 绘图：折线 + 面积图（每日 tokens 输入/输出）
+  function lineChartSvg(rows, labelKey, series){
+    if(!rows || !rows.length) return emptyChart();
+    var W = 560, H = 210, padL = 48, padR = 12, padT = 14, padB = 34;
+    var innerW = W - padL - padR, innerH = H - padT - padB;
+    var maxVal = 0;
+    rows.forEach(function(r){
+      series.forEach(function(s){ maxVal = Math.max(maxVal, Number(r[s.key] || 0)); });
+    });
+    var max = niceMax(maxVal);
+    var parts = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">'];
+    for(var g = 0; g <= 4; g++){
+      var gy = padT + innerH - innerH * g / 4;
+      parts.push('<line x1="' + padL + '" y1="' + gy.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + gy.toFixed(1) + '" stroke="var(--border)" stroke-dasharray="3 4" opacity="' + (g === 0 ? '0.9' : '0.4') + '"/>');
+      parts.push('<text x="' + (padL - 7) + '" y="' + (gy + 3.5).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--sub)">' + esc(fmtCompact(max * g / 4)) + '</text>');
+    }
+    var xAt = function(i){
+      return rows.length === 1 ? padL + innerW / 2 : padL + innerW * i / (rows.length - 1);
+    };
+    var labelEvery = Math.max(1, Math.ceil(rows.length / 7));
+    rows.forEach(function(r, i){
+      if(i % labelEvery === 0 || (i === rows.length - 1 && (rows.length - 1) % labelEvery === 0)){
+        parts.push('<text x="' + xAt(i).toFixed(1) + '" y="' + (H - 12) + '" text-anchor="middle" font-size="10" fill="var(--sub)">' + esc(shortLabel(r[labelKey])) + '</text>');
+      }
+    });
+    series.forEach(function(s){
+      var pts = rows.map(function(r, i){
+        var y = padT + innerH - innerH * (Number(r[s.key] || 0) / max);
+        return [xAt(i), y];
+      });
+      var d = pts.map(function(p, i){ return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+      if(pts.length > 1){
+        var baseY = padT + innerH;
+        parts.push('<path d="' + d + ' L ' + pts[pts.length - 1][0].toFixed(1) + ' ' + baseY + ' L ' + pts[0][0].toFixed(1) + ' ' + baseY + ' Z" fill="' + s.color + '" opacity="0.12"/>');
+      }
+      parts.push('<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="2" stroke-linejoin="round"/>');
+      pts.forEach(function(p, i){
+        parts.push('<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3" fill="' + s.color + '"><title>' + esc(rows[i][labelKey]) + ' ' + esc(s.label) + ': ' + esc(num(rows[i][s.key])) + '</title></circle>');
+      });
+    });
+    // 图例
+    var lx = padL;
+    series.forEach(function(s){
+      parts.push('<rect x="' + lx + '" y="4" width="9" height="9" rx="2" fill="' + s.color + '"/>');
+      parts.push('<text x="' + (lx + 13) + '" y="12" font-size="10" fill="var(--sub)">' + esc(s.label) + '</text>');
+      lx += 20 + s.label.length * 6.5;
+    });
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  // 绘图：横向条形图（Top 排行 / 会话）
+  function hbarsSvg(rows, labelKey, valueKey, color){
+    if(!rows || !rows.length) return emptyChart();
+    var W = 560, rowH = 34, padT = 8, padB = 8;
+    var H = rows.length * rowH + padT + padB;
+    var labelW = 140, valW = 68, innerW = W - labelW - valW - 20;
+    var maxVal = 0;
+    rows.forEach(function(r){ maxVal = Math.max(maxVal, Number(r[valueKey] || 0)); });
+    var max = niceMax(maxVal);
+    var parts = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">'];
+    rows.forEach(function(r, i){
+      var val = Number(r[valueKey] || 0);
+      var y = padT + i * rowH;
+      var bw = max > 0 ? innerW * val / max : 0;
+      var c = r.color || color;
+      parts.push('<text x="' + (labelW - 10) + '" y="' + (y + 18) + '" text-anchor="end" font-size="11.5" fill="var(--text)">' + esc(shortLabel(r[labelKey])) + '<title>' + esc(r[labelKey]) + '</title></text>');
+      parts.push('<rect x="' + labelW + '" y="' + (y + 6) + '" width="' + innerW + '" height="14" rx="4" fill="var(--surface)"/>');
+      parts.push('<rect x="' + labelW + '" y="' + (y + 6) + '" width="' + Math.max(1, bw).toFixed(1) + '" height="14" rx="4" fill="' + c + '"><title>' + esc(r[labelKey]) + ': ' + esc(num(val)) + '</title></rect>');
+      parts.push('<text x="' + (W - 6) + '" y="' + (y + 18) + '" text-anchor="end" font-size="11.5" fill="var(--sub)">' + esc(fmtCompact(val)) + '</text>');
+    });
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  // 绘图：环形图（OS 分布）
+  function donutSvg(rows, labelKey, valueKey){
+    if(!rows || !rows.length) return emptyChart();
+    var total = 0;
+    rows.forEach(function(r){ total += Number(r[valueKey] || 0); });
+    if(total <= 0) return emptyChart();
+    var W = 560, H = 168, cx = 84, cy = 84, r = 54, circ = 2 * Math.PI * r;
+    var parts = ['<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">'];
+    parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="var(--surface)" stroke-width="18"/>');
+    var offset = 0;
+    rows.forEach(function(row, i){
+      var val = Number(row[valueKey] || 0);
+      var frac = total > 0 ? val / total : 0;
+      var color = CHART_COLORS[i % CHART_COLORS.length];
+      if(frac > 0){
+        parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="18" stroke-dasharray="' + (frac * circ * 0.999).toFixed(2) + ' ' + circ.toFixed(2) + '" stroke-dashoffset="' + (-offset * circ).toFixed(2) + '" transform="rotate(-90 ' + cx + ' ' + cy + ')"><title>' + esc(row[labelKey]) + ': ' + esc(num(val)) + ' (' + (frac * 100).toFixed(1) + '%)</title></circle>');
+      }
+      offset += frac;
+    });
+    parts.push('<text x="' + cx + '" y="' + (cy + 2) + '" text-anchor="middle" font-size="12" fill="var(--sub)">总请求 Total</text>');
+    parts.push('<text x="' + cx + '" y="' + (cy + 19) + '" text-anchor="middle" font-size="13" font-weight="600" fill="var(--text)">' + esc(fmtCompact(total)) + '</text>');
+    rows.forEach(function(row, i){
+      var val = Number(row[valueKey] || 0);
+      var frac = total > 0 ? val / total : 0;
+      var y = 26 + i * 24;
+      if(y > H - 10) return;
+      var color = CHART_COLORS[i % CHART_COLORS.length];
+      parts.push('<rect x="190" y="' + (y - 9) + '" width="10" height="10" rx="3" fill="' + color + '"/>');
+      parts.push('<text x="207" y="' + (y + 1) + '" font-size="12" fill="var(--text)">' + esc(shortLabel(row[labelKey])) + '</text>');
+      parts.push('<text x="' + (W - 8) + '" y="' + (y + 1) + '" text-anchor="end" font-size="12" fill="var(--sub)">' + esc(fmtCompact(val)) + ' · ' + (frac * 100).toFixed(0) + '%</text>');
+    });
+    parts.push('</svg>');
+    return parts.join('');
+  }
+
+  var toastTimer = null;
+  function toast(msg, isErr){
+    var el = $('toast');
+    el.textContent = msg;
+    el.className = 'toast show' + (isErr ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ el.className = 'toast'; }, 2600);
+  }
+
+  async function api(path, opts){
+    opts = opts || {};
+    var headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
+    if(token) headers['Authorization'] = 'Bearer ' + token;
+    var res = await fetch(path, Object.assign({}, opts, {headers: headers}));
+    var data = {};
+    try { data = await res.json(); } catch(e) {}
+    if(res.status === 401){
+      signOut();
+      throw new Error('会话已过期，请重新登录 / Session expired, please sign in again.');
+    }
+    if(!res.ok) throw new Error(data.error || ('请求失败 Request failed (' + res.status + ')'));
+    return data;
+  }
+
+  function signOut(){
+    token = '';
+    localStorage.removeItem('bz-admin-token');
+    if(metricsTimer){ clearInterval(metricsTimer); metricsTimer = null; }
+    $('loginToken').value = '';
+    $('loginView').classList.remove('hidden');
+    $('appView').classList.add('hidden');
+  }
+
+  function showApp(){
+    $('loginView').classList.add('hidden');
+    $('appView').classList.remove('hidden');
+    loadUsers();
+    loadMetrics();
+    if(!metricsTimer){
+      // 实时指标条每 15 秒刷新一次
+      metricsTimer = setInterval(loadMetrics, 15000);
+    }
+  }
+
+  // 实时指标条
+  async function loadMetrics(){
+    try {
+      var m = await api('/api/admin/metrics');
+      $('metricUsers').textContent = num(m.totalUsers);
+      $('metricSessions').innerHTML = num(m.activeSessions) + '<small>/ ' + num(m.totalSessions) + ' 活跃</small>';
+      $('metricBatches').textContent = num(m.telemetryBatches);
+      $('metricPending').textContent = num(m.pushesPending);
+      $('metricDispatched').textContent = num(m.pushesDispatched);
+      $('metricUptime').textContent = fmtUptime(m.uptimeSeconds != null ? m.uptimeSeconds : m.uptime);
+      $('serverBadge').textContent = '已连接 Connected';
+      $('serverBadge').className = 'pill ok';
+    } catch(err){
+      $('serverBadge').textContent = '连接中断 Offline';
+      $('serverBadge').className = 'pill off';
+    }
+  }
+
+  $('loginForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    var btn = $('loginBtn');
+    btn.disabled = true;
+    try {
+      var value = $('loginToken').value.trim();
+      var res = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({token: value})
+      });
+      var data = await res.json().catch(function(){ return {}; });
+      if(!res.ok) throw new Error(data.error || '管理员令牌无效 / Invalid admin token');
+      token = data.token || value;
+      localStorage.setItem('bz-admin-token', token);
+      $('loginToken').value = '';
+      showApp();
+    } catch(err){
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('logoutBtn').addEventListener('click', signOut);
+
+  var tabs = {users: '用户 Users', telemetry: '遥测 Telemetry', versions: '版本 Versions', push: '推送 Push'};
+  var subtitles = {
+    users: '注册账号与访问控制 / Registered accounts and access control',
+    telemetry: '聚合用量与图表 / Aggregated usage counters and charts',
+    versions: '最新版本元数据 / Latest release metadata',
+    push: '设备注册、推送队列与测试通知 / Device registry, queue and test notifications'
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function(btn){
+    btn.addEventListener('click', function(){
+      var tab = btn.getAttribute('data-tab');
+      Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function(b){
+        b.classList.toggle('active', b === btn);
+      });
+      Object.keys(tabs).forEach(function(k){
+        $('tab-' + k).classList.toggle('active', k === tab);
+      });
+      $('pageTitle').textContent = tabs[tab];
+      $('pageSub').textContent = subtitles[tab];
+      if(tab === 'users') loadUsers();
+      if(tab === 'telemetry') loadTelemetry();
+      if(tab === 'versions') loadVersion();
+      if(tab === 'push'){ loadPushDevices(); loadPushQueue(); }
+    });
+  });
+
+  // 用户列表：支持搜索与分页
+  function filteredUsers(){
+    var q = $('userSearch').value.trim().toLowerCase();
+    return users.filter(function(u){
+      if(!q) return true;
+      return ((u.email||'') + ' ' + (u.name||'') + ' ' + (u.plan||'')).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function renderUsers(){
+    var list = filteredUsers();
+    var pages = Math.max(1, Math.ceil(list.length / pageSize));
+    if(userPage > pages) userPage = pages;
+    if(userPage < 1) userPage = 1;
+    var start = (userPage - 1) * pageSize;
+    var slice = list.slice(start, start + pageSize);
+    var rows = $('userRows');
+    rows.innerHTML = slice.map(function(u){
+      var status = u.disabled
+        ? '<span class="pill off">已禁用 Disabled</span>'
+        : '<span class="pill ok">正常 Active</span>';
+      return '<tr>' +
+        '<td class="mono">' + esc(u.email) + '</td>' +
+        '<td>' + esc(u.name) + '</td>' +
+        '<td>' + esc(u.plan) + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td>' + esc(fmtDate(u.createdAt)) + '</td>' +
+        '<td style="text-align:right;white-space:nowrap">' +
+          '<button class="btn small secondary" data-action="toggle" data-email="' + esc(u.email) + '" data-disabled="' + (u.disabled ? '1' : '0') + '">' + (u.disabled ? '启用 Enable' : '禁用 Disable') + '</button> ' +
+          '<button class="btn small danger" data-action="delete" data-email="' + esc(u.email) + '">删除 Delete</button>' +
+        '</td></tr>';
+    }).join('');
+    $('userEmpty').hidden = list.length > 0;
+    $('userPrev').disabled = userPage <= 1;
+    $('userNext').disabled = userPage >= pages;
+    var from = list.length ? start + 1 : 0;
+    var to = Math.min(start + pageSize, list.length);
+    $('userPageInfo').textContent = '第 ' + userPage + ' / ' + pages + ' 页 · 显示 ' + from + '-' + to + ' / 共 ' + list.length + ' 位用户 (Page ' + userPage + '/' + pages + ')';
+    $('pageSub').textContent = list.length + ' 位用户 / user' + (list.length === 1 ? '' : 's');
+  }
+
+  async function loadUsers(){
+    var q = $('userSearch').value.trim();
+    try {
+      var data = await api('/api/admin/users' + (q ? '?q=' + encodeURIComponent(q) : ''));
+      users = data.users || [];
+      renderUsers();
+    } catch(err){ toast(err.message, true); }
+  }
+
+  $('userSearch').addEventListener('input', function(){
+    userPage = 1;
+    clearTimeout($('userSearch')._t);
+    $('userSearch')._t = setTimeout(loadUsers, 180);
+  });
+  $('userRefresh').addEventListener('click', function(){ userPage = 1; loadUsers(); });
+  $('userPrev').addEventListener('click', function(){ if(userPage > 1){ userPage--; renderUsers(); } });
+  $('userNext').addEventListener('click', function(){ userPage++; renderUsers(); });
+  $('userExport').addEventListener('click', function(){
+    // 导出当前筛选后的全部用户（不只是当前页）
+    var list = filteredUsers();
+    if(!list.length){ toast('没有可导出的用户 / No users to export', true); return; }
+    var col = ['email','name','plan','disabled','createdAt'];
+    var csv = [col.join(',')].concat(list.map(function(u){
+      return col.map(function(k){
+        var v = u[k];
+        if(k === 'createdAt') v = v ? new Date(v * 1000).toISOString() : '';
+        v = String(v == null ? '' : v);
+        return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+      }).join(',');
+    })).join('\n');
+    var blob = new Blob([csv], {type:'text/csv'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'barezen-users.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $('userRows').addEventListener('click', async function(e){
+    var btn = e.target.closest('button[data-action]');
+    if(!btn) return;
+    var email = btn.getAttribute('data-email');
+    var action = btn.getAttribute('data-action');
+    try {
+      if(action === 'toggle'){
+        var disable = btn.getAttribute('data-disabled') === '0';
+        await api('/api/admin/users/disable', {
+          method: 'POST',
+          body: JSON.stringify({email: email, disabled: disable})
+        });
+        toast((disable ? '已禁用 Disabled ' : '已启用 Enabled ') + email);
+      } else if(action === 'delete'){
+        if(!confirm('确定删除用户 ' + email + '？此操作不可撤销。Delete user ' + email + '? This cannot be undone.')) return;
+        await api('/api/admin/users/' + encodeURIComponent(email), {method: 'DELETE'});
+        toast('已删除 Deleted ' + email);
+      }
+      await loadUsers();
+      await loadMetrics();
+    } catch(err){ toast(err.message, true); }
+  });
+
+  // 遥测
+  function dimRows(id, field, rows){
+    var el = $(id);
+    if(!rows || !rows.length){
+      el.innerHTML = '<tr><td colspan="5" class="empty">暂无数据 / No data yet.</td></tr>';
+      return;
+    }
+    el.innerHTML = rows.map(function(r){
+      return '<tr>' +
+        '<td class="mono">' + esc(r[field]) + '</td>' +
+        '<td class="num">' + num(r.count) + '</td>' +
+        '<td class="num">' + num(r.requests) + '</td>' +
+        '<td class="num">' + num(r.tokensIn) + '</td>' +
+        '<td class="num">' + num(r.tokensOut) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  function renderTelemetry(){
+    if(!summary) return;
+    $('telemetryState').textContent = summary.enabled
+      ? '正在接收客户端上报。Accepting reports from clients.'
+      : '已暂停 — 客户端收到禁用状态且不存储批次。Paused — clients receive disabled and no batches are stored.';
+    $('telemetryState').style.color = summary.enabled ? 'var(--green-text)' : 'var(--red)';
+    $('telemetryToggle').textContent = summary.enabled ? '暂停采集 Pause ingestion' : '恢复采集 Resume ingestion';
+    $('telemetryToggle').className = 'btn' + (summary.enabled ? ' danger' : '');
+    var t = summary.totals || {};
+    var stats = [
+      ['批次 Batches', t.batches],
+      ['条目 Entries', t.entries],
+      ['请求 Requests', t.requests],
+      ['Tokens In', t.tokensIn],
+      ['Tokens Out', t.tokensOut],
+      ['安装数 Installations', t.installations]
+    ];
+    $('telemetryStats').innerHTML = stats.map(function(s){
+      return '<div class="stat"><div class="label">' + esc(s[0]) + '</div><div class="value">' + esc(num(s[1])) + '</div></div>';
+    }).join('');
+    dimRows('agentRows', 'agentId', summary.byAgent);
+    dimRows('modelRows', 'modelId', summary.byModel);
+    dimRows('osRows', 'os', summary.byOS);
+    dimRows('dayRows', 'day', summary.byDay);
+  }
+
+  function renderTimeseries(){
+    if(!timeseries) return;
+    var series = timeseries.series || [];
+    $('chartRequests').innerHTML = barChartSvg(series, 'day', 'requests', 'var(--accent)');
+    $('chartTokens').innerHTML = lineChartSvg(series, 'day', [
+      {key: 'tokensIn', label: 'Tokens In', color: '#0870E4'},
+      {key: 'tokensOut', label: 'Tokens Out', color: '#77CDA8'}
+    ]);
+    var agents = (timeseries.topAgents || []).map(function(r){
+      return {agentId: r.agentId, tokens: r.tokens != null ? r.tokens : (r.tokensIn + r.tokensOut)};
+    });
+    $('chartAgents').innerHTML = hbarsSvg(agents, 'agentId', 'tokens', 'var(--accent)');
+    var models = (timeseries.topModels || []).map(function(r){
+      return {modelId: r.modelId, tokens: r.tokens != null ? r.tokens : (r.tokensIn + r.tokensOut)};
+    });
+    $('chartModels').innerHTML = hbarsSvg(models, 'modelId', 'tokens', '#8F6BFF');
+    $('chartOS').innerHTML = donutSvg(timeseries.osSplit || [], 'os', 'requests');
+    var sess = timeseries.sessions || {};
+    var srows = [
+      {name: '活跃 Active', value: sess.active || 0, color: '#0870E4'},
+      {name: '全部 Total', value: sess.total || 0, color: '#3E4147'}
+    ];
+    $('chartSessions').innerHTML = hbarsSvg(srows, 'name', 'value', 'var(--accent)');
+  }
+
+  async function loadTelemetry(){
+    try {
+      var results = await Promise.all([
+        api('/api/admin/telemetry/summary'),
+        api('/api/admin/telemetry/timeseries')
+      ]);
+      summary = results[0];
+      timeseries = results[1];
+      renderTelemetry();
+      renderTimeseries();
+    } catch(err){ toast(err.message, true); }
+  }
+
+  $('telemetryToggle').addEventListener('click', async function(){
+    if(!summary) return;
+    var btn = this;
+    btn.disabled = true;
+    try {
+      await api('/api/admin/telemetry/toggle', {
+        method: 'POST',
+        body: JSON.stringify({enabled: !summary.enabled})
+      });
+      toast(summary.enabled ? '遥测已暂停 Telemetry paused' : '遥测已恢复 Telemetry resumed');
+      await loadTelemetry();
+    } catch(err){ toast(err.message, true); }
+    finally { btn.disabled = false; }
+  });
+
+  // 版本
+  async function loadVersion(){
+    try {
+      var v = await api('/api/admin/version');
+      $('verVersion').value = v.version || '';
+      $('verChannel').value = v.channel || 'stable';
+      $('verUrl').value = v.downloadUrl || '';
+      $('verNotes').value = v.notes || '';
+      $('verForce').checked = !!v.forceUpdate;
+      var log = $('verLog');
+      var lines = [];
+      if(v.updatedAt) lines.push('最后更新 Last updated: ' + fmtDate(v.updatedAt));
+      if(v.channel) lines.push('发布通道 Channel: ' + v.channel);
+      if(lines.length){
+        log.textContent = lines.join('\n');
+        log.classList.add('show');
+      } else {
+        log.classList.remove('show');
+      }
+    } catch(err){ toast(err.message, true); }
+  }
+  $('verReload').addEventListener('click', loadVersion);
+  $('versionForm').addEventListener('submit', async function(e){
+    e.preventDefault();
+    try {
+      var payload = {
+        version: $('verVersion').value.trim(),
+        channel: $('verChannel').value,
+        downloadUrl: $('verUrl').value.trim(),
+        notes: $('verNotes').value,
+        forceUpdate: $('verForce').checked
+      };
+      var data = await api('/api/admin/version', {method: 'POST', body: JSON.stringify(payload)});
+      toast('已保存版本 Saved version ' + (data.version && data.version.version || payload.version));
+      await loadVersion();
+    } catch(err){ toast(err.message, true); }
+  });
+
+  // 推送
+  async function loadPushDevices(){
+    try {
+      var data = await api('/api/admin/push/devices');
+      var list = data.devices || [];
+      $('pushDeviceRows').innerHTML = list.map(function(d){
+        return '<tr>' +
+          '<td class="mono">' + esc(d.deviceId) + '</td>' +
+          '<td>' + esc(d.displayName) + '</td>' +
+          '<td>' + esc(d.platform) + '</td>' +
+          '<td>' + esc(fmtDate(d.lastActiveAt)) + '</td>' +
+          '</tr>';
+      }).join('');
+      $('pushDeviceEmpty').hidden = list.length > 0;
+      var sel = $('pushDevice');
+      sel.innerHTML = '<option value="">全部设备 All devices</option>' + list.map(function(d){
+        return '<option value="' + esc(d.deviceId) + '">' + esc(d.displayName) + ' (' + esc(d.deviceId) + ')</option>';
+      }).join('');
+    } catch(err){ toast(err.message, true); }
+  }
+
+  // 推送队列视图
+  async function loadPushQueue(){
+    try {
+      var data = await api('/api/admin/push/queue');
+      var list = data.queue || [];
+      $('pushQueueCount').textContent = list.length + ' 待发 pending';
+      $('pushDispatchAll').disabled = list.length === 0;
+      $('pushQueueRows').innerHTML = list.map(function(r){
+        var target = (r.deviceId || 'all') + ' / ' + (r.platform || 'all');
+        return '<tr>' +
+          '<td class="mono">' + esc(r.id) + '</td>' +
+          '<td>' + esc(r.title) + '<div class="hint" style="color:var(--sub);font-size:12px">' + esc(r.body) + '</div></td>' +
+          '<td class="mono">' + esc(target) + '</td>' +
+          '<td>' + esc(r.event || '—') + '</td>' +
+          '<td>' + esc(fmtDate(r.createdAt)) + '</td>' +
+          '<td style="text-align:right"><button class="btn small" data-dispatch="' + esc(r.id) + '">派发 Dispatch</button></td>' +
+          '</tr>';
+      }).join('');
+      $('pushQueueEmpty').hidden = list.length > 0;
+    } catch(err){ toast(err.message, true); }
+  }
+
+  async function dispatchPush(payload){
+    try {
+      var data = await api('/api/admin/push/dispatch', {method: 'POST', body: JSON.stringify(payload || {})});
+      toast('已派发 ' + num(data.dispatched) + ' 条，剩余 ' + num(data.remaining) + ' 条 / Dispatched ' + num(data.dispatched) + ', remaining ' + num(data.remaining));
+      await loadPushQueue();
+      await loadMetrics();
+    } catch(err){ toast(err.message, true); }
+  }
+
+  $('pushRefresh').addEventListener('click', loadPushDevices);
+  $('pushQueueRefresh').addEventListener('click', loadPushQueue);
+  $('pushDispatchAll').addEventListener('click', function(){ dispatchPush({}); });
+  $('pushQueueRows').addEventListener('click', function(e){
+    var btn = e.target.closest('button[data-dispatch]');
+    if(!btn) return;
+    dispatchPush({id: btn.getAttribute('data-dispatch')});
+  });
+  $('pushSend').addEventListener('click', async function(){
+    var btn = this;
+    btn.disabled = true;
+    try {
+      var payload = {
+        deviceId: $('pushDevice').value,
+        platform: $('pushPlatform').value.trim(),
+        title: $('pushTitle').value.trim(),
+        body: $('pushBody').value.trim()
+      };
+      var data = await api('/api/admin/push/test', {method: 'POST', body: JSON.stringify(payload)});
+      var rec = data.record || {};
+      var log = $('pushLog');
+      log.textContent = '已入队 Queued ' + (rec.id || '') + ' → ' + (rec.deviceId || 'all') + ' (' + (rec.platform || 'all') + ')\n' + (rec.title || '') + ': ' + (rec.body || '');
+      log.classList.add('show');
+      toast('测试推送已记录 Test push recorded');
+      await loadPushQueue();
+      await loadMetrics();
+    } catch(err){ toast(err.message, true); }
+    finally { btn.disabled = false; }
+  });
+
+  if(token){
+    api('/api/admin/users').then(function(data){
+      users = data.users || [];
+      showApp();
+      renderUsers();
+    }).catch(function(){ signOut(); });
+  }
+})();
+</script>
+</body>
+</html>

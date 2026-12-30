@@ -1,0 +1,31 @@
+# TNT 部署编排：包含服务端与可选的 PostgreSQL 存储后端。
+# 启用 PostgreSQL 时设置 BAREZEN_DATABASE_URL=postgres://barezen:barezen@127.0.0.1:5432/barezen?sslmode=disable。
+services:
+  acp-link:
+    image: acp-link:latest
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    ports:
+      - "8787:8787"
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: barezen
+      POSTGRES_USER: barezen
+      POSTGRES_PASSWORD: barezen
+    ports:
+      - "5432:5432"
+    volumes:
+      - barezen_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U barezen -d barezen"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  barezen_postgres_data:

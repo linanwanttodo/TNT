@@ -1,0 +1,41 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+  <path
+      android:pathData="M12.9,1H3.1C1.94,1 1,1.94 1,3.1V12.9C1,14.06 1.94,15 3.1,15H12.9C14.06,15 15,14.06 15,12.9V3.1C15,1.94 14.06,1 12.9,1Z">
+    <aapt:attr name="android:fillColor">
+      <gradient
+          android:startX="1"
+          android:startY="15"
+          android:endX="1"
+          android:endY="1"
+          android:type="linear">
+        <item android:offset="0" android:color="#FF1E73F2"/>
+        <item android:offset="1" android:color="#FF19D3FD"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+  <path
+      android:pathData="M12.899,1H8.503C7.923,2.345 6.884,4.544 6.84,8.749C6.839,8.785 6.846,8.821 6.859,8.855C6.873,8.889 6.893,8.919 6.918,8.945C6.944,8.971 6.974,8.991 7.008,9.005C7.041,9.019 7.077,9.026 7.113,9.025H8.719C8.755,9.025 8.791,9.033 8.824,9.047C8.857,9.061 8.888,9.082 8.913,9.108C8.938,9.134 8.958,9.164 8.971,9.198C8.984,9.232 8.99,9.268 8.989,9.304C8.949,11.216 9.125,13.127 9.512,15H12.899C13.456,15 13.991,14.779 14.384,14.385C14.778,13.991 14.999,13.457 14.999,12.9V3.1C14.999,2.543 14.778,2.009 14.384,1.615C13.991,1.221 13.456,1 12.899,1Z">
+    <aapt:attr name="android:fillColor">
+      <gradient
+          android:startX="6.84"
+          android:startY="15"
+          android:endX="6.84"
+          android:endY="1"
+          android:type="linear">
+        <item android:offset="0" android:color="#FFDBE9F4"/>
+        <item android:offset="1" android:color="#FFF7F6F6"/>
+      </gradient>
+    </aapt:attr>
+  </path>
+  <path
+      android:pathData="M11.144,5.074V6.004M4.883,5.074V6.004M12.085,10.029C10.988,11.087 9.524,11.678 8,11.678C6.476,11.678 5.012,11.087 3.915,10.029"
+      android:strokeWidth="0.546875"
+      android:fillColor="#00000000"
+      android:strokeColor="#000000"
+      android:strokeLineCap="round"/>
+</vector>
