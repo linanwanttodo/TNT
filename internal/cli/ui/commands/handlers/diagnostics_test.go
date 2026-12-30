@@ -110,6 +110,8 @@ func TestHandleDiagnostics(t *testing.T) {
 		fixture := setupDiagnosticsFixture(t)
 		fixture.writePlugin(t)
 		file := fixture.sampleFile(t)
+		previous := i18n.GetLocale()
+		t.Cleanup(func() { i18n.SetLocale(previous) })
 		i18n.SetLocale(i18n.LocaleZhCN)
 		result := HandleDiagnostics([]string{file})
 		if !strings.Contains(result.Output, "共 1 条诊断") || !strings.Contains(result.Output, "错误") {
