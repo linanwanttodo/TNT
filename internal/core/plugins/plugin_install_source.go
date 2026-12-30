@@ -7,21 +7,17 @@ package plugins
 import (
 	"archive/tar"
 	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -1035,78 +1031,24 @@ func EnsureGitCheckout(deps PluginInstallDeps, urls []string, target string, ref
 	return false, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": reason}))
 }
 
-// instInstallZipPlugin 下载、校验并解压 zip 插件包（32MB 下载 / 128MB 解压上限）。
+// instInstallZipPlugin 把 16.2 的来源对象转成 ZipPluginSource，复用 16.1 的 InstallZipPlugin。
 func instInstallZipPlugin(source map[string]any, target, pluginName string, deps PluginInstallDeps) error {
-	rawURL, _ := source["url"].(string)
-	sha, _ := source["sha256"].(string)
-	displayName := pluginName
-	parsed, err := url.Parse(rawURL)
-	if err != nil || parsed.Scheme != "https" || parsed.User != nil {
-		return errors.New(i18n.T("plugins.zipNeedsHttps", nil))
+	zipSource := ZipPluginSource{}
+	zipSource.Source, _ = source["source"].(string)
+	zipSource.Type, _ = source["type"].(string)
+	zipSource.URL, _ = source["url"].(string)
+	zipSource.Sha256, _ = source["sha256"].(string)
+	if path, ok := source["path"].(string); ok {
+		zipSource.Path = &path
 	}
-	if len(sha) != 64 {
-		return errors.New(i18n.T("plugins.zipNeedsChecksum", nil))
-	}
-	client := &http.Client{Timeout: 30 * time.Second}
-	var response *http.Response
+	mdeps := MarketplaceDeps{}
 	if deps.FetchArchive != nil {
-		response, err = deps.FetchArchive(rawURL)
-	} else {
-		response, err = client.Get(rawURL)
-	}
-	if err != nil {
-		return errors.New(i18n.T("plugins.zipInvalid", map[string]any{"reason": err.Error()}))
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return errors.New(i18n.T("plugins.zipInvalid", map[string]any{"reason": fmt.Sprintf("HTTP %d", response.StatusCode)}))
-	}
-	// shortcut: 未逐 entry 检查 unix 权限与子目录筛选，仅校验路径与大小；需要完整对齐时补安全 zip 解包器。
-	bytes, err := io.ReadAll(io.LimitReader(response.Body, 32*1024*1024+1))
-	if err != nil {
-		return errors.New(i18n.T("plugins.zipInvalid", map[string]any{"reason": err.Error()}))
-	}
-	if len(bytes) > 32*1024*1024 {
-		return errors.New(i18n.T("plugins.zipTooLarge", nil))
-	}
-	sum := sha256.Sum256(bytes)
-	if hex.EncodeToString(sum[:]) != strings.ToLower(sha) {
-		return errors.New(i18n.T("plugins.zipChecksumMismatch", nil))
-	}
-	// 真正解压交给标准 zip 读取器；保持目录安全。
-	if err := extractZipBytes(bytes, target); err != nil {
-		return errors.New(i18n.T("plugins.zipInvalid", map[string]any{"reason": err.Error()}))
-	}
-	// 校验插件 manifest 名称。
-	pluginDir := target
-	manifestCandidates := []string{
-		filepath.Join(pluginDir, ".claude-plugin", "plugin.json"),
-		filepath.Join(pluginDir, "plugin.json"),
-	}
-	found := ""
-	for _, candidate := range manifestCandidates {
-		if _, err := os.Stat(candidate); err == nil {
-			found = candidate
-			break
+		fetch := deps.FetchArchive
+		mdeps.FetchArchive = func(rawURL string, _ *util.HTTPRequestInit) (*http.Response, error) {
+			return fetch(rawURL)
 		}
 	}
-	if found == "" {
-		return errors.New(i18n.T("plugins.zipManifestMismatch", map[string]any{"name": displayName}))
-	}
-	data, _ := os.ReadFile(found)
-	var manifest map[string]any
-	if err := json.Unmarshal(data, &manifest); err != nil {
-		return errors.New(i18n.T("plugins.zipManifestMismatch", map[string]any{"name": displayName}))
-	}
-	if name, _ := manifest["name"].(string); name != pluginName {
-		return errors.New(i18n.T("plugins.zipManifestMismatch", map[string]any{"name": displayName}))
-	}
-	return nil
-}
-
-func extractZipBytes(_ []byte, _ string) error {
-	// zip 支持由 16.1 的 pluginArchive 负责；本条安装路径不会在自包含模式下使用。
-	return errors.New("zip extraction unavailable")
+	return InstallZipPlugin(zipSource, target, pluginName, mdeps)
 }
 
 var _ = exec.Command

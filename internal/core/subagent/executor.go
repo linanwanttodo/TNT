@@ -642,6 +642,7 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 		childSessionID = &value
 	}
 	var createdWorktree string
+	var childHistory *ChildChatHistory
 	liveRunID := NoteSubagentRunStarted(agentType)
 	if childSessionID != nil {
 		NoteSubagentRunSession(liveRunID, *childSessionID)
@@ -673,6 +674,10 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	}()
 
 	fail := func(err error, nextSeq int, emitFn func(map[string]any)) *SubAgentResult {
+		if childHistory != nil {
+			// 轮次里的历史更新落在 childHistory 上，失败路径也要带上最后一次。
+			chatHistory = childHistory.GetHistory()
+		}
 		if options.Runtime != nil && runStatus(options.Runtime) == RunStatusWaitingInput {
 			sessionID := ""
 			if options.ChildSessionID != nil {
@@ -873,7 +878,7 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	_ = hooks.FireSubagentStart(ctx, agentID, agentType)
 
 	accumulatedOutput := ""
-	childHistory := NewChildChatHistory(chatHistory)
+	childHistory = NewChildChatHistory(chatHistory)
 	callbacks := AgentTurnCallbacks{
 		OnContent: func(content string) {
 			accumulatedOutput += content
@@ -899,15 +904,23 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 		value := *options.MaxTurns
 		maxSteps = &value
 	}
-	runTurn := func() error {
+	runTurn := func(runCtx context.Context) error {
 		if RunAgentTurnHook == nil {
 			return errors.New("runAgentTurn is not wired")
 		}
+		// 合并派发作用域与中止信号：嵌套派发靠这个 context 识别作用域，
+		// 用户中止仍能取消子轮次。
+		turnCtx, turnCancel := context.WithCancel(runCtx)
+		stopAbort := context.AfterFunc(runAbortCtx, turnCancel)
+		defer func() {
+			stopAbort()
+			turnCancel()
+		}()
 		request := AgentTurnRequest{
 			ChatHistory: childHistory,
 			Model:       agent.Model,
 			LLMAPI:      agent.LLMAPI,
-			Context:     runAbortCtx,
+			Context:     turnCtx,
 			Overrides: AgentTurnOverrides{
 				SystemMessage: childContext.SystemMessage,
 				IsHeadless:    true,
@@ -929,8 +942,8 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 			turnErr = RunAgentTurnHook(runCtx, request)
 			return turnErr
 		}
-		if engine.HasEngineServices(ctx) && RunWithChildEngineServicesHook != nil && childSessionID != nil {
-			parentEngine := engine.GetEngineServices(ctx)
+		if engine.HasEngineServices(turnCtx) && RunWithChildEngineServicesHook != nil && childSessionID != nil {
+			parentEngine := engine.GetEngineServices(turnCtx)
 			child := ChildEngineContext{
 				Agent:         agent,
 				ChatHistory:   childHistory,
@@ -939,19 +952,19 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 				Permissions:   childContext.Permissions,
 				Mode:          childContext.Mode,
 			}
-			innerErr := RunWithChildEngineServicesHook(ctx, parentEngine, child, run)
+			innerErr := RunWithChildEngineServicesHook(turnCtx, parentEngine, child, run)
 			if turnErr != nil {
 				return turnErr
 			}
 			return innerErr
 		}
-		return run(ctx)
+		return run(turnCtx)
 	}
 	runErr := func() error {
 		var err error
 		RunInDispatchScope(ctx, DispatchScope{Context: childContext, MaxDelegationDepth: maxDelegationDepth, Runtime: options.Runtime}, func(scoped context.Context) {
 			if teamMember == nil {
-				err = runTurn()
+				err = runTurn(scoped)
 				return
 			}
 			idleBlocks := 0
@@ -960,7 +973,7 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 				if options.MemberTimeoutMs != nil {
 					timeoutMs = *options.MemberTimeoutMs
 				}
-				if err = runTurnWithTimeout(runAbortCtx, runTurn, runCancel, agentType, timeoutMs); err != nil {
+				if err = runTurnWithTimeout(runAbortCtx, func() error { return runTurn(scoped) }, runCancel, agentType, timeoutMs); err != nil {
 					return
 				}
 				lastMessage := ""

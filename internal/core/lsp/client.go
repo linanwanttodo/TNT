@@ -142,6 +142,10 @@ func Start(ctx context.Context, config LspServerConfig, options LspClientOptions
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		// 对齐 TS：spawn 失败会经 fail() 触发 onServerError 再抛错。
+		if options.OnServerError != nil {
+			options.OnServerError(err.Error())
+		}
 		return nil, err
 	}
 
