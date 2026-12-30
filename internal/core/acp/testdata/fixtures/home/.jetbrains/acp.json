@@ -1,0 +1,12 @@
+{
+  "agent_servers": {
+    "Legacy Agent": {
+      "command": "legacy-agent",
+      "args": ["--acp"]
+    },
+    "Shared Agent": {
+      "command": "shared-acp",
+      "args": ["acp"]
+    }
+  }
+}

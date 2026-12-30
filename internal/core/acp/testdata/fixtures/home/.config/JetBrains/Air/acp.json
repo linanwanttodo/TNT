@@ -1,0 +1,12 @@
+{
+  "agent_servers": {
+    "Air Agent": {
+      "command": "/opt/air/agent",
+      "args": ["acp"]
+    },
+    "Shared Agent": {
+      "command": "shared-acp",
+      "args": ["acp"]
+    }
+  }
+}

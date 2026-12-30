@@ -1,0 +1,12 @@
+{
+  "agent_servers": {
+    "Android Agent": {
+      "command": "android-agent",
+      "args": ["acp"]
+    },
+    "Air Agent": {
+      "command": "/opt/air/agent",
+      "args": ["acp"]
+    }
+  }
+}
