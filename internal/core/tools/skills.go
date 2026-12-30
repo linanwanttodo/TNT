@@ -16,6 +16,15 @@ const SKILLS_INTRO = `Read a listed skill when you choose its procedure for a ma
 After selecting a skill, read its instructions before applying the procedure. Skills do not create unrelated work or override the user's scope and applicable project rules. Never invent a skill name.
 Reuse a skill already read while its content remains in context. When it references supporting files needed for the task, open them with Read.`
 
+// skillCatalogContextWindowHook 由宿主注入当前模型的上下文窗口（tokens），
+// 让技能目录预算跟随模型大小；未注入时用 200k 兜底。
+var skillCatalogContextWindowHook func() int
+
+// SetSkillCatalogContextWindowHook 注入上下文窗口来源。
+func SetSkillCatalogContextWindowHook(hook func() int) {
+	skillCatalogContextWindowHook = hook
+}
+
 // SKILLS_TOOL_META 是 Skills 工具元数据；readonly=true，策略覆盖守卫依赖此标志。
 var SKILLS_TOOL_META = Tool{
 	Name:          "Skills",
@@ -66,8 +75,13 @@ func renderCatalog(catalog []utils.Skill, installed int) string {
 	}
 	entries := skillCatalogEntries(catalog)
 	grouped := markdown.ShouldGroupSkills(entries, markdown.SkillGroupsEnabled(nil))
-	return markdown.RenderSkillCatalog(entries, grouped,
-		"Call this tool with `group` set to a group name to see that group's skill descriptions, then call it again with `skill_name` to read the chosen skill. Expand a group only when its summary or member names match the task.")
+	tokens := 0
+	if skillCatalogContextWindowHook != nil {
+		tokens = skillCatalogContextWindowHook()
+	}
+	budget := markdown.SkillCatalogBudgetChars(tokens)
+	return markdown.RenderSkillCatalogWithBudget(entries, grouped,
+		"Call this tool with `group` set to a group name to see that group's skill descriptions, then call it again with `skill_name` to read the chosen skill. Expand a group only when its summary or member names match the task.", budget)
 }
 
 // SkillsTool 返回按当前已加载技能构建的 Skills 工具。

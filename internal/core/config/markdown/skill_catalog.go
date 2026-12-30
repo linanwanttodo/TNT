@@ -28,6 +28,36 @@ type SkillGroup struct {
 // SkillGroupThreshold 是开始折叠的阈值：8 个技能约 550 tokens 描述。
 const SkillGroupThreshold = 8
 
+// SkillDescriptionMaxChars 是单条技能描述进入目录的字符上限（约 384 tokens）。
+const SkillDescriptionMaxChars = 1536
+
+// DefaultContextWindowTokens 是宿主未提供模型上下文窗口时的兜底值。
+const DefaultContextWindowTokens = 200000
+
+// SkillCatalogBudgetChars 按上下文窗口的 1% 计算技能目录字符预算（1 token 约 4 字符）。
+// 目录是工具 schema 的一部分，无上限时几百个技能就能吃掉提示词前缀缓存的价值。
+func SkillCatalogBudgetChars(contextWindowTokens int) int {
+	if contextWindowTokens <= 0 {
+		contextWindowTokens = DefaultContextWindowTokens
+	}
+	return contextWindowTokens * 4 / 100
+}
+
+// truncateRunes 按字符截断并加省略号，避免把多字节字符切成两半。
+func truncateRunes(text string, max int) string {
+	if max <= 0 {
+		return ""
+	}
+	runes := []rune(text)
+	if len(runes) <= max {
+		return text
+	}
+	if max == 1 {
+		return "…"
+	}
+	return string(runes[:max-1]) + "…"
+}
+
 // SkillGroupsEnv 是关闭分组的开关环境变量名。
 const SkillGroupsEnv = "TNT_SKILL_GROUPS"
 
@@ -90,23 +120,50 @@ func compareNames(a, b string) int {
 func renderFullList(skills []SkillCatalogEntry) string {
 	var builder strings.Builder
 	for _, skill := range skills {
-		builder.WriteString("\nname: " + skill.Name + "\ndescription: " + skill.Description + "\n")
+		builder.WriteString("\nname: " + skill.Name + "\ndescription: " + truncateRunes(skill.Description, SkillDescriptionMaxChars) + "\n")
 	}
 	return builder.String()
 }
 
-// RenderSkillCatalog 生成追加到 skills 工具描述后的目录文本。
+// renderBudgetedList 在字符预算内列出技能：每条描述先按上限截断，超出总预算的
+// 技能只保留名字，告诉模型可按名字直接读取，目录本身不会无限膨胀。
+func renderBudgetedList(skills []SkillCatalogEntry, budgetChars int) string {
+	if budgetChars <= 0 {
+		return renderFullList(skills)
+	}
+	var builder strings.Builder
+	omitted := make([]string, 0)
+	for _, skill := range skills {
+		entry := "\nname: " + skill.Name + "\ndescription: " + truncateRunes(skill.Description, SkillDescriptionMaxChars) + "\n"
+		if builder.Len()+len(entry) > budgetChars {
+			omitted = append(omitted, skill.Name)
+			continue
+		}
+		builder.WriteString(entry)
+	}
+	if len(omitted) > 0 {
+		builder.WriteString("\nSkills left out to stay within the catalog budget (read one by name when the task matches): " + strings.Join(omitted, ", ") + "\n")
+	}
+	return builder.String()
+}
+
+// RenderSkillCatalog 生成追加到 skills 工具描述后的目录文本；预算为 0 表示不限制。
 // expandHint 只在折叠时出现，告诉模型如何展开分组。
 func RenderSkillCatalog(skills []SkillCatalogEntry, grouped bool, expandHint string) string {
+	return RenderSkillCatalogWithBudget(skills, grouped, expandHint, 0)
+}
+
+// RenderSkillCatalogWithBudget 是带字符预算的目录渲染；上下文窗口的 1% 由调用方换算后传入。
+func RenderSkillCatalogWithBudget(skills []SkillCatalogEntry, grouped bool, expandHint string, budgetChars int) string {
 	if !grouped {
-		return renderFullList(skills)
+		return renderBudgetedList(skills, budgetChars)
 	}
 	groups := GroupSkills(skills)
 	lines := make([]string, 0, len(groups))
 	for _, group := range groups {
 		summary := ""
 		if group.Description != "" {
-			summary = " — " + group.Description
+			summary = " — " + truncateRunes(group.Description, SkillDescriptionMaxChars)
 		}
 		members := make([]string, 0, len(group.Skills))
 		for _, skill := range group.Skills {

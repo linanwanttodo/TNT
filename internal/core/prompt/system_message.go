@@ -375,26 +375,6 @@ func sectionDefinitions() []SectionDefinition {
 			},
 		},
 		{
-			ID:   "planMode",
-			Kind: SectionKindDiffable,
-			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
-				if input.Mode != "plan" {
-					return nil
-				}
-				return []SystemMessageSection{{Name: "planMode", Text: PlanModeText, Volatile: true}}
-			},
-		},
-		{
-			ID:   "promptProfile",
-			Kind: SectionKindDiffable,
-			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
-				if input.Profile == "" || input.Profile == "default" || input.Mode == "plan" {
-					return nil
-				}
-				return []SystemMessageSection{{Name: "promptProfile", Text: ProfileSection(input.Profile), Volatile: true}}
-			},
-		},
-		{
 			ID:   "headless",
 			Kind: SectionKindStable,
 			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
@@ -412,6 +392,26 @@ func sectionDefinitions() []SectionDefinition {
 					return nil
 				}
 				return []SystemMessageSection{{Name: "jsonOutput", Text: jsonOutputSectionText, Volatile: false}}
+			},
+		},
+		{
+			ID:   "planMode",
+			Kind: SectionKindDiffable,
+			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
+				if input.Mode != "plan" {
+					return nil
+				}
+				return []SystemMessageSection{{Name: "planMode", Text: PlanModeText, Volatile: true}}
+			},
+		},
+		{
+			ID:   "promptProfile",
+			Kind: SectionKindDiffable,
+			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
+				if input.Profile == "" || input.Profile == "default" || input.Mode == "plan" {
+					return nil
+				}
+				return []SystemMessageSection{{Name: "promptProfile", Text: ProfileSection(input.Profile), Volatile: true}}
 			},
 		},
 		{
@@ -498,4 +498,34 @@ func BasePromptText(memoryEnabled bool) string {
 		return llm.TNTAgentSystemPrompt + llm.TNTMemoryClause
 	}
 	return llm.TNTAgentSystemPrompt
+}
+
+// CacheBoundaryIndex 返回第一段易变段的索引：它之前的所有段在会话内只取决于
+// 基础提示词、headless 与输出格式，可放在 provider 的前缀缓存断点前；它之后的段
+// 随模式、规则、环境变化，必须排在断点后，变化才不会让稳定前缀的缓存失效。
+func CacheBoundaryIndex(sections []SystemMessageSection) int {
+	for index, section := range sections {
+		if section.Volatile {
+			return index
+		}
+	}
+	return len(sections)
+}
+
+// SplitStablePrefix 把系统提示词切成稳定前缀与易变后缀。
+func SplitStablePrefix(sections []SystemMessageSection) (stable, volatile []SystemMessageSection) {
+	boundary := CacheBoundaryIndex(sections)
+	return sections[:boundary], sections[boundary:]
+}
+
+// StablePrefixText 返回可直接作为 provider 缓存前缀的稳定提示词文本。
+func StablePrefixText(sections []SystemMessageSection) string {
+	stable, _ := SplitStablePrefix(sections)
+	return JoinSystemMessageSections(stable)
+}
+
+// VolatileSuffixText 返回稳定前缀之后的易变提示词文本。
+func VolatileSuffixText(sections []SystemMessageSection) string {
+	_, volatile := SplitStablePrefix(sections)
+	return JoinSystemMessageSections(volatile)
 }

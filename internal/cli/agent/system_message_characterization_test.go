@@ -174,7 +174,7 @@ func TestSystemMessageCompositionCharacterization(t *testing.T) {
 			names[i] = part.Name
 		}
 		wantNames := []string{
-			"base", "planMode", "headless", "jsonOutput", "userRules",
+			"base", "headless", "jsonOutput", "planMode", "userRules",
 			"userRules:agent:AGENTS.md", "userRules:cli:0", "userRules:end", "environment",
 		}
 		if strings.Join(names, ",") != strings.Join(wantNames, ",") {
@@ -190,7 +190,7 @@ func TestSystemMessageCompositionCharacterization(t *testing.T) {
 				jsonText = section.Text
 			}
 		}
-		want := prompt.BasePromptText(true) + prompt.PlanModeText + headlessText + jsonText +
+		want := prompt.BasePromptText(true) + headlessText + jsonText + prompt.PlanModeText +
 			rulesBlock([]string{prompt.RulesPreamble, characterizationAgentsLayer, "RULE-ONE"}) +
 			pinnedEnvironmentText
 		if joined != want {
