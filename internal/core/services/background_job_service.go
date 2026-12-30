@@ -210,6 +210,7 @@ func (s *BackgroundJobService) StartJob(jobID, shell string, args []string, cwd 
 
 	cmd := exec.Command(shell, args...)
 	cmd.Dir = cwd
+	prepareBackgroundCommand(cmd)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		s.FailJob(jobID, err.Error())
@@ -482,7 +483,7 @@ func (s *BackgroundJobService) CancelJob(jobID, sessionID string) bool {
 	}
 	process := s.processes[jobID]
 	if process != nil {
-		terminateJobProcess(process)
+		terminateJobProcess(process, true)
 		delete(s.processes, jobID)
 	}
 	polled, hasPolled := s.polled[jobID]
@@ -516,13 +517,6 @@ func (s *BackgroundJobService) CancelJob(jobID, sessionID string) bool {
 	s.notifyLocked()
 	s.mu.Unlock()
 	return true
-}
-
-func terminateJobProcess(cmd *exec.Cmd) {
-	if cmd.Process == nil {
-		return
-	}
-	_ = cmd.Process.Kill()
 }
 
 func cloneJob(job *BackgroundJob) *BackgroundJob {
@@ -606,7 +600,7 @@ func (s *BackgroundJobService) KillAllJobs() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for jobID, process := range s.processes {
-		terminateJobProcess(process)
+		terminateJobProcess(process, false)
 		if job, ok := s.jobs[jobID]; ok {
 			job.Status = BackgroundJobCancelled
 			end := time.Now()

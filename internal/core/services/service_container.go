@@ -278,9 +278,15 @@ func (c *ServiceContainer) Load(serviceName string) (any, error) {
 		c.setServiceError(serviceName, err)
 		return nil, err
 	}
-	if current, ok := c.findResultLocked(serviceName); ok && current.State == ServiceStateLoading {
-		c.mu.Unlock()
-		return c.Get(serviceName)
+	if current, ok := c.findResultLocked(serviceName); ok {
+		if current.State == ServiceStateReady && current.Value != nil {
+			c.mu.Unlock()
+			return current.Value, nil
+		}
+		if current.State == ServiceStateLoading {
+			c.mu.Unlock()
+			return c.Get(serviceName)
+		}
 	}
 	deps := c.dependencies[serviceName]
 	if scoped := c.scopedDependencies[realmID]; scoped != nil {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
@@ -33,9 +34,71 @@ func writeMinimalConfig(t *testing.T) {
 
 func swapServiceContainer(t *testing.T) *coreservices.ServiceContainer {
 	t.Helper()
-	original := ServiceContainer
+	originalContainer := ServiceContainer
+	originalConfig := configService
+	originalModel := modelService
+	originalAPIClient := apiClientService
+	originalMCP := mcpService
+	originalFileIndex := fileIndexService
+	originalResourceMonitoring := resourceMonitoringService
+	originalChatHistory := chatHistoryService
+	originalUpdate := updateService
+	originalStorageSync := storageSyncService
+	originalAgentFile := agentFileService
+	originalToolPermissions := toolPermissionService
+	originalSystemMessage := systemMessageService
+	originalGitAI := gitAiIntegrationService
+	originalHooks := hookService
+	originalServices := *Services
+
 	ServiceContainer = coreservices.NewServiceContainer()
-	t.Cleanup(func() { ServiceContainer = original })
+	configService = coreservices.NewConfigService()
+	modelService = coreservices.NewModelService()
+	apiClientService = coreservices.NewApiClientService()
+	mcpService = coreservices.NewMCPService()
+	fileIndexService = coreservices.NewFileIndexService()
+	resourceMonitoringService = coreservices.NewResourceMonitoringService()
+	chatHistoryService = coreservices.NewChatHistoryService()
+	updateService = coreservices.NewUpdateService()
+	storageSyncService = coreservices.NewStorageSyncService()
+	agentFileService = coreservices.NewAgentFileService()
+	toolPermissionService = coreservices.NewToolPermissionService()
+	systemMessageService = coreservices.NewSystemMessageService()
+	gitAiIntegrationService = coreservices.NewGitAiIntegrationService()
+	hookService = hooks.NewHookService()
+	Services.Config = configService
+	Services.Model = modelService
+	Services.APIClient = apiClientService
+	Services.MCP = mcpService
+	Services.FileIndex = fileIndexService
+	Services.ResourceMonitoring = resourceMonitoringService
+	Services.ChatHistory = chatHistoryService
+	Services.UpdateService = updateService
+	Services.StorageSync = storageSyncService
+	Services.AgentFile = agentFileService
+	Services.ToolPermissions = toolPermissionService
+	Services.SystemMessage = systemMessageService
+	Services.GitAIIntegration = gitAiIntegrationService
+	Services.Hooks = hookService
+
+	t.Cleanup(func() {
+		ServiceContainer = originalContainer
+		configService = originalConfig
+		modelService = originalModel
+		apiClientService = originalAPIClient
+		mcpService = originalMCP
+		fileIndexService = originalFileIndex
+		resourceMonitoringService = originalResourceMonitoring
+		chatHistoryService = originalChatHistory
+		updateService = originalUpdate
+		storageSyncService = originalStorageSync
+		agentFileService = originalAgentFile
+		toolPermissionService = originalToolPermissions
+		systemMessageService = originalSystemMessage
+		gitAiIntegrationService = originalGitAI
+		hookService = originalHooks
+		*Services = originalServices
+	})
 	return ServiceContainer
 }
 
@@ -68,13 +131,9 @@ func TestInitializeServicesPassesToolPermissionOverrides(t *testing.T) {
 		t.Fatalf("expected isHeadless true")
 	}
 	policies := state.Permissions.Policies
-	// bypass 模式下用户覆盖项（含 allow/ask/exclude）位于表头。
-	if !hasPolicy(policies, "tool1", permissions.PermissionAllow) {
-		t.Fatalf("expected tool1 allow in %+v", policies)
-	}
-	if !hasPolicy(policies, "tool2", permissions.PermissionAsk) {
-		t.Fatalf("expected tool2 ask in %+v", policies)
-	}
+	// TS core/permissions/engine.ts 的 isAbsolutePolicyMode 分支：bypassPermissions 只保留
+	// deny/exclude 与模式策略表，allow/ask 覆盖项不进入策略表；参数透传由构造时的
+	// setFlagOverrides 完成（对应 extensions/cli/src/services/index.test.ts 的 spy 断言）。
 	if !hasPolicy(policies, "tool3", permissions.PermissionExclude) {
 		t.Fatalf("expected tool3 exclude in %+v", policies)
 	}
