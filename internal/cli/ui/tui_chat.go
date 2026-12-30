@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/voice"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/version"
@@ -71,6 +72,10 @@ type TUIChat struct {
 	SlashSelected int
 	HistoryIndex  int
 
+	// Voice 是输入框的语音输入控制器；转写文本经 voiceResults 交回输入框。
+	Voice        *VoiceController
+	voiceResults chan string
+
 	EditSelectorOpen bool
 	ExpandedTools    map[string]bool
 
@@ -116,19 +121,59 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 		following:        true,
 		now:              time.Now,
 		OnInterrupt:      func() {},
-		SlashCommands:    defaultTUIChatCommands(),
+		SlashCommands:    defaultTUIChatCommands(props.RemoteURL == ""),
+		voiceResults:     make(chan string, 4),
 	}
 	chat.Props.Directory = directory
 	chat.Props.ModelName = modelName
+	if !chat.IsRemoteMode {
+		chat.Voice = newTUIChatVoice(chat.enqueueVoiceText)
+	}
 	return chat
 }
 
-func defaultTUIChatCommands() []SlashCommandUIItem {
+func defaultTUIChatCommands(includeVoice bool) []SlashCommandUIItem {
 	items := make([]SlashCommandUIItem, 0, 8)
 	for _, descriptor := range builtinSlashCommands() {
 		items = append(items, descriptor)
 	}
+	if includeVoice {
+		items = append(items, SlashCommandUIItem{
+			Name:        "voice",
+			Description: "Voice input: record speech and insert the transcript (Ctrl+Q)",
+			Category:    "system",
+		})
+	}
 	return items
+}
+
+// enqueueVoiceText 由语音 goroutine 调用，只向通道投递，不直接改输入框状态。
+func (c *TUIChat) enqueueVoiceText(text string) {
+	if c.voiceResults == nil {
+		return
+	}
+	select {
+	case c.voiceResults <- text:
+	default:
+	}
+}
+
+// drainVoiceText 把已转写完成的文本追加到输入框（等待用户自己提交）。
+func (c *TUIChat) drainVoiceText() {
+	if c.voiceResults == nil {
+		return
+	}
+	for {
+		select {
+		case text := <-c.voiceResults:
+			if text != "" {
+				c.InputBuffer += text
+				c.SlashSelected = 0
+			}
+		default:
+			return
+		}
+	}
 }
 
 func (c *TUIChat) modeLabel() string {
@@ -318,7 +363,28 @@ func (c *TUIChat) composerLines() []string {
 	if c.IsWaitingForResponse || c.IsCompacting {
 		footer += "  " + i18n.T("composer.interruptHint", nil)
 	}
-	return []string{rule, inputLine, rule, footer}
+	lines := make([]string, 0, 5)
+	if c.Voice != nil && !c.IsRemoteMode {
+		switch c.Voice.Phase() {
+		case "recording":
+			stopLabel := "Ctrl+Q"
+			if c.Voice.StopKeyLabel != nil {
+				stopLabel = c.Voice.StopKeyLabel()
+			}
+			lines = append(lines, i18n.T("composer.voiceRecording", map[string]any{
+				"wave": voice.WaveformBars(c.Voice.Levels()),
+				"time": voice.FormatVoiceElapsed(float64(c.Voice.ElapsedSeconds())),
+				"key":  stopLabel,
+			}))
+		case "transcribing":
+			lines = append(lines, i18n.T("composer.voiceTranscribing", nil))
+		default:
+			if errText := c.Voice.Error(); errText != "" {
+				lines = append(lines, errText)
+			}
+		}
+	}
+	return append(lines, rule, inputLine, rule, footer)
 }
 
 // slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示。
@@ -363,8 +429,16 @@ func (c *TUIChat) transcriptCapacity() int {
 
 // HandleKey 处理一次按键。
 func (c *TUIChat) HandleKey(input string, key lo18Key) {
+	c.drainVoiceText()
 	if key.Escape {
+		if c.Voice != nil && !c.IsRemoteMode && c.Voice.Cancel() {
+			return
+		}
 		c.handleEscape()
+		return
+	}
+	if c.Voice != nil && !c.IsRemoteMode && key.Ctrl && input == "q" {
+		c.Voice.Toggle()
 		return
 	}
 	if key.ShiftTab {
@@ -475,6 +549,12 @@ func (c *TUIChat) submitInput() {
 	if text == "" {
 		return
 	}
+	if text == "/voice" && c.Voice != nil && !c.IsRemoteMode {
+		c.InputBuffer = ""
+		c.SlashSelected = 0
+		c.Voice.Toggle()
+		return
+	}
 	c.InputBuffer = ""
 	c.SlashSelected = 0
 	c.EditSelectorOpen = false
@@ -533,6 +613,7 @@ func (c *TUIChat) ClickRow(row int) {
 
 // View 渲染整个界面文本，并记录每行可点击区域。
 func (c *TUIChat) View() string {
+	c.drainVoiceText()
 	banner := c.bannerLines()
 	intro := c.introLines()
 	status := c.statusLines()

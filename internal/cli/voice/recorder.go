@@ -43,48 +43,61 @@ func RecorderCandidates(platform string) []RecorderCommand {
 	default:
 		ffmpegInput = []string{"-f", "pulse", "-i", "default"}
 	}
-	candidates := []RecorderCommand{
-		{
-			Command: "ffmpeg",
-			Args: func(out string) []string {
-				args := []string{"-hide_banner", "-loglevel", "error"}
-				args = append(args, ffmpegInput...)
-				return append(args, "-ac", "1", "-ar", "16000", "-y", out)
-			},
-			Stop: "stdin-q",
+	ffmpeg := RecorderCommand{
+		Command: "ffmpeg",
+		Args: func(out string) []string {
+			args := []string{"-hide_banner", "-loglevel", "error"}
+			args = append(args, ffmpegInput...)
+			return append(args, "-ac", "1", "-ar", "16000", "-y", out)
 		},
+		Stop: "stdin-q",
 	}
-	if !isWindowsPlatform(platform) {
-		candidates = append(candidates,
-			RecorderCommand{
-				Command: "sox",
-				Args:    func(out string) []string { return []string{"-d", "-c", "1", "-r", "16000", out} },
-				Stop:    "sigint",
-			},
-			RecorderCommand{
-				Command: "rec",
-				Args:    func(out string) []string { return []string{"-c", "1", "-r", "16000", out} },
-				Stop:    "sigint",
-			},
-		)
+	if isWindowsPlatform(platform) {
+		return []RecorderCommand{ffmpeg}
 	}
-	if platform == "linux" {
-		candidates = append(candidates,
-			RecorderCommand{
-				Command: "parecord",
-				Args: func(out string) []string {
-					return []string{"--channels=1", "--rate=16000", "--file-format=wav", out}
-				},
-				Stop: "sigterm",
-			},
-			RecorderCommand{
-				Command: "arecord",
-				Args:    func(out string) []string { return []string{"-f", "S16_LE", "-c", "1", "-r", "16000", out} },
-				Stop:    "sigterm",
-			},
-		)
+	sox := RecorderCommand{
+		Command: "sox",
+		Args:    func(out string) []string { return []string{"-d", "-c", "1", "-r", "16000", out} },
+		Stop:    "sigint",
 	}
-	return candidates
+	rec := RecorderCommand{
+		Command: "rec",
+		Args:    func(out string) []string { return []string{"-c", "1", "-r", "16000", out} },
+		Stop:    "sigint",
+	}
+	if platform != "linux" {
+		return []RecorderCommand{ffmpeg, sox, rec}
+	}
+	// Linux 上优先 PulseAudio/ALSA 原生命令行，再退到 sox/rec 与 ffmpeg。
+	return []RecorderCommand{
+		{
+			Command: "parecord",
+			Args: func(out string) []string {
+				return []string{"--channels=1", "--rate=16000", "--file-format=wav", out}
+			},
+			Stop: "sigterm",
+		},
+		{
+			Command: "arecord",
+			Args:    func(out string) []string { return []string{"-f", "S16_LE", "-c", "1", "-r", "16000", out} },
+			Stop:    "sigterm",
+		},
+		sox,
+		rec,
+		ffmpeg,
+	}
+}
+
+// NoRecorderError 返回找不到录音程序时的提示，按平台给出可安装的包或工具。
+func NoRecorderError(platform string) error {
+	switch {
+	case platform == "linux":
+		return errors.New("No audio recorder found. Install one to use voice input: parecord (pulseaudio-utils), arecord (alsa-utils), sox, or ffmpeg.")
+	case platform == "darwin":
+		return NoRecorderError(runtime.GOOS)
+	default:
+		return errors.New("No audio recorder found. Install ffmpeg to use voice input.")
+	}
 }
 
 func commandExists(command string) bool {
@@ -207,7 +220,7 @@ func (r *VoiceRecorderProcess) Start(maxSeconds int, events RecorderEvents) erro
 	}
 	if candidate == nil {
 		r.mu.Unlock()
-		return errors.New("No audio recorder found. Install ffmpeg or sox to use voice input.")
+		return NoRecorderError(runtime.GOOS)
 	}
 	outputPath := filepath.Join(os.TempDir(), fmt.Sprintf("tnt-voice-%d-%d.wav", os.Getpid(), time.Now().UnixMilli()))
 	cmd := exec.Command(candidate.Command, candidate.Args(outputPath)...)

@@ -6,6 +6,7 @@ package voice
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -88,6 +89,10 @@ func TranscribeLocal(wav []byte, options LocalTranscribeOptions) LocalTranscribe
 		Locale:     language,
 	})
 	if err != nil {
+		if errors.Is(err, util.ErrSpeechRuntimeUnavailable) {
+			return LocalTranscribeResult{Error: "Local transcription failed: " + err.Error() +
+				". Set TNT_TRANSCRIPTION_API_BASE (and TNT_TRANSCRIPTION_API_KEY if the endpoint requires it) to use a remote Whisper-compatible endpoint."}
+		}
 		return LocalTranscribeResult{Error: "Local transcription failed: " + err.Error()}
 	}
 	return LocalTranscribeResult{Text: strings.TrimSpace(text)}
