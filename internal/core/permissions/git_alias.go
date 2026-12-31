@@ -53,7 +53,6 @@ var gitOptionsWithValue = map[string]struct{}{
 var (
 	gitAssignmentPattern = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=`)
 	gitExeSuffixPattern  = regexp.MustCompile(`(?i)\.exe$`)
-	gitWordSplitPattern  = regexp.MustCompile(`[\s\t]+`)
 	gitPathSplitPattern  = regexp.MustCompile(`[\\/]`)
 )
 

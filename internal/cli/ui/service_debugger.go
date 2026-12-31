@@ -51,7 +51,7 @@ func (d *ServiceDebugger) getServiceStatus(serviceName string) string {
 	if errMessage, ok := d.Props.ServiceErrors[serviceName]; ok && errMessage != "" {
 		return "x Error: " + errMessage
 	}
-	return lo18Symbols().Check + " Ready"
+	return CurrentSymbols().Check + " Ready"
 }
 
 // getServiceDetails 返回该服务的配置摘要。
@@ -89,7 +89,7 @@ func (d *ServiceDebugger) getServiceDetails(serviceName string) string {
 
 // View 渲染调试面板。
 func (d *ServiceDebugger) View() string {
-	check := lo18Symbols().Check
+	check := CurrentSymbols().Check
 	lines := []string{
 		"🔧 Service Debug Info",
 		"",

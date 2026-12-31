@@ -73,9 +73,6 @@ func WorkflowRunsDir(globalDirPath ...string) string {
 }
 
 // AssertWorkflowName 校验名称，错误按 CLI locale 本地化。
-func AssertWorkflowNameLocalized(name string) (string, error) {
-	return localize(func() (string, error) { return AssertWorkflowName(name) })
-}
 
 // ListSavedWorkflowsDefault 列出默认目录下的已保存 workflow。
 func ListSavedWorkflowsDefault(dirs ...SavedWorkflowDirs) []SavedWorkflow {

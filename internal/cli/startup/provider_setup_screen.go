@@ -255,10 +255,6 @@ func (s *ProviderSetupScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-func (s *ProviderSetupScreen) isField(step SetupStep) bool {
-	return step == StepBaseURL || step == StepAPIKey || step == StepModel
-}
-
 func (s *ProviderSetupScreen) valueFor(step SetupStep) string {
 	switch step {
 	case StepBaseURL:

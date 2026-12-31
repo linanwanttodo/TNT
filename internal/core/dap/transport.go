@@ -278,14 +278,6 @@ func isTimeoutErr(err error) bool {
 	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
-func isClosedErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	text := err.Error()
-	return strings.Contains(text, "use of closed network connection") || strings.Contains(text, "closed")
-}
-
 func (t *socketTransport) Readable() io.ReadCloser  { return t.conn }
 func (t *socketTransport) Writable() io.WriteCloser { return t.conn }
 func (t *socketTransport) Exited() <-chan int       { return t.exited }

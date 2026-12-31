@@ -55,12 +55,6 @@ type SettingsRuleRepositoryOptions struct {
 	FormatWriteError func(reason PermissionWriteErrorReason, file string) string
 }
 
-type permissionsYAMLConfig struct {
-	Allow   []string `yaml:"allow"`
-	Ask     []string `yaml:"ask"`
-	Exclude []string `yaml:"exclude"`
-}
-
 var (
 	warnedPermissionLoadErrors   = map[string]struct{}{}
 	warnedPermissionLoadErrorsMu sync.Mutex

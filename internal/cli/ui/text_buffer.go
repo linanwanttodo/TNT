@@ -6,7 +6,6 @@
 package ui
 
 import (
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -16,6 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -98,26 +98,11 @@ type pasteMarker struct {
 // firstPasteMarker 在输入中定位第一个粘贴标记；两种形式都接受：
 // 带 ESC 的原始序列与 Ink 6 去掉 ESC 后的裸标记（[200~ / [201~）。
 func firstPasteMarker(input string) *pasteMarker {
-	bareStart := strings.Index(input, "[200~")
-	bareEnd := strings.Index(input, "[201~")
-	if bareStart == -1 && bareEnd == -1 {
+	marker := uiutils.FirstPasteMarker(input)
+	if marker == nil {
 		return nil
 	}
-	bareAt := bareStart
-	if bareStart == -1 {
-		bareAt = bareEnd
-	} else if bareEnd != -1 && bareEnd < bareStart {
-		bareAt = bareEnd
-	}
-	kind := "end"
-	if bareStart != -1 && (bareEnd == -1 || bareStart < bareEnd) {
-		kind = "start"
-	}
-	at := bareAt
-	if bareAt > 0 && input[bareAt-1] == 0x1b {
-		at = bareAt - 1
-	}
-	return &pasteMarker{at: at, length: bareAt - at + 5, kind: kind}
+	return &pasteMarker{at: marker.At, length: marker.Length, kind: marker.Kind}
 }
 
 // ---- 终端应答过滤（对应 utils/terminalResponses.ts） ----
@@ -380,11 +365,10 @@ type TextBuffer struct {
 	pasteMap     map[string]string // 占位符 -> 原始内容
 	pasteCounter int
 
-	inPasteMode  bool
-	pasteBuffer  string
-	pasteTimer   *time.Timer
-	pasteGen     int
-	pasteOnState func()
+	inPasteMode bool
+	pasteBuffer string
+	pasteTimer  *time.Timer
+	pasteGen    int
 
 	imageMap     map[string][]byte
 	imageCounter int
@@ -1176,13 +1160,4 @@ func (b *TextBuffer) RenderWithCursor(placeholder ...string) RenderWithCursorRes
 		return RenderWithCursorResult{Text: placeholder[0], CursorPosition: 0}
 	}
 	return RenderWithCursorResult{Text: b.text, CursorPosition: b.cursor}
-}
-
-// base64Decode 用于 OSC 52 剪贴板应答解码（供 Keypress 解析器复用）。
-func base64Decode(data string) (string, error) {
-	decoded, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return "", err
-	}
-	return string(decoded), nil
 }

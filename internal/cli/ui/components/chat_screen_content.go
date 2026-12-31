@@ -67,10 +67,9 @@ type ChatScreenContentProps struct {
 
 // ChatScreenContent 是聊天屏内容模型。
 type ChatScreenContent struct {
-	Props               ChatScreenContentProps
-	CommandInputPrompt  *CommandInputPrompt
-	QuizPrompt          *QuizPrompt
-	quizQuestionAnswers []coreservices.QuizItemAnswer
+	Props              ChatScreenContentProps
+	CommandInputPrompt *CommandInputPrompt
+	QuizPrompt         *QuizPrompt
 }
 
 // NewChatScreenContent 按当前等待中的提示构建子模型。

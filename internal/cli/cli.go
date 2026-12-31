@@ -49,14 +49,10 @@ var (
 	showExitMessage     bool
 	exitMessageCallback func()
 	lastCtrlCTime       int64
-	agentID             string
 )
 
 // SetAgentID 设置 serve 模式上报错误所用的 agent id。
 func SetAgentID(id string) {
-	stateMu.Lock()
-	agentID = id
-	stateMu.Unlock()
 }
 
 // SetTUIUnmount 注册优雅退出时的 TUI 清理函数。

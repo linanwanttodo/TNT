@@ -323,11 +323,6 @@ func usagePromptTokens(usage any) *int {
 	return usageTokenField(usage, "promptTokens", "prompt_tokens")
 }
 
-// usageCompletionTokens 读取 usage 里的 completion token 数。
-func usageCompletionTokens(usage any) *int {
-	return usageTokenField(usage, "completionTokens", "completion_tokens")
-}
-
 func usageTokenField(usage any, camel string, snake string) *int {
 	switch value := usage.(type) {
 	case nil:

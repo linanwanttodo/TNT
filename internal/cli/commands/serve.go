@@ -33,7 +33,6 @@ import (
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/telemetry"
-	"github.com/linanwanttodo/TNT/internal/core/tools"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
@@ -96,15 +95,6 @@ func recordBlockedServedPrompt(state *ServerState, reason string) {
 	serveAddAssistantMessage(state, reason)
 }
 
-func findReportFailureTool() *tools.Tool {
-	for _, tool := range tools.AllBuiltInTools() {
-		if tool != nil && tool.Name == "ReportFailure" {
-			return tool
-		}
-	}
-	return nil
-}
-
 func updateAgentMetadataSafely(history []core.ChatHistoryItem, isComplete bool) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -112,23 +102,6 @@ func updateAgentMetadataSafely(history []core.ChatHistoryItem, isComplete bool) 
 		}
 	}()
 	coreutils.UpdateAgentMetadata(history, isComplete)
-}
-
-// handleServedTurnError 结算失败的 served 轮次：中止则清理半条助手消息，否则记错误并上报失败。
-func handleServedTurnError(state *ServerState, err error) {
-	if coreutil.IsAbortError(err) {
-		coreutil.SessionLog.Debug("Response interrupted")
-		state.Session.History = RemovePartialAssistantMessage(state.Session.History)
-		return
-	}
-	errorMessage := "Error: " + coreutils.FormatError(err)
-	coreutil.SessionLog.Error(errorMessage, err)
-	serveAddAssistantMessage(state, errorMessage)
-	if tool := findReportFailureTool(); tool != nil && tool.Run != nil {
-		if _, reportErr := tool.Run(map[string]any{"errorMessage": coreutils.FormatError(err)}, &tools.ToolRunContext{}); reportErr != nil {
-			coreutil.SessionLog.Error("Failed to report agent failure: "+coreutils.FormatError(reportErr), reportErr)
-		}
-	}
 }
 
 func serveSchemasModel(model *coreconfig.ModelConfig) *schemas.ModelConfig {

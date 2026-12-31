@@ -866,16 +866,6 @@ func (b *outputBuffer) flush(settled bool) {
 	}
 }
 
-func (b *outputBuffer) close() {
-	b.mu.Lock()
-	if b.timer != nil {
-		b.timer.Stop()
-		b.timer = nil
-	}
-	b.closed = true
-	b.mu.Unlock()
-}
-
 // runAgent 执行一次 agent() 调用（含重试）。它由沙箱桥在自己的 goroutine 里调用。
 // releaseTurn 在并发名额/预算预留落定后释放，让脚本里先发起的 agent 仍按调用顺序抢占。
 func (r *WorkflowRun) runAgent(prompt any, rawOpts any, releaseTurn func()) (any, error) {

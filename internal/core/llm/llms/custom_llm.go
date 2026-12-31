@@ -120,18 +120,6 @@ func streamSSEJSON(r io.Reader, emit func(map[string]any) error) error {
 	return scanner.Err()
 }
 
-// streamResponseLines 逐行读取响应体（Gemini 流式响应是 JSON 数组分片，按行解析）。
-func streamResponseLines(r io.Reader, emit func(string) error) error {
-	scanner := bufio.NewScanner(r)
-	scanner.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for scanner.Scan() {
-		if err := emit(scanner.Text()); err != nil {
-			return err
-		}
-	}
-	return scanner.Err()
-}
-
 // encodeJSON 把请求体编码为 JSON 字节，失败时返回空串。
 func encodeJSON(v any) []byte {
 	data, err := json.Marshal(v)
@@ -148,14 +136,6 @@ func decodeJSONMap(data []byte) map[string]any {
 		return map[string]any{}
 	}
 	return out
-}
-
-// messageContentText 把 string / []MessagePart 形态的 content 统一抽取纯文本（分片换行拼接）。
-func messageContentText(content any) (string, bool) {
-	if text, ok := content.(string); ok {
-		return text, true
-	}
-	return "", false
 }
 
 // messageContentParts 把 content 统一为分片数组；string 会被包成一个文本分片。

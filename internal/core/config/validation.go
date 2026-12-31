@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	config_yaml "github.com/linanwanttodo/TNT/internal/packages/config_yaml"
 )
 
 // ConfigValidationError 是一条配置校验结果；Fatal 为 true 表示配置不可用。
@@ -17,13 +18,8 @@ type ConfigValidationError struct {
 }
 
 // IsLikelyNonAutocompleteModel 判断模型名是否明显不是 tab 自动补全模型。
-// 移植自 config-yaml 的 validation.ts（该模块属 batch 04，未落盘前先内联）。
 func IsLikelyNonAutocompleteModel(modelName string) bool {
-	name := strings.ToLower(modelName)
-	if !strings.Contains(name, "mistral") && !strings.Contains(name, "instruct") {
-		return false
-	}
-	return !strings.Contains(name, "deepseek") && !strings.Contains(name, "codestral") && !strings.Contains(name, "coder")
+	return config_yaml.IsLikelyNonAutocompleteModel(modelName)
 }
 
 func tabAutocompleteModels(value any) []core.ModelDescription {

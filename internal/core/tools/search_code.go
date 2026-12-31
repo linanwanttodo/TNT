@@ -21,15 +21,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// DefaultSearchExcludes 与 SortSearchLines 供其它模块复用（对应 TS re-export）。
-func defaultSearchExcludes(searchPath, filePattern string) []string {
-	return DefaultSearchExcludes(searchPath, filePattern)
-}
-
-func sortSearchLines(lines []string) []string {
-	return SortSearchLines(lines)
-}
-
 type searchResult struct {
 	stdout string
 	stderr string

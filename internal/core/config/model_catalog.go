@@ -137,8 +137,3 @@ func ConfiguredModelDescriptions(modelsByRole map[string][]*ModelInstance) []cor
 	}
 	return out
 }
-
-// modelInstanceDescription 兼容旧名（与 LLMToSerializedModelDescription 等价）。
-func modelInstanceDescription(llm *ModelInstance) core.ModelDescription {
-	return LLMToSerializedModelDescription(llm)
-}

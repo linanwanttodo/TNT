@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -130,28 +132,6 @@ func (b *VisualTextBuffer) VisualToLogicalMap() [][2]int {
 func (b *VisualTextBuffer) VisualScrollRow() int { return b.scrollRow }
 
 func (b *VisualTextBuffer) Cursor() TextPoint { return b.cursor }
-
-func (b *VisualTextBuffer) cursorVisual() TextPoint {
-	if b.cursor.Row < 0 || b.cursor.Row >= len(b.lines) {
-		return TextPoint{}
-	}
-	lineRunes := []rune(b.lines[b.cursor.Row])
-	col := b.cursor.Col
-	if col < 0 {
-		col = 0
-	}
-	if col > len(lineRunes) {
-		col = len(lineRunes)
-	}
-	// 找到覆盖该逻辑列的折行块；行尾落在最后一个块。
-	targetStart := (col / b.width) * b.width
-	for index, mapping := range b.visualMap {
-		if mapping[0] == b.cursor.Row && mapping[1] == targetStart {
-			return TextPoint{Row: index, Col: col - mapping[1]}
-		}
-	}
-	return TextPoint{Row: b.cursor.Row, Col: col}
-}
 
 func (b *VisualTextBuffer) MoveToVisualPosition(row, col int) {
 	if row < 0 || row >= len(b.visualMap) {
@@ -285,31 +265,12 @@ func NewTextInput(props TextInputProps) (*TextInput, func()) {
 	return input, cleanup
 }
 
-func (t *TextInput) allowSelection() bool {
-	if !t.Props.Focus {
-		return false
-	}
-	return true
-}
-
 func (t *TextInput) updateSelection(next *ComposerSelectionRange) {
 	t.selection = next
 }
 
 func compareVisualPoints(a, b TextPoint) int {
-	if a.Row != b.Row {
-		if a.Row < b.Row {
-			return -1
-		}
-		return 1
-	}
-	if a.Col != b.Col {
-		if a.Col < b.Col {
-			return -1
-		}
-		return 1
-	}
-	return 0
+	return selection.CompareVisualPoints(selection.VisualPoint{Row: a.Row, Col: a.Col}, selection.VisualPoint{Row: b.Row, Col: b.Col})
 }
 
 func isCollapsedSelection(rangeValue *ComposerSelectionRange) bool {
@@ -340,7 +301,7 @@ func visualColFromX(line string, x int) int {
 	chars := []rune(line)
 	cell := 0
 	for index, ch := range chars {
-		width := c192RuneWidth(ch)
+		width := ui.DisplayWidth(string(ch))
 		if width < 1 {
 			width = 1
 		}
@@ -353,29 +314,6 @@ func visualColFromX(line string, x int) int {
 		cell += width
 	}
 	return len(chars)
-}
-
-func selectionOnVisualLine(rangeValue *ComposerSelectionRange, row int, line string) *struct{ start, end int } {
-	if rangeValue == nil || isCollapsedSelection(rangeValue) {
-		return nil
-	}
-	start, end := orderVisualPoints(rangeValue.Anchor, rangeValue.Focus)
-	if row < start.Row || row > end.Row {
-		return nil
-	}
-	length := len([]rune(line))
-	from := 0
-	if row == start.Row {
-		from = c192MinInt(start.Col, length)
-	}
-	to := length
-	if row == end.Row {
-		to = c192MinInt(end.Col, length)
-	}
-	if to <= from {
-		return nil
-	}
-	return &struct{ start, end int }{start: from, end: to}
 }
 
 func selectedVisualText(rangeValue *ComposerSelectionRange, visualLines []string, visualToLogical [][2]int) string {

@@ -7,19 +7,12 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 )
 
-const initFilename = "CONTINUE.md"
-
 // RULES_MARKDOWN_FILENAME 是共址 markdown 规则文件名。
 const RULES_MARKDOWN_FILENAME = "rules.md"
 
 // 内置工具名（core/tools/builtIn.ts 中被本文件用到的子集）。
 // shortcut: core/tools/builtIn（batch 10）尚未落盘，先本地常量化。
-const (
-	builtInFileGlobSearch = "file_glob_search"
-	builtInReadFile       = "read_file"
-	builtInLSTool         = "ls"
-	builtInCreateNewFile  = "create_new_file"
-)
+const ()
 
 // INIT_PROMPT_CONTENT 是 init 命令的提示词。
 const INIT_PROMPT_CONTENT = `

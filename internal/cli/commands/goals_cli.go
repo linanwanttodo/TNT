@@ -8,9 +8,6 @@ import (
 	"strings"
 )
 
-const goalsCommandDescription = "Autonomous goals (list|show|add|pause|resume|approve|drop|stop-all). " +
-	"Goals run only while a host runs: `tnt serve` or `tnt schedule daemon`."
-
 // ParseGoalsArgs 解析 `tnt goals` 的 argv：位置参数为 action 与 args，其余是选项。
 func ParseGoalsArgs(args []string) (string, []string, GoalOptions) {
 	options := GoalOptions{}

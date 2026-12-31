@@ -154,11 +154,6 @@ type codeModeRun struct {
 	started           time.Time
 }
 
-type refuseError struct {
-	message any
-	name    string
-}
-
 func (r *codeModeRun) refuse(isDirect bool, message, name string) (any, error) {
 	if isDirect {
 		return nil, &NamedError{Message: message, Name: name}

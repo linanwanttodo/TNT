@@ -9,6 +9,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -47,7 +48,7 @@ func coreMessageContentString(content any) string {
 }
 
 func uiSanitizeChatContent(content any) string {
-	return uiSanitizeTerminalText(coreMessageContentString(content))
+	return uiutils.SanitizeTerminalText(coreMessageContentString(content))
 }
 
 // NewEditMessageSelectorModel 创建模型并选中最后一条用户消息。
@@ -77,13 +78,6 @@ func (m *EditMessageSelectorModel) resetBuffer() {
 	}
 	m.textBuf = []rune(m.userMessages[m.selectedIndex].content)
 	m.cursor = len(m.textBuf)
-}
-
-func (m *EditMessageSelectorModel) currentContent() string {
-	if m.selectedIndex < 0 || m.selectedIndex >= len(m.userMessages) {
-		return ""
-	}
-	return m.userMessages[m.selectedIndex].content
 }
 
 func (m *EditMessageSelectorModel) Init() tea.Cmd { return nil }

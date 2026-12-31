@@ -36,7 +36,7 @@ type QuizRequestView struct {
 
 // 弹窗工厂由 components 包实现并在 wire 启动时注入。
 var (
-	NewPermissionModal  func(req *PermissionRequestView, respond func(requestID string, approved bool, createPolicy, stopStream, forSession *bool)) ChatModal
-	NewQuizModal        func(req *QuizRequestView, onAnswer func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer), onCancel func(requestID string)) ChatModal
+	NewPermissionModal   func(req *PermissionRequestView, respond func(requestID string, approved bool, createPolicy, stopStream, forSession *bool)) ChatModal
+	NewQuizModal         func(req *QuizRequestView, onAnswer func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer), onCancel func(requestID string)) ChatModal
 	NewCommandInputModal func(req coreservices.CommandInputRequest, onAnswer func(requestID, value string), onCancel func(requestID string)) ChatModal
 )

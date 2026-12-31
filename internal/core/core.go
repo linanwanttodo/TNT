@@ -38,15 +38,6 @@ type Core struct {
 	messenger Messenger
 	ide       IDE
 
-	// 以下依赖在对应批次落盘后替换为具体类型：
-	configHandler      any // batch 03: ConfigHandler
-	codeBaseIndexer    any // batch 12: CodebaseIndexer
-	completionProvider any // batch 13
-	nextEditProvider   any // batch 13
-	docsService        any // batch 12
-	globalContext      any // batch 02
-	llmLogger          any // batch 06
-
 	abortMu                 sync.Mutex
 	messageAbortControllers map[string]context.CancelFunc
 }

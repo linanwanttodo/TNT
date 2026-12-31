@@ -365,7 +365,7 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		lines = append(lines, c.reasoningLines("streaming", c.StreamingReasoning, true)...)
 	}
 	if c.IsWaitingForResponse {
-		lines = append(lines, tuiTranscriptLine{text: lo18Symbols().Thinking + " " + i18n.T("action.thinking", nil)})
+		lines = append(lines, tuiTranscriptLine{text: CurrentSymbols().Thinking + " " + i18n.T("action.thinking", nil)})
 	}
 	if c.EditSelectorOpen {
 		lines = append(lines, tuiTranscriptLine{text: i18n.T("edit.none", nil)})

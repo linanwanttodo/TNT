@@ -5,8 +5,6 @@ package commands
 
 import "io"
 
-const voiceCommandDescription = "Manage local speech-to-text models (list, download, use, delete)"
-
 // ParseVoiceArgs 解析 `tnt voice [action] [model]` 的位置参数。
 func ParseVoiceArgs(args []string) (action string, model string) {
 	action = "list"

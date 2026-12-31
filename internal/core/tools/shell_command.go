@@ -5,7 +5,6 @@ package tools
 import (
 	"math"
 	"os"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -75,9 +74,4 @@ func GetShellCommand(command string) ShellCommand {
 		shell = "/bin/bash"
 	}
 	return ShellCommand{Shell: shell, Args: []string{"-l", "-c", command}}
-}
-
-// shellBasename 供内部与测试判断 shell 类型。
-func shellBasename(shell string) string {
-	return filepath.Base(shell)
 }

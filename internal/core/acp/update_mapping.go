@@ -43,13 +43,6 @@ func asStringOr(value any) string {
 	return s
 }
 
-func asStringPtr(value any) *string {
-	if s, ok := value.(string); ok {
-		return &s
-	}
-	return nil
-}
-
 func asNumber(value any) (float64, bool) {
 	switch n := value.(type) {
 	case float64:

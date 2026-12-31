@@ -13,6 +13,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
@@ -98,6 +99,11 @@ func uiStyle(text, fg, bg string, bold, italic, underline, strikethrough, dim bo
 		style = style.Faint(true)
 	}
 	return style.Render(text)
+}
+
+// StyleText 把 Ink 的 Text 属性映射到 lipgloss 样式，供包外组件复用。
+func StyleText(text, fg, bg string, bold, italic, underline, strikethrough, dim bool) string {
+	return uiStyle(text, fg, bg, bold, italic, underline, strikethrough, dim)
 }
 
 // uiPadRight 等价 JS padEnd（按 rune 计数；行号/ASCII 足够）。
@@ -413,7 +419,7 @@ func RenderColoredDiff(untrustedDiffContent string, opts *ColoredDiffOptions) st
 		showFooter = !opts.NoFooter
 	}
 
-	diffContent := uiSanitizeTerminalText(untrustedDiffContent)
+	diffContent := uiutils.SanitizeTerminalText(untrustedDiffContent)
 	parsedLines := ParseDiffWithLineNumbers(diffContent)
 	if len(parsedLines) == 0 {
 		return uiStyle(i18n.T("diff.noChangesDetected", nil), theme.TextSecondary, "", false, false, false, false, false)
@@ -448,8 +454,8 @@ func RenderColoredDiff(untrustedDiffContent string, opts *ColoredDiffOptions) st
 	hiddenBelow := len(displayableLines) - (windowStart + len(truncatedLines))
 
 	language := ""
-	if filePath := uiDiffFilePath(diffContent); filePath != "" {
-		language = uiLanguageFromFileName(filePath)
+	if filePath := DiffFilePath(diffContent); filePath != "" {
+		language = LanguageFromFileName(filePath)
 	}
 
 	grouped := make([]uiDiffGroup, 0)
@@ -563,143 +569,8 @@ func RenderColoredDiff(untrustedDiffContent string, opts *ColoredDiffOptions) st
 	return strings.Join(rows, "\n")
 }
 
-// ===== 终端文本净化（terminalTextSafety.ts 的最小内联副本） =====
-// 该模块（batch 19）尚未落盘；本文件内联一份行为等价的实现，待其落盘后可切换。
-
-const (
-	uiCodeEscape = 0x1b
-	uiCodeBell   = 0x07
-	uiCodeNew    = 0x0a
-	uiCodeTab    = 0x09
-	uiCodeDelete = 0x7f
-)
-
-func uiIsCSIParam(r rune) bool        { return r >= 0x30 && r <= 0x3f }
-func uiIsCSIIntermediate(r rune) bool { return r >= 0x20 && r <= 0x2f }
-
-func uiConsumeEscape(text []rune, start int, emit func(string)) int {
-	length := len(text)
-	if start+1 >= length {
-		return length
-	}
-	kind := text[start+1]
-	if kind == '[' {
-		index := start + 2
-		for index < length && uiIsCSIParam(text[index]) {
-			index++
-		}
-		for index < length && uiIsCSIIntermediate(text[index]) {
-			index++
-		}
-		if index >= length {
-			return length
-		}
-		if text[index] == 'm' {
-			emit(string(text[start : index+1]))
-		}
-		return index + 1
-	}
-	switch kind {
-	case ']', 'P', '_', '^', 'X':
-		index := start + 2
-		for index < length {
-			if text[index] == uiCodeBell {
-				return index + 1
-			}
-			if text[index] == uiCodeEscape {
-				if index+1 < length && text[index+1] == '\\' {
-					return index + 2
-				}
-				return length
-			}
-			index++
-		}
-		return length
-	case '(', ')', '#', '%':
-		end := start + 3
-		if end > length {
-			end = length
-		}
-		return end
-	}
-	end := start + 2
-	if end > length {
-		end = length
-	}
-	return end
-}
-
-// uiSanitizeTerminalText 去掉会命令终端的控制序列，仅保留 SGR 颜色与换行/制表符。
-func uiSanitizeTerminalText(text string) string {
-	runes := []rune(text)
-	var out strings.Builder
-	index := 0
-	for index < len(runes) {
-		code := runes[index]
-		if code == uiCodeEscape {
-			index = uiConsumeEscape(runes, index, func(kept string) { out.WriteString(kept) })
-			continue
-		}
-		if code == uiCodeNew || code == uiCodeTab {
-			out.WriteRune(code)
-			index++
-			continue
-		}
-		if code < 0x20 || code == uiCodeDelete {
-			index++
-			continue
-		}
-		out.WriteRune(code)
-		index++
-	}
-	return out.String()
-}
-
 // ===== 语法高亮的最小映射（SyntaxHighlighter.ts 的最小内联版本） =====
 // shortcut: 上下文行高亮暂不拆分 token，按默认语法色整行着色；SyntaxHighlighter（18.2）落盘后改为调用真实实现。
-
-var uiExtensionLanguage = map[string]string{
-	"ts": "typescript", "tsx": "typescript", "mts": "typescript", "cts": "typescript",
-	"js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
-	"py": "python", "rs": "rust", "go": "go", "java": "java",
-	"c": "c", "h": "c", "cpp": "cpp", "cc": "cpp", "hpp": "cpp", "cs": "csharp",
-	"php": "php", "rb": "ruby", "sh": "bash", "bash": "bash", "zsh": "bash",
-	"json": "json", "yaml": "yaml", "yml": "yaml", "md": "markdown", "markdown": "markdown",
-	"html": "xml", "htm": "xml", "xml": "xml", "css": "css", "scss": "scss", "less": "less",
-	"sql": "sql", "swift": "swift", "kt": "kotlin", "lua": "lua", "toml": "ini", "ini": "ini",
-}
-
-func uiLanguageFromFileName(path string) string {
-	base := path
-	if idx := strings.LastIndexAny(base, `/\`); idx >= 0 {
-		base = base[idx+1:]
-	}
-	if strings.EqualFold(base, "dockerfile") {
-		return "bash"
-	}
-	if dot := strings.LastIndex(base, "."); dot >= 0 {
-		ext := strings.ToLower(base[dot+1:])
-		if lang, ok := uiExtensionLanguage[ext]; ok {
-			return lang
-		}
-	}
-	return ""
-}
-
-var uiPlusHeaderRe = regexp.MustCompile(`^\+\+\+ (?:b/)?(.+?)(?:\t.*)?$`)
-var uiMinusHeaderRe = regexp.MustCompile(`^--- (?:a/)?(.+?)(?:\t.*)?$`)
-
-func uiDiffFilePath(diffText string) string {
-	for _, line := range strings.Split(diffText, "\n") {
-		if m := uiPlusHeaderRe.FindStringSubmatch(line); m != nil && m[1] != "/dev/null" {
-			return m[1]
-		}
-		if m := uiMinusHeaderRe.FindStringSubmatch(line); m != nil && m[1] != "/dev/null" {
-			return m[1]
-		}
-	}
-	return ""
-}
 
 func uiHighlightCode(code, language string, theme uiThemeTokens) string {
 	if code == "" {

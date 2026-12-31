@@ -367,8 +367,6 @@ type SubAgentExecutionOptions struct {
 	WorkspaceRoot      *string
 }
 
-var dispatchSequence int64
-
 // TeamMemberTimeoutMs 返回环境变量配置的成员超时（毫秒）；非法值回退默认。
 func TeamMemberTimeoutMs() int64 {
 	raw := strings.TrimSpace(os.Getenv("TNT_TEAM_MEMBER_TIMEOUT_MS"))

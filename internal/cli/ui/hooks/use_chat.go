@@ -370,10 +370,6 @@ func (c *ChatController) updateCompactionAbortController(controller *InterruptCo
 	c.mu.Unlock()
 }
 
-func (c *ChatController) setResponseStartTime(value *int64) {
-	c.ResponseStartTime = value
-}
-
 // ExecuteStreamingResponse 执行一轮流式响应，包含覆盖层、回合事件与收尾。
 func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryItem, currentCompactionIndex *int) {
 	c.mu.Lock()
@@ -504,13 +500,13 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 	}()
 
 	baseCallbacks = CreateStreamCallbacks(CreateStreamCallbacksOptions{
-		SetChatHistory:             c.setChatHistorySetter(),
+		SetChatHistory: c.setChatHistorySetter(),
 		SetActivePermissionRequest: func(request *ActivePermissionRequest) {
 			c.ActivePermissionRequest = request
 			c.notifyChange()
 		},
-		LlmApi:                     c.Props.LLMAPI,
-		Model:                      c.Props.Model,
+		LlmApi: c.Props.LLMAPI,
+		Model:  c.Props.Model,
 		OnAssistantText: func(text string) {
 			c.mu.Lock()
 			value := text

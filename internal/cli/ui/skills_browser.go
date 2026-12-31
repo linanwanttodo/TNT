@@ -230,7 +230,7 @@ func (b *SkillsBrowser) View() string {
 		end := minInt(len(rows), windowStart+skillsMaxVisibleRows)
 		visible = rows[windowStart:end]
 	}
-	check := lo18Symbols().Check
+	check := CurrentSymbols().Check
 	for index, row := range visible {
 		isSelected := windowStart+index == b.selected
 		prefix := "  "

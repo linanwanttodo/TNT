@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -70,7 +71,7 @@ func (m *ThinkingMessage) Click() {
 
 // Render 渲染思考块文本行；无内容时返回 nil。
 func (m *ThinkingMessage) Render() []string {
-	lines := NormalizeThoughtLines(c192SanitizeTerminalText(m.Props.Thought))
+	lines := NormalizeThoughtLines(uiutils.SanitizeTerminalText(m.Props.Thought))
 	if len(lines) == 0 {
 		return nil
 	}

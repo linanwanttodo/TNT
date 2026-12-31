@@ -57,15 +57,6 @@ type lruEntry struct {
 	value string
 }
 
-func (l *lruMap) get(key string) (string, bool) {
-	element, ok := l.index[key]
-	if !ok {
-		return "", false
-	}
-	l.order.MoveToBack(element)
-	return element.Value.(*lruEntry).value, true
-}
-
 func (l *lruMap) set(key, value string, limit int) {
 	if element, ok := l.index[key]; ok {
 		element.Value.(*lruEntry).value = value
@@ -300,9 +291,6 @@ func ForgetSeenFiles() {
 	announced = map[string]*fileStamp{}
 	snapshots.clear()
 }
-
-// hasSeenFile 是 HasSeenFile 的包内别名（同包工具代码沿用 TS 的小写调用习惯）。
-func hasSeenFile(filePath string) bool { return HasSeenFile(filePath) }
 
 // changedSinceSeen 是 ChangedSinceSeen 的包内别名（multiEdit 等同包工具按 TS 习惯调用）。
 func changedSinceSeen(filePath string) bool { return ChangedSinceSeen(filePath) }

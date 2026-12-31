@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/mattn/go-runewidth"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -22,9 +22,6 @@ const ShowTokenCountAfterMs = 30_000
 
 // No new output for this long turns the spinner and message red.
 const StallThresholdMs = 3_000
-
-// How often the stall clock samples; the spinner paints independently.
-const statusClockMs = 500
 
 // TurnProgress 是一次用户回合到目前为止的进度（对应 useTurnProgress 的返回值）。
 type TurnProgress struct {
@@ -245,37 +242,9 @@ func compFilledDot() string {
 	return "\u25CF"
 }
 
-// compStyle 把 Ink 的 Text 属性映射到 lipgloss 样式。
+// compStyle 把 Ink 的 Text 属性映射到 lipgloss 样式（复用 ui 包实现）。
 func compStyle(text, fg, bg string, bold, italic, underline, strikethrough, dim bool) string {
-	if text == "" {
-		return ""
-	}
-	if fg == "" && bg == "" && !bold && !italic && !underline && !strikethrough && !dim {
-		return text
-	}
-	style := lipgloss.NewStyle()
-	if fg != "" {
-		style = style.Foreground(lipgloss.Color(fg))
-	}
-	if bg != "" {
-		style = style.Background(lipgloss.Color(bg))
-	}
-	if bold {
-		style = style.Bold(true)
-	}
-	if italic {
-		style = style.Italic(true)
-	}
-	if underline {
-		style = style.Underline(true)
-	}
-	if strikethrough {
-		style = style.Strikethrough(true)
-	}
-	if dim {
-		style = style.Faint(true)
-	}
-	return style.Render(text)
+	return ui.StyleText(text, fg, bg, bold, italic, underline, strikethrough, dim)
 }
 
 // compSanitizeTerminalText 去掉会操纵终端的控制序列（使用 ui/utils 的公共实现）。

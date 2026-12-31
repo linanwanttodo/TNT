@@ -124,7 +124,7 @@ func (s *TaskBoardSelector) View() string {
 	if len(s.Items) == 0 {
 		lines = append(lines, i18n.T("taskBoard.none", nil))
 	} else {
-		symbol := lo18Symbols().Selected
+		symbol := CurrentSymbols().Selected
 		for index, item := range s.Items {
 			pointer := "  "
 			if index == s.selected {

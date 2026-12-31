@@ -158,65 +158,8 @@ func describeSearchFailure(fileContent, oldString string) string {
 		quoted, int(math.Round(bestScore*100)), bestLine+1, strings.Join(snippets, "\n"))
 }
 
-func jaroSimilarity(s1, s2 string) float64 {
-	if s1 == s2 {
-		return 1.0
-	}
-	r1 := []rune(s1)
-	r2 := []rune(s2)
-	if len(r1) == 0 || len(r2) == 0 {
-		return 0.0
-	}
-	matchDistance := int(math.Floor(float64(max(len(r1), len(r2)))/2)) - 1
-	if matchDistance < 0 {
-		return 0.0
-	}
-	s1Matches := make([]bool, len(r1))
-	s2Matches := make([]bool, len(r2))
-	matches := 0
-	transpositions := 0
-	for i := 0; i < len(r1); i++ {
-		start := i - matchDistance
-		if start < 0 {
-			start = 0
-		}
-		end := i + matchDistance + 1
-		if end > len(r2) {
-			end = len(r2)
-		}
-		for j := start; j < end; j++ {
-			if s2Matches[j] || r1[i] != r2[j] {
-				continue
-			}
-			s1Matches[i] = true
-			s2Matches[j] = true
-			matches++
-			break
-		}
-	}
-	if matches == 0 {
-		return 0.0
-	}
-	k := 0
-	for i := 0; i < len(r1); i++ {
-		if !s1Matches[i] {
-			continue
-		}
-		for !s2Matches[k] {
-			k++
-		}
-		if r1[i] != r2[k] {
-			transpositions++
-		}
-		k++
-	}
-	return (float64(matches)/float64(len(r1)) +
-		float64(matches)/float64(len(r2)) +
-		(float64(matches)-float64(transpositions)/2)/float64(matches)) / 3.0
-}
-
 func jaroWinklerSimilarity(s1, s2 string) float64 {
-	jaro := jaroSimilarity(s1, s2)
+	jaro := util.JaroSimilarity(s1, s2)
 	if jaro < 0.7 {
 		return jaro
 	}

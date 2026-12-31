@@ -682,11 +682,6 @@ func errorStream[T any](err error) Stream[T] {
 	return Stream[T]{Ch: ch, Err: errCh}
 }
 
-// collectStream 把错误流转为切片返回（用于立即抛错的实现）。
-func collectStream[T any](s Stream[T]) ([]T, error) {
-	return s.Collect()
-}
-
 // ---------------------------------------------------------------------------
 // 响应构造与取值辅助（对应 util.ts / util/emptyChatCompletion.ts）
 // ---------------------------------------------------------------------------

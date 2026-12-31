@@ -473,6 +473,8 @@ func requestSchemaRepair(
 			},
 		},
 		Stream: false,
+		// TS 调用显式带 stream:false（commands/chat.ts），omitempty 会丢字段。
+		Extra: map[string]any{"stream": false},
 	})
 	if err != nil {
 		return "", err

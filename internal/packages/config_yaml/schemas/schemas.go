@@ -151,15 +151,6 @@ func BlockOrSchema(schema data.Schema, usesSchema data.Field) data.Field {
 	return data.Union(schema.AsField(), BlockItemWrapperSchema(schema, usesSchema).AsField())
 }
 
-var commonMetadataSchema = data.Schema{
-	"tags":          data.Str().Opt(),
-	"sourceCodeUrl": data.Str().Opt(),
-	"description":   data.Str().Opt(),
-	"author":        data.Str().Opt(),
-	"license":       data.Str().Opt(),
-	"iconUrl":       data.Str().Opt(),
-}
-
 // envRecord 对应 TS 的 envRecord：string → string|number|boolean。
 var envRecord = data.Record(data.StrNumBool())
 

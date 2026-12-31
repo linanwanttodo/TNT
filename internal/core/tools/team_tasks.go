@@ -84,13 +84,6 @@ func currentDispatchAgentType() string {
 	return CurrentDispatchAgentTypeProvider()
 }
 
-func signalContext(runContext *ToolRunContext) context.Context {
-	if runContext != nil && runContext.Signal != nil {
-		return runContext.Signal
-	}
-	return context.Background()
-}
-
 func runContextSignal(runContext *ToolRunContext) context.Context {
 	if runContext == nil {
 		return nil

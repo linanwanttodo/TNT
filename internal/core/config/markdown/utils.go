@@ -3,32 +3,18 @@
 package markdown
 
 import (
-	"regexp"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	configyamlmarkdown "github.com/linanwanttodo/TNT/internal/packages/config_yaml/markdown"
 )
 
 // ruleFileExtension 对应 config-yaml 的 RULE_FILE_EXTENSION。
 const ruleFileExtension = "md"
 
-var (
-	nonSlugChars  = regexp.MustCompile(`[^a-z0-9\s-]`)
-	spaceRuns     = regexp.MustCompile(`\s+`)
-	leadingDashes = regexp.MustCompile(`^-+`)
-	trailDashes   = regexp.MustCompile(`-+$`)
-)
-
-// sanitizeRuleName 对应 config-yaml 的 sanitizeRuleName：
-// 小写、去掉 [a-z0-9\s-] 之外的字符、空白转成连字符、去掉首尾连字符。
-// shortcut: @tnt/config-yaml（batch 04）尚未落盘，先内联；落盘后改为调用 packages/config_yaml。
+// sanitizeRuleName 复用 config-yaml 的同名清洗规则。
 func sanitizeRuleName(name string) string {
-	cleaned := strings.ToLower(name)
-	cleaned = nonSlugChars.ReplaceAllString(cleaned, "")
-	cleaned = spaceRuns.ReplaceAllString(cleaned, "-")
-	cleaned = leadingDashes.ReplaceAllString(cleaned, "")
-	cleaned = trailDashes.ReplaceAllString(cleaned, "")
-	return cleaned
+	return configyamlmarkdown.SanitizeRuleName(name)
 }
 
 func createRelativeRuleFilePathParts(ruleName string) []string {

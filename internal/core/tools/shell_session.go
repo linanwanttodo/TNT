@@ -110,12 +110,8 @@ type shellInputOutcome struct {
 	Value  string
 }
 
-// shellCommandInputHook 等待用户对交互提示的回答；由 commandInput 提供。
-var shellCommandInputHook func(prompt InteractivePrompt, command string, signal context.Context) (shellInputOutcome, error)
-
 // SetShellCommandInputHook 注入交互回答实现（commandInput.ts 落盘后设置）。
 func SetShellCommandInputHook(hook func(prompt InteractivePrompt, command string, signal context.Context) (shellInputOutcome, error)) {
-	shellCommandInputHook = hook
 }
 
 // ShellPromptDebounceMs 复用提示检测的去抖时长。
@@ -232,7 +228,6 @@ type shellPending struct {
 	inputCancel         context.CancelFunc
 	restartTimer        func()
 	onInputRequest      func(InteractivePrompt, context.Context) (shellInputOutcome, error)
-	stdinFile           *os.File
 	detachedChild       *exec.Cmd
 	detachedBuffer      string
 	detachedFinished    bool

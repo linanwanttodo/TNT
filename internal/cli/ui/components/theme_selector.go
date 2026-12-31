@@ -1,8 +1,7 @@
 // 主题选择器：按 Claude Code 的顺序列出主题，上下键实时预览、Enter 提交、
 // ctrl+t 切换语法高亮，底部用示例 diff 展示当前配色。
 //
-// 同时提供组件包内使用的最小主题令牌（Theme、GetTheme）与持久化辅助。
-// shortcut: internal/cli/ui/theme（batch 18）尚未落盘；落盘后改为复用其 Theme/GetTheme。
+// 主题令牌复用 internal/cli/ui/theme 的共享实现，这里只保留组件层需要的包装与持久化辅助。
 //
 // 来源：extensions/cli/src/ui/components/ThemeSelector.tsx
 package components
@@ -14,115 +13,20 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
-	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// Theme 是组件渲染需要的语义颜色令牌（对应 theme/tokens.ts 的 Theme）。
-type Theme struct {
-	Text struct {
-		Primary   string
-		Secondary string
-		Subtle    string
-		Inverse   string
-	}
-	Status struct {
-		Success string
-		Error   string
-		Warning string
-		Running string
-		Idle    string
-	}
-	Border struct {
-		Default string
-		Focus   string
-	}
-	Background struct {
-		Composer string
-	}
-	Accent        string
-	User          string
-	Claude        string
-	ClaudeShimmer string
-	Permission    string
-	Suggestion    string
-	Syntax        ui.SyntaxHighlighterTheme
-	SyntaxName    string
-	Tool          struct {
-		PendingBackground  string
-		SuccessBackground  string
-		ErrorBackground    string
-		CanceledBackground string
-		Output             string
-		Hint               string
-	}
-	Diff struct {
-		AddBackground  string
-		AddText        string
-		DelBackground  string
-		DelText        string
-		ContextText    string
-		GutterText     string
-		HunkBackground string
-		HunkText       string
-	}
-}
+// Theme 复用 theme 子包的主题令牌（对应 theme/tokens.ts 的 Theme）。
+type Theme = theme.Theme
 
-// DarkTheme 是默认深色主题。
-var DarkTheme = func() Theme {
-	var t Theme
-	t.Text.Primary, t.Text.Secondary, t.Text.Subtle, t.Text.Inverse = "white", "gray", "gray", "black"
-	t.Status.Success, t.Status.Error, t.Status.Warning, t.Status.Running, t.Status.Idle = "green", "red", "gray", "gray", "gray"
-	t.Border.Default, t.Border.Focus = "gray", "#5ac8fa"
-	t.Background.Composer = "#444444"
-	t.Accent, t.User, t.Claude, t.ClaudeShimmer, t.Permission, t.Suggestion = "#5ac8fa", "blue", "#5ac8fa", "#8ad9fb", "#5ac8fa", "#5ac8fa"
-	t.Tool.PendingBackground, t.Tool.SuccessBackground, t.Tool.ErrorBackground = "#1c1c1c", "#10261a", "#2a1214"
-	t.Tool.CanceledBackground, t.Tool.Output, t.Tool.Hint = "#262011", "white", "gray"
-	t.Diff.AddBackground, t.Diff.AddText, t.Diff.DelBackground, t.Diff.DelText = "#163b24", "greenBright", "#3b1a1e", "redBright"
-	t.Diff.ContextText, t.Diff.GutterText, t.Diff.HunkBackground, t.Diff.HunkText = "white", "gray", "#1f242c", "cyan"
-	t.Syntax = ui.DefaultSyntaxTheme
-	t.SyntaxName = "TNT Dark"
-	return t
-}()
-
-// TencentDarkTheme 是腾讯设计深色主题（纯色扁平）。
-var TencentDarkTheme = func() Theme {
-	var t Theme
-	t.Text.Primary, t.Text.Secondary, t.Text.Subtle, t.Text.Inverse = "#e7e9eb", "#8b949e", "#586069", "#161b22"
-	t.Status.Success, t.Status.Error, t.Status.Warning, t.Status.Running, t.Status.Idle = "#2ba471", "#d54941", "#e37318", "#0052d9", "#8b949e"
-	t.Border.Default, t.Border.Focus = "#30363d", "#0052d9"
-	t.Background.Composer = "#252b3a"
-	t.Accent, t.User, t.Claude, t.ClaudeShimmer, t.Permission, t.Suggestion = "#0052d9", "#366ef4", "#0052d9", "#6ea6ff", "#6ea6ff", "#366ef4"
-	t.Tool.PendingBackground, t.Tool.SuccessBackground, t.Tool.ErrorBackground = "#1a1f2c", "#12291e", "#2e1518"
-	t.Tool.CanceledBackground, t.Tool.Output, t.Tool.Hint = "#2b2214", "#e7e9eb", "#8b949e"
-	t.Diff.AddBackground, t.Diff.AddText, t.Diff.DelBackground, t.Diff.DelText = "#133820", "#48d597", "#38191d", "#f56c6c"
-	t.Diff.ContextText, t.Diff.GutterText, t.Diff.HunkBackground, t.Diff.HunkText = "#c9d1d9", "#6e7681", "#1c222b", "#0052d9"
-	t.Syntax = ui.SyntaxHighlighterTheme{
-		Keyword: "#6ea6ff", String: "#48d597", Comment: "#6e7681", Number: "#e3b341",
-		Operator: "#c9d1d9", Punctuation: "#8b949e", Function: "#79c0ff", Variable: "#e7e9eb",
-		Property: "#9ecbff", Class: "#e3b341", Constant: "#48d597", Regex: "#f56c6c", Default: "#e7e9eb",
-	}
-	t.SyntaxName = "Tencent Dark"
-	return t
-}()
-
-// TencentLightTheme 是腾讯设计浅色主题。
-var TencentLightTheme = func() Theme {
-	var t Theme
-	t.Text.Primary, t.Text.Secondary, t.Text.Subtle, t.Text.Inverse = "#181818", "#666666", "#999999", "#ffffff"
-	t.Status.Success, t.Status.Error, t.Status.Warning, t.Status.Running, t.Status.Idle = "#2ba471", "#d54941", "#e37318", "#0052d9", "#999999"
-	t.Border.Default, t.Border.Focus = "#dcdcdc", "#0052d9"
-	t.Background.Composer = "#e4e4e4"
-	t.Accent, t.User, t.Claude, t.ClaudeShimmer, t.Permission, t.Suggestion = "#0052d9", "#0052d9", "#0052d9", "#6ea6ff", "#6ea6ff", "#0052d9"
-	t.Tool.PendingBackground, t.Tool.SuccessBackground, t.Tool.ErrorBackground = "#f5f5f5", "#e8f7ee", "#fdeaea"
-	t.Tool.CanceledBackground, t.Tool.Output, t.Tool.Hint = "#fbf3e0", "#181818", "#666666"
-	t.Diff.AddBackground, t.Diff.AddText, t.Diff.DelBackground, t.Diff.DelText = "#dcf5e7", "#16794f", "#fde2e2", "#c0392b"
-	t.Diff.ContextText, t.Diff.GutterText, t.Diff.HunkBackground, t.Diff.HunkText = "#333333", "#999999", "#eef3fb", "#0052d9"
-	t.Syntax = TencentDarkTheme.Syntax
-	t.SyntaxName = "Tencent Light"
-	return t
-}()
+// 内置主题从 theme 子包透出，保持组件层原有导出名。
+var (
+	DarkTheme         = theme.DarkTheme
+	TencentDarkTheme  = theme.TencentDarkTheme
+	TencentLightTheme = theme.TencentLightTheme
+)
 
 // BuiltInThemeNames 是内置主题名。
 var BuiltInThemeNames = []string{
@@ -131,42 +35,10 @@ var BuiltInThemeNames = []string{
 }
 
 // ThemeFileFor 返回用户主题文件路径（<globalDir>/themes/<name>.json）。
-func ThemeFileFor(name string) string {
-	return filepath.Join(util.GlobalDir(""), "themes", name+".json")
-}
+func ThemeFileFor(name string) string { return theme.ThemeFileFor(name) }
 
-// GetTheme 按名字解析主题；未知名字回退 dark，名称含 light/tencent 时按前缀选择。
-func GetTheme(name string) Theme {
-	if name == "" {
-		return DarkTheme
-	}
-	normalized := strings.ToLower(strings.TrimSpace(name))
-	switch normalized {
-	case "dark":
-		return DarkTheme
-	case "light", "light-colorblind", "light-ansi", "tencent-light":
-		return TencentLightTheme
-	case "tencent-dark":
-		return TencentDarkTheme
-	case "dark-colorblind", "dark-ansi", "claude":
-		return DarkTheme
-	}
-	if info, err := os.Stat(ThemeFileFor(normalized)); err == nil && info != nil {
-		if data, err := os.ReadFile(ThemeFileFor(normalized)); err == nil {
-			var palette Theme
-			if json.Unmarshal(data, &palette) == nil {
-				return palette
-			}
-		}
-	}
-	if strings.Contains(normalized, "light") {
-		return TencentLightTheme
-	}
-	if strings.Contains(normalized, "tencent") {
-		return TencentDarkTheme
-	}
-	return DarkTheme
-}
+// GetTheme 按名字解析主题，行为由 theme 子包统一维护。
+func GetTheme(name string) Theme { return theme.GetTheme(name) }
 
 // ThemeOption 是选择器的一行。
 type ThemeOption struct {
@@ -176,15 +48,8 @@ type ThemeOption struct {
 }
 
 func c192ThemeSymbols() (selected, check string) {
-	preset := strings.ToLower(strings.TrimSpace(os.Getenv("TNT_SYMBOLS")))
-	switch preset {
-	case "ascii":
-		return ">", "v"
-	case "nerd":
-		return "\uF054", "\uF00C"
-	default:
-		return "\u276F", "\u2713"
-	}
+	symbols := ui.SymbolsFor(os.Getenv("TNT_SYMBOLS"))
+	return symbols.Selected, symbols.Check
 }
 
 func c192ThemeOptions() []ThemeOption {
@@ -449,7 +314,7 @@ func (s *ThemeSelector) previewedThemeForSyntax() Theme {
 		Class: previewed.Text.Primary, Constant: previewed.Text.Primary, Regex: previewed.Text.Primary,
 		Default: previewed.Text.Primary,
 	}
-	previewed.Syntax = syntax
+	previewed.Syntax = theme.SyntaxTheme(syntax)
 	return previewed
 }
 

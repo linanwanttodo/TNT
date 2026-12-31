@@ -499,7 +499,6 @@ type httpTransport struct {
 	client   *http.Client
 	onMsg    func([]byte)
 	onErr    func(error)
-	mu       sync.Mutex
 }
 
 func (t *httpTransport) Start(ctx context.Context, onMessage func([]byte), onClose func(error)) error {

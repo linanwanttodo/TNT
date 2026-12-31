@@ -169,16 +169,14 @@ func (f *Flowise) streamChat(ctx context.Context, messages []core.ChatMessage, o
 
 // flowiseSocket 是 Flowise 聊天用的极简 Socket.IO 客户端。
 type flowiseSocket struct {
-	conn        *websocket.Conn
-	id          string
-	messages    chan string
-	closed      chan struct{}
-	errMu       sync.Mutex
-	err         error
-	errFlag     atomic.Bool
-	closeOnce   sync.Once
-	disconnect  chan struct{}
-	timeoutSpec time.Duration
+	conn      *websocket.Conn
+	id        string
+	messages  chan string
+	closed    chan struct{}
+	errMu     sync.Mutex
+	err       error
+	errFlag   atomic.Bool
+	closeOnce sync.Once
 }
 
 func (s *flowiseSocket) socketError() error {

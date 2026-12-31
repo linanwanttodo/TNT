@@ -209,23 +209,6 @@ func ResolveAgentState(name string) *ModelAgentState {
 // 团队成员/插件 agent 通过 resolveAgentState 共享模型名查询。
 var _ = GetSessionTeamModelOverrideHook
 
-func getActiveTeam() *TeamRoster {
-	if GetSessionActiveTeamHook == nil || LoadTeamsHook == nil {
-		return nil
-	}
-	activeName := GetSessionActiveTeamHook()
-	if activeName == "" {
-		return nil
-	}
-	for _, team := range LoadTeamsHook() {
-		if team.Name == activeName {
-			t := team
-			return &t
-		}
-	}
-	return nil
-}
-
 func isolationFor(args map[string]any, dispatchable *DispatchableAgent) string {
 	if value, ok := args["isolation"].(string); ok && value == "worktree" {
 		return "worktree"

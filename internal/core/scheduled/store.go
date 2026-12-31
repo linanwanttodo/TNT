@@ -392,13 +392,6 @@ func floatPtrEqual(a, b *float64) bool {
 	return *a == *b
 }
 
-func ptrStringEqual(a, b *string) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return *a == *b
-}
-
 // Upsert 新增或更新任务；相同内容的新任务不会重复创建。
 func (s *ScheduledStore) Upsert(input ScheduledTaskInput) (*ScheduledTask, error) {
 	if err := ValidateTaskInput(&input); err != nil {

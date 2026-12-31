@@ -14,34 +14,16 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
-	"github.com/linanwanttodo/TNT/internal/core/util"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
 var mdClosedThinkBlockPattern = regexp.MustCompile(`(?is)<(?:think|thinking)>(.*?)</(?:think|thinking)>`)
 
-// MarkdownSyntaxTheme 是代码高亮颜色（对应 TS SyntaxHighlighterTheme）。
-type MarkdownSyntaxTheme struct {
-	Keyword     string
-	String      string
-	Comment     string
-	Number      string
-	Operator    string
-	Punctuation string
-	Function    string
-	Variable    string
-	Property    string
-	Class       string
-	Constant    string
-	Regex       string
-	Default     string
-}
+// MarkdownSyntaxTheme 复用 SyntaxHighlighter 的主题结构（对应 TS SyntaxHighlighterTheme）。
+type MarkdownSyntaxTheme = SyntaxHighlighterTheme
 
-// MarkdownDefaultTheme 是默认代码高亮主题（与 SyntaxHighlighter.defaultTheme 一致）。
-var MarkdownDefaultTheme = MarkdownSyntaxTheme{
-	Keyword: "magenta", String: "green", Comment: "gray", Number: "cyan",
-	Operator: "white", Punctuation: "white", Function: "yellow", Variable: "white",
-	Property: "blue", Class: "yellow", Constant: "cyan", Regex: "red", Default: "white",
-}
+// MarkdownDefaultTheme 是默认代码高亮主题。
+var MarkdownDefaultTheme = DefaultSyntaxTheme
 
 // MarkdownSegment 是渲染输出的一段（等价 TS 返回的 ReactNode 数组元素）。
 type MarkdownSegment struct {
@@ -63,310 +45,6 @@ var mdLatexMathEnabled = true
 func mdIsLatexMathEnabled() bool    { return mdLatexMathEnabled }
 func mdSetLatexMathEnabled(on bool) { mdLatexMathEnabled = on }
 func mdResetLatexMathForTests()     { mdLatexMathEnabled = true }
-
-func mdSkipFencedCode(text string, start int) int {
-	run := 0
-	for start+run < len(text) && text[start+run] == '`' {
-		run++
-	}
-	if run < 3 {
-		return start + 1
-	}
-	// 仅当反引号位于行首（最多 3 个空格缩进）时才是围栏。
-	lineStart := start
-	indent := 0
-	for lineStart > 0 && text[lineStart-1] == ' ' && indent < 4 {
-		lineStart--
-		indent++
-	}
-	if indent > 3 || (lineStart != 0 && text[lineStart-1] != '\n') {
-		return start + 1
-	}
-	openingEnd := strings.Index(text[start:], "\n")
-	if openingEnd < 0 {
-		return len(text)
-	}
-	position := start + openingEnd + 1
-	for position < len(text) {
-		line := position
-		for line < len(text) && text[line] == ' ' {
-			line++
-		}
-		if line < len(text) && text[line] == '`' {
-			closingRun := 0
-			for line+closingRun < len(text) && text[line+closingRun] == '`' {
-				closingRun++
-			}
-			if closingRun >= run {
-				lineEnd := strings.Index(text[position:], "\n")
-				restEnd := len(text)
-				if lineEnd >= 0 {
-					restEnd = position + lineEnd
-				}
-				rest := text[line+closingRun : restEnd]
-				if strings.TrimSpace(rest) == "" {
-					if lineEnd < 0 {
-						return len(text)
-					}
-					return position + lineEnd + 1
-				}
-			}
-		}
-		lineEnd := strings.Index(text[position:], "\n")
-		if lineEnd < 0 {
-			return len(text)
-		}
-		position += lineEnd + 1
-	}
-	return len(text)
-}
-
-func mdSkipInlineCode(text string, start int) int {
-	run := 0
-	for start+run < len(text) && text[start+run] == '`' {
-		run++
-	}
-	position := start + run
-	for position < len(text) {
-		ch := text[position]
-		if ch == '\n' {
-			return start + run
-		}
-		if ch == '`' {
-			closing := 0
-			for position+closing < len(text) && text[position+closing] == '`' {
-				closing++
-			}
-			if closing == run {
-				return position + closing
-			}
-			position += closing
-			continue
-		}
-		position++
-	}
-	return start + run
-}
-
-var mdInlineMathCandidateRe = regexp.MustCompile(`[\\^_{}=+\-*/<>|()\[\]]`)
-var mdPlainNumberMathRe = regexp.MustCompile(`^[\d\s.,+\-*/=<>|()]+$`)
-
-func mdIsInlineMathCandidate(content string) bool {
-	if strings.Contains(content, "`") {
-		return false
-	}
-	if !mdInlineMathCandidateRe.MatchString(content) {
-		return false
-	}
-	if mdPlainNumberMathRe.MatchString(content) {
-		return false
-	}
-	return true
-}
-
-var mdSuperscripts = map[rune]rune{
-	'0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
-	'5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-	'+': '⁺', '-': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', 'n': 'ⁿ', 'i': 'ⁱ',
-}
-
-var mdSubscripts = map[rune]rune{
-	'0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
-	'5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
-	'+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎',
-}
-
-var mdLatexCommands = map[string]string{
-	"cdot": "·", "times": "×", "div": "÷", "le": "≤", "leq": "≤", "ge": "≥", "geq": "≥",
-	"neq": "≠", "ne": "≠", "approx": "≈", "pm": "±", "infty": "∞",
-	"pi": "π", "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ",
-	"theta": "θ", "lambda": "λ", "mu": "μ", "sigma": "σ", "omega": "ω",
-	"sum": "∑", "prod": "∏", "int": "∫", "sqrt": "√",
-}
-
-var mdLatexCmdRe = regexp.MustCompile(`\\([A-Za-z]+)`)
-var mdLatexSupBracedRe = regexp.MustCompile(`\^\{([^{}]*)\}`)
-var mdLatexSubBracedRe = regexp.MustCompile(`_\{([^{}]*)\}`)
-var mdLatexCaretRe = regexp.MustCompile(`\^(.)`)
-var mdLatexUnderscoreRe = regexp.MustCompile(`_(.)`)
-
-func mdReplaceScript(script string, table map[rune]rune) string {
-	var out strings.Builder
-	for _, r := range strings.TrimSuffix(script, "}") {
-		if mapped, ok := table[r]; ok {
-			out.WriteRune(mapped)
-		} else {
-			out.WriteRune(r)
-		}
-	}
-	return out.String()
-}
-
-func mdRenderLatex(content string) (string, bool) {
-	text := strings.TrimSpace(content)
-	if text == "" {
-		return "", false
-	}
-	text = strings.ReplaceAll(text, `\,`, " ")
-	text = strings.ReplaceAll(text, `\!`, "")
-	text = strings.ReplaceAll(text, `\;`, " ")
-	// \frac{a}{b}
-	for {
-		index := strings.Index(text, `\frac{`)
-		if index < 0 {
-			break
-		}
-		rest := text[index+len(`\frac{`):]
-		closeA := strings.Index(rest, "}{")
-		if closeA < 0 {
-			break
-		}
-		a := rest[:closeA]
-		rest = rest[closeA+2:]
-		closeB := strings.Index(rest, "}")
-		if closeB < 0 {
-			break
-		}
-		b := rest[:closeB]
-		text = text[:index] + "(" + a + ")/(" + b + ")" + rest[closeB+1:]
-	}
-	text = mdLatexCmdRe.ReplaceAllStringFunc(text, func(match string) string {
-		name := match[1:]
-		if value, ok := mdLatexCommands[name]; ok {
-			return value
-		}
-		return match
-	})
-	text = mdLatexSupBracedRe.ReplaceAllStringFunc(text, func(match string) string {
-		out := mdReplaceScript(strings.TrimSuffix(match[2:], "}"), mdSuperscripts)
-		return out
-	})
-	text = mdLatexSubBracedRe.ReplaceAllStringFunc(text, func(match string) string {
-		out := mdReplaceScript(strings.TrimSuffix(match[2:], "}"), mdSubscripts)
-		return out
-	})
-	text = mdLatexCaretRe.ReplaceAllStringFunc(text, func(match string) string {
-		inner := match[1:]
-		var out strings.Builder
-		for _, r := range inner {
-			if mapped, ok := mdSuperscripts[r]; ok {
-				out.WriteRune(mapped)
-			} else {
-				out.WriteRune(r)
-			}
-		}
-		return out.String()
-	})
-	text = mdLatexUnderscoreRe.ReplaceAllStringFunc(text, func(match string) string {
-		inner := match[1:]
-		var out strings.Builder
-		for _, r := range inner {
-			if mapped, ok := mdSubscripts[r]; ok {
-				out.WriteRune(mapped)
-			} else {
-				out.WriteRune(r)
-			}
-		}
-		return out.String()
-	})
-	text = strings.ReplaceAll(text, "{", "")
-	text = strings.ReplaceAll(text, "}", "")
-	return text, true
-}
-
-// mdRenderLatexInText 把散文里的 $...$ / $$...$$ 转成 Unicode，跳过代码区与货币。
-func mdRenderLatexInText(text string) string {
-	if !strings.Contains(text, "$") {
-		return text
-	}
-	var out strings.Builder
-	index := 0
-	for index < len(text) {
-		ch := text[index]
-		if ch == '\\' && index+1 < len(text) && text[index+1] == '$' {
-			out.WriteString("\\$")
-			index += 2
-			continue
-		}
-		if ch == '`' {
-			run := 0
-			for index+run < len(text) && text[index+run] == '`' {
-				run++
-			}
-			if run >= 3 {
-				end := mdSkipFencedCode(text, index)
-				out.WriteString(text[index:end])
-				index = end
-				continue
-			}
-			end := mdSkipInlineCode(text, index)
-			out.WriteString(text[index:end])
-			index = end
-			continue
-		}
-		if ch != '$' {
-			r, size := utf8.DecodeRuneInString(text[index:])
-			out.WriteRune(r)
-			index += size
-			continue
-		}
-		display := index+1 < len(text) && text[index+1] == '$'
-		openLength := 1
-		if display {
-			openLength = 2
-		}
-		contentStart := index + openLength
-		if contentStart >= len(text) {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		if !display && (text[contentStart] == '$' || text[contentStart] == ' ' || text[contentStart] == '\t' || text[contentStart] == '\n') {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		end := -1
-		if display {
-			if closing := strings.Index(text[contentStart:], "$$"); closing >= 0 {
-				end = contentStart + closing
-			}
-		} else {
-			position := contentStart
-			for position < len(text) && text[position] != '$' && text[position] != '\n' {
-				position++
-			}
-			if position < len(text) && text[position] == '$' {
-				end = position
-			}
-		}
-		if end <= contentStart {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		if !display && (text[end-1] == ' ' || text[end-1] == '\t') {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		content := text[contentStart:end]
-		if !display && !mdIsInlineMathCandidate(content) {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		value, ok := mdRenderLatex(content)
-		if !ok {
-			out.WriteByte('$')
-			index++
-			continue
-		}
-		out.WriteString(value)
-		index = end + openLength
-	}
-	return out.String()
-}
 
 // ===== 表格 =====
 
@@ -536,26 +214,7 @@ func mdRenderTable(block mdTableBlock, theme uiThemeTokens) string {
 	return strings.Join(lines, "\n")
 }
 
-// ===== 链接（hyperlink.ts 的最小内联副本） =====
-
-func mdHyperlinksEnabled() bool {
-	return envOr("TNT_HYPERLINKS", "") != "0"
-}
-
-func envOr(name, fallback string) string {
-	if value, ok := os.LookupEnv(name); ok {
-		return value
-	}
-	return fallback
-}
-
-func mdHyperlink(label, url string) string {
-	href, ok := util.SafeLinkHref(url)
-	if !ok || !mdHyperlinksEnabled() {
-		return label
-	}
-	return "\u001b]8;;" + href + "\u001b\\" + label + "\u001b]8;;\u001b\\"
-}
+// ===== 链接 =====
 
 // ===== 模式匹配 =====
 
@@ -636,7 +295,7 @@ var mdCompiledPatterns = []mdPattern{
 	{
 		re: regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)\)`),
 		contentOf: func(match []string) string {
-			return mdHyperlink(match[1], match[2])
+			return Hyperlink(match[1], match[2])
 		},
 		render: func(content string, theme uiThemeTokens) MarkdownSegment {
 			return MarkdownSegment{Text: content, Underline: true, Color: theme.Accent, Kind: "link"}
@@ -723,10 +382,10 @@ func ParseMarkdownSegments(untrusted *string, syntax *MarkdownSyntaxTheme) []Mar
 		return []MarkdownSegment{}
 	}
 	theme := uiDefaultTheme
-	sanitized := uiSanitizeTerminalText(*untrusted)
+	sanitized := uiutils.SanitizeTerminalText(*untrusted)
 	content := sanitized
 	if mdIsLatexMathEnabled() {
-		content = mdRenderLatexInText(sanitized)
+		content = RenderLatexInText(sanitized)
 	}
 	if content == "" {
 		return []MarkdownSegment{}
@@ -814,7 +473,7 @@ func ParseMarkdownSegments(untrusted *string, syntax *MarkdownSyntaxTheme) []Mar
 	bareURLPattern := mdPattern{
 		re: mdBareURLRe,
 		contentOf: func(match []string) string {
-			return mdHyperlink(match[0], match[0])
+			return Hyperlink(match[0], match[0])
 		},
 		render: func(content string, theme uiThemeTokens) MarkdownSegment {
 			return MarkdownSegment{Text: content, Underline: true, Color: theme.Accent, Kind: "link"}

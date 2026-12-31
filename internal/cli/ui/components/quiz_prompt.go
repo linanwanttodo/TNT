@@ -5,7 +5,6 @@
 package components
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -665,14 +664,4 @@ func (q *QuizPrompt) Render() string {
 	lines = append(lines, "")
 	lines = append(lines, compStyle(hint, "gray", "", false, false, false, false, true))
 	return strings.Join(lines, "\n")
-}
-
-// quizQuestionsKey 返回问题集的稳定标识（对应 TS questionsKey）。
-func quizQuestionsKey(questions []QuizPromptQuestion) string {
-	parts := make([]string, 0, len(questions))
-	for _, item := range questions {
-		raw, _ := json.Marshal(item)
-		parts = append(parts, string(raw))
-	}
-	return strings.Join(parts, "|")
 }

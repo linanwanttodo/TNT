@@ -7,7 +7,6 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -64,8 +63,6 @@ func FsSessionName(sessionID string) (string, error) {
 	digest := hex.EncodeToString(sum[:])[:8]
 	return safe + "-" + digest, nil
 }
-
-var errResolveWithin = errors.New("path escapes root")
 
 // sessionsBaseRoot 返回所有会话产物与删除回收站的状态根。
 // TNT_GLOBAL_DIR 即使在测试模式也优先：显式覆盖永远高于兜底锚点，

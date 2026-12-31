@@ -12,14 +12,7 @@ import (
 )
 
 // auditCLISpec 与 TS commander 描述保持一致，供 --help 使用。
-const (
-	auditCommandDescription = "Show the permission decision trail"
-	auditSessionOptionHelp  = "Only this session (the running one, or the newest saved session, when no id is given)"
-	auditJSONOptionHelp     = "Output in JSON format"
-	auditLimitOptionHelp    = "Show only the newest count entries"
-	auditSinceOptionHelp    = "Only entries at or after this time"
-	auditUntilOptionHelp    = "Only entries at or before this time"
-)
+const ()
 
 // ParseAuditArgs 解析 `tnt audit` 的 argv。
 func ParseAuditArgs(args []string) (AuditOptions, error) {

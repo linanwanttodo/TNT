@@ -176,16 +176,6 @@ func transcriptNoticesBucketed(notices []SessionNotice, historyLength int) map[i
 	return buckets
 }
 
-func listIndices(indexes []int, history []core.ChatHistoryItem) []core.ChatHistoryItem {
-	out := make([]core.ChatHistoryItem, 0, len(indexes))
-	for _, index := range indexes {
-		if index >= 0 && index < len(history) {
-			out = append(out, history[index])
-		}
-	}
-	return out
-}
-
 // BuildTranscriptItems 构造转录的虚拟条目列表（不含滚动窗口裁剪）。
 func BuildTranscriptItems(props MainContentProps, now int64) []VirtualItem {
 	history := transcriptProcessedHistory(props.ChatHistory)

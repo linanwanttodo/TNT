@@ -7,10 +7,6 @@ import (
 	"strings"
 )
 
-// 渲染节点上限：超大图只画边数最高的部分，保证秒开（shortcut: 超过此数只取 top 节点，
-// 需要看全图时用搜索定位单点一层邻域；若以后要全图渲染再切换 Canvas 分片/WebGL）。
-const maxHTMLRenderNodes = 2500
-
 // RenderHTML 返回自包含的 HTML 字符串，图数据内联在脚本里。
 func RenderHTML(g *Graph) string {
 	payload, err := json.Marshal(struct {

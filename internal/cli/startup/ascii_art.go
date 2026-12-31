@@ -18,14 +18,13 @@ func ansi(code, resetCode, text string) string {
 	return "\x1b[" + code + "m" + text + "\x1b[" + resetCode + "m"
 }
 
-func blue(text string) string   { return ansi("34", "39", text) }
-func dim(text string) string    { return ansi("2", "22", text) }
-func white(text string) string  { return ansi("37", "39", text) }
-func green(text string) string  { return ansi("32", "39", text) }
-func red(text string) string    { return ansi("31", "39", text) }
-func cyan(text string) string   { return ansi("36", "39", text) }
-func gray(text string) string   { return ansi("90", "39", text) }
-func yellow(text string) string { return ansi("33", "39", text) }
+func blue(text string) string  { return ansi("34", "39", text) }
+func dim(text string) string   { return ansi("2", "22", text) }
+func white(text string) string { return ansi("37", "39", text) }
+func green(text string) string { return ansi("32", "39", text) }
+func red(text string) string   { return ansi("31", "39", text) }
+func cyan(text string) string  { return ansi("36", "39", text) }
+func gray(text string) string  { return ansi("90", "39", text) }
 
 // TNTASCIIArt 是 “TNT” 的两行半块字符字标；每个字符代表一个像素列。
 // 版本号跟在第一行右侧。

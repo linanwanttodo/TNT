@@ -7,20 +7,10 @@ package startup
 
 import (
 	"os"
-
-	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
-// isHeadlessMode 在包加载时根据进程参数判定一次，对应 TS 的模块级常量。
-var isHeadlessMode = coreutils.IsHeadlessMode()
-
-// isHeadlessModeConfigured 由 ConfigureConsoleForHeadless 设置，兼容旧调用点。
-var isHeadlessModeConfigured bool
-
 // ConfigureConsoleForHeadless 记录无头模式开关；实际屏蔽已在包初始化阶段决定。
-func ConfigureConsoleForHeadless(headless bool) {
-	isHeadlessModeConfigured = headless
-}
+func ConfigureConsoleForHeadless(headless bool) {}
 
 // SafeStdout 输出绕过包装层的消息，用于无头模式下仍需展示的内容。
 func SafeStdout(message string) {
@@ -45,6 +35,4 @@ func SafeStderr(message string) {
 }
 
 // ResetConsoleOverrides 重置无头状态标记（TS 里主要供测试使用）。
-func ResetConsoleOverrides() {
-	isHeadlessModeConfigured = false
-}
+func ResetConsoleOverrides() {}

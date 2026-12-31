@@ -18,11 +18,7 @@ type ChromiumCrawler struct {
 	startURL            *url.URL
 	maxRequestsPerCrawl int
 	maxDepth            int
-	curCrawlCount       int
 }
-
-// LINK_GROUP_SIZE 是每批处理的链接分组大小。
-const linkGroupSize = 2
 
 // NewChromiumCrawler 创建抓取器。
 func NewChromiumCrawler(startURL *url.URL, maxRequestsPerCrawl, maxDepth int) *ChromiumCrawler {

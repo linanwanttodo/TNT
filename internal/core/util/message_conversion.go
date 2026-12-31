@@ -6,13 +6,11 @@ package util
 import (
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/attachments"
 )
-
-const readToolInlineImageLimitBytes = 3 * 1024 * 1024
 
 // ConvertOptions 是消息转换选项。
 type ConvertOptions struct {
@@ -51,98 +49,18 @@ type MessageConversionAttachmentBackend interface {
 
 type messageConversionAttachmentBackend = MessageConversionAttachmentBackend
 
-var messageConversionBackend messageConversionAttachmentBackend
-
 // SetMessageConversionAttachmentBackend 供宿主接入真实附件存储。
 func SetMessageConversionAttachmentBackend(backend MessageConversionAttachmentBackend) {
-	messageConversionBackend = backend
+	attachments.SetAttachmentStoreBackend(backend)
 }
 
 // setMessageConversionAttachmentBackend 供测试注入附件后端。
 func setMessageConversionAttachmentBackend(backend messageConversionAttachmentBackend) {
-	messageConversionBackend = backend
-}
-
-func attachmentDisplayName(ref core.AttachmentRef) string {
-	if ref.Name != "" {
-		return ref.Name
-	}
-	if ref.Path != "" {
-		return filepath.Base(ref.Path)
-	}
-	if ref.Ref != "" {
-		return ref.Ref
-	}
-	return "attachment"
-}
-
-func attachmentResolveFilePath(ref core.AttachmentRef) *string {
-	if messageConversionBackend != nil {
-		return messageConversionBackend.FilePathIfExists(ref)
-	}
-	if ref.Path != "" {
-		path := ref.Path
-		return &path
-	}
-	return nil
-}
-
-func formatAttachmentSize(bytes int) string {
-	if bytes < 1024 {
-		return fmt.Sprintf("%d B", bytes)
-	}
-	if bytes < 1024*1024 {
-		return fmt.Sprintf("%.1f KB", float64(bytes)/1024)
-	}
-	return fmt.Sprintf("%.1f MB", float64(bytes)/(1024*1024))
+	attachments.SetAttachmentStoreBackend(backend)
 }
 
 func materializeAttachmentPart(part core.MessagePart, inlineImages bool) core.MessagePart {
-	if part.Type != "attachment" || part.Attachment == nil {
-		return part
-	}
-	ref := *part.Attachment
-
-	if ref.Kind == "image" {
-		shouldInline := inlineImages || ref.Size > readToolInlineImageLimitBytes
-		if shouldInline {
-			var dataURL *string
-			if messageConversionBackend != nil {
-				dataURL = messageConversionBackend.ReadAsDataURL(ref)
-			}
-			if dataURL == nil || *dataURL == "" {
-				return core.MessagePart{
-					Type: "text",
-					Text: fmt.Sprintf("[Image attachment unavailable: %s]", attachmentDisplayName(ref)),
-				}
-			}
-			return core.MessagePart{Type: "imageUrl", ImageURL: &core.ImageURLPart{URL: *dataURL}}
-		}
-		filePath := attachmentResolveFilePath(ref)
-		if filePath == nil {
-			return core.MessagePart{
-				Type: "text",
-				Text: fmt.Sprintf("[Image attachment unavailable: %s]", attachmentDisplayName(ref)),
-			}
-		}
-		return core.MessagePart{Type: "text", Text: fmt.Sprintf("[Image: %s]", *filePath)}
-	}
-
-	filePath := attachmentResolveFilePath(ref)
-	if filePath == nil {
-		return core.MessagePart{
-			Type: "text",
-			Text: fmt.Sprintf("[File attachment unavailable: %s]", attachmentDisplayName(ref)),
-		}
-	}
-	name := attachmentDisplayName(ref)
-	if name != "" && name != filepath.Base(*filePath) {
-		return core.MessagePart{
-			Type: "text",
-			Text: fmt.Sprintf("[File: %s (%s, %s)]", name, *filePath, formatAttachmentSize(ref.Size)),
-		}
-	}
-	return core.MessagePart{Type: "text", Text: fmt.Sprintf("[File: %s]", *filePath)}
+	return attachments.MaterializePart(part, inlineImages)
 }
 
 // ConvertToUnifiedMessage 把 OpenAI 消息转换为统一 ChatMessage。

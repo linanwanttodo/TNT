@@ -47,10 +47,9 @@ type HistorySearchOptions struct {
 
 // HistorySearch 是 useHistorySearch 的状态对象。
 type HistorySearch struct {
-	options    HistorySearchOptions
-	search     HistorySearchState
-	inputText  string
-	initialSet bool
+	options   HistorySearchOptions
+	search    HistorySearchState
+	inputText string
 }
 
 // UseHistorySearch 创建搜索状态对象。

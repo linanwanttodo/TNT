@@ -190,7 +190,6 @@ func Enum(values ...string) Field {
 	return Field{Kind: KindString, Enum: values}
 }
 func StrOrStrArr() Field { return Field{Kind: KindStringOrStringArray} }
-func StrOrNum() Field    { return Field{Kind: KindStringOrNumber} }
 func StrNumBool() Field  { return Field{Kind: KindStringNumberBool} }
 func TrimNonEmpty() Field {
 	return Field{Kind: KindString, Format: "trimNonEmpty"}

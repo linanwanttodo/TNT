@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
@@ -267,7 +268,7 @@ func c192ToolOutputText(state core.ToolCallState) string {
 	for _, item := range state.Output {
 		parts = append(parts, item.Content)
 	}
-	return c192SanitizeTerminalText(strings.Join(parts, "\n"))
+	return uiutils.SanitizeTerminalText(strings.Join(parts, "\n"))
 }
 
 func indentBlock(lines []string) []string {
@@ -305,7 +306,7 @@ func (d *ToolItemDisplay) Render() []string {
 	dot := ToolDotStyleFor(state.Status, theme)
 	dotGlyph := ToolDotGlyph(dot, true)
 	displayName := tools.GetToolDisplayName(toolName)
-	description := c192SanitizeTerminalText(describeCall(toolName, args))
+	description := uiutils.SanitizeTerminalText(describeCall(toolName, args))
 	rawOutput := c192ToolOutputText(state)
 	output := rawOutput
 	if output == "" && state.Status == "errored" {
@@ -313,7 +314,7 @@ func (d *ToolItemDisplay) Render() []string {
 	}
 	summary := summarizeResult(toolName, state.Status, output)
 	shell := IsShellTool(displayName)
-	fullInput := c192SanitizeTerminalText(DescribeFullInput(shell, args))
+	fullInput := uiutils.SanitizeTerminalText(DescribeFullInput(shell, args))
 
 	title := ""
 	if shell && description != "" {
@@ -536,7 +537,7 @@ func (g *ToolGroupDisplay) Render() []string {
 	}
 	lines := []string{line}
 	if expanded && thinking != nil && strings.TrimSpace(thinking.Text) != "" {
-		for _, thoughtLine := range strings.Split(c192SanitizeTerminalText(thinking.Text), "\n") {
+		for _, thoughtLine := range strings.Split(uiutils.SanitizeTerminalText(thinking.Text), "\n") {
 			if thoughtLine == "" {
 				lines = append(lines, "   ")
 			} else {

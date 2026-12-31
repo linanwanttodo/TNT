@@ -169,12 +169,6 @@ func promptContent(blocks []ACPContentBlock) (workerPrompt, error) {
 	return workerPrompt{Content: parts, Text: strings.Join(textParts, "\n\n")}, nil
 }
 
-// workerPromptRequest 是 runPromptRequest 的输入。
-type workerPromptRequest struct {
-	Params acpWorkerPromptParams `json:"-"`
-	Client ACPClient
-}
-
 type acpWorkerPromptParams struct {
 	SessionID string            `json:"sessionId"`
 	Prompt    []ACPContentBlock `json:"prompt"`
@@ -228,17 +222,6 @@ func (s *acpWorkerState) clientCapability(path ...string) bool {
 	}
 	value, _ := current.(bool)
 	return value
-}
-
-func (s *acpWorkerState) queueUpdate(client ACPClient, update map[string]any) {
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if err := SendUpdate(client, s.sessionID, update); err != nil {
-			_ = err
-		}
-	}()
-	s.updateChain = done
 }
 
 func (s *acpWorkerState) awaitUpdates() {

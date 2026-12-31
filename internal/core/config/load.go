@@ -109,12 +109,6 @@ func SetLLMClassByNameResolver(fn func(providerName string) func(options core.LL
 	}
 }
 
-func SetNewLLMRerankerFactory(fn func(llm core.ILLM) core.ILLM) {
-	if fn != nil {
-		newLLMRerankerHook = fn
-	}
-}
-
 func SetMCPManagerSetConnectionsHook(fn func(options []core.TransportOptions, waitForConnections bool)) {
 	if fn != nil {
 		mcpManagerSetConnectionsHook = fn
@@ -124,12 +118,6 @@ func SetMCPManagerSetConnectionsHook(fn func(options []core.TransportOptions, wa
 func SetLoadJsonMcpConfigsHook(fn func(ctx context.Context, ide core.IDE, silent bool, requestOptions *core.RequestOptions) ([]ConfigValidationError, []core.TransportOptions)) {
 	if fn != nil {
 		loadJsonMcpConfigsHook = fn
-	}
-}
-
-func SetNewCustomContextProviderHook(fn func(cp core.CustomContextProvider) core.IContextProvider) {
-	if fn != nil {
-		newCustomContextProviderHook = fn
 	}
 }
 
@@ -364,65 +352,6 @@ func paramsURL(value any) string {
 	return urlValue
 }
 
-// mergeJSONInline 复刻 core/util/merge.ts 的 mergeJson。
-// shortcut: core/util/merge.ts（02.x）尚未落盘，先内联。
-func mergeJSONInline(first, second map[string]any, mergeBehavior string, mergeKeys map[string]mergeKeyFunc) map[string]any {
-	copied := deepCopyMap(first)
-	for key, secondValue := range second {
-		firstValue, exists := copied[key]
-		if !exists || mergeBehavior == "overwrite" {
-			copied[key] = secondValue
-			continue
-		}
-		secondArray, secondIsArray := secondValue.([]any)
-		firstArray, firstIsArray := firstValue.([]any)
-		if secondIsArray && firstIsArray {
-			if mergeKey, ok := mergeKeys[key]; ok {
-				kept := make([]any, 0, len(firstArray)+len(secondArray))
-				for _, item := range firstArray {
-					matched := false
-					for _, incoming := range secondArray {
-						if mergeKey(item, incoming) {
-							matched = true
-							break
-						}
-					}
-					if !matched {
-						kept = append(kept, item)
-					}
-				}
-				copied[key] = append(kept, secondArray...)
-			} else {
-				copied[key] = append(append([]any{}, firstArray...), secondArray...)
-			}
-			continue
-		}
-		secondObject, secondIsObject := secondValue.(map[string]any)
-		firstObject, firstIsObject := firstValue.(map[string]any)
-		if secondIsObject && firstIsObject {
-			copied[key] = mergeJSONInline(firstObject, secondObject, mergeBehavior, nil)
-			continue
-		}
-		copied[key] = secondValue
-	}
-	return copied
-}
-
-func deepCopyMap(source map[string]any) map[string]any {
-	if source == nil {
-		return nil
-	}
-	encoded, err := json.Marshal(source)
-	if err != nil {
-		return copyAnyMap(source)
-	}
-	var copied map[string]any
-	if err := json.Unmarshal(encoded, &copied); err != nil {
-		return copyAnyMap(source)
-	}
-	return copied
-}
-
 // ---------- 序列化配置加载 ----------
 
 func loadSerializedConfig(
@@ -477,7 +406,7 @@ func loadSerializedConfig(
 		if err := json.Unmarshal(encoded, &workspaceMap); err != nil {
 			continue
 		}
-		configMap = mergeJSONInline(configMap, workspaceMap, workspaceConfig.MergeBehavior, configMergeKeys)
+		configMap = util.MergeJSON(configMap, workspaceMap, workspaceConfig.MergeBehavior, configMergeKeys)
 	}
 
 	if runtime.GOOS == "linux" && !isSupportedLanceDbCpuTargetForLinuxInline(ctx, ide) {
@@ -749,13 +678,12 @@ func applyRequestOptionsToModels(models []core.ILLM, config *core.SerializedTntC
 }
 
 type intermediateToFinalOptions struct {
-	config          intermediateConfig
-	ide             core.IDE
-	ideSettings     core.IdeSettings
-	ideInfo         core.IdeInfo
-	uniqueID        string
-	llmLogger       core.ILLMLogger
-	loadPromptFiles bool
+	config      intermediateConfig
+	ide         core.IDE
+	ideSettings core.IdeSettings
+	ideInfo     core.IdeInfo
+	uniqueID    string
+	llmLogger   core.ILLMLogger
 }
 
 // intermediateToFinalConfig 把中间配置解析成运行时 TntConfig（模型、提供者、角色桶等）。

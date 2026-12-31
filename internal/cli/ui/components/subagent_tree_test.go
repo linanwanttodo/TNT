@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -213,7 +214,7 @@ func TestSubagentTree(t *testing.T) {
 			t.Fatalf("long name should be truncated:\n%s", frame)
 		}
 		for _, line := range strings.Split(frame, "\n") {
-			if displayWidth(line) > 40 {
+			if ui.DisplayWidth(line) > 40 {
 				t.Fatalf("line wider than 40: %q", line)
 			}
 		}

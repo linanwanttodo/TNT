@@ -14,6 +14,8 @@ package ui
 import (
 	"os"
 	"strings"
+
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
 // NotifyMode 是通知方式。
@@ -53,7 +55,7 @@ func NotifySequence(mode NotifyMode, text string) (string, bool) {
 	}
 	if mode == NotifyOSC9 {
 		// 文本放进 OSC 字符串：提前结束 OSC 的字节会把整行余下内容交给终端当控制序列。
-		return "\x1b]9;" + sanitizeNotifyText(text) + "\a", true
+		return "\x1b]9;" + uiutils.SanitizeTerminalText(text) + "\a", true
 	}
 	return "", false
 }
@@ -86,95 +88,4 @@ func NotifyTurnComplete(options NotifyTurnOptions) bool {
 	}
 	write(sequence)
 	return true
-}
-
-// sanitizeNotifyText 剥离会命令终端的控制序列，保留换行、制表符与 SGR 颜色。
-//
-// shortcut: 与 extensions/cli/src/ui/utils/terminalTextSafety.ts 的 sanitizeTerminalText 同逻辑的内联副本，
-// 待 19 批的 internal/cli/ui/utils.SanitizeTerminalText 落盘后改为复用。
-func sanitizeNotifyText(text string) string {
-	const (
-		codeEscape  = 0x1b
-		codeBell    = 0x07
-		codeNewline = 0x0a
-		codeTab     = 0x09
-		codeDelete  = 0x7f
-	)
-	isCsiParameter := func(code byte) bool { return code >= 0x30 && code <= 0x3f }
-	isCsiIntermediate := func(code byte) bool { return code >= 0x20 && code <= 0x2f }
-
-	length := len(text)
-	var out strings.Builder
-	consumeEscape := func(start int) int {
-		if start+1 >= length {
-			return length
-		}
-		kind := text[start+1]
-		if kind == '[' {
-			index := start + 2
-			for index < length && isCsiParameter(text[index]) {
-				index++
-			}
-			for index < length && isCsiIntermediate(text[index]) {
-				index++
-			}
-			if index >= length {
-				return length
-			}
-			// 只有 SGR（m）改变外观；其他终结字节都在命令终端。
-			if text[index] == 'm' {
-				out.WriteString(text[start : index+1])
-			}
-			return index + 1
-		}
-		if kind == ']' || kind == 'P' || kind == '_' || kind == '^' || kind == 'X' {
-			index := start + 2
-			for index < length {
-				if text[index] == codeBell {
-					return index + 1
-				}
-				if text[index] == codeEscape {
-					if index+1 < length && text[index+1] == '\\' {
-						return index + 2
-					}
-					return length
-				}
-				index++
-			}
-			return length
-		}
-		if kind == '(' || kind == ')' || kind == '#' || kind == '%' {
-			return uiMinInt(start+3, length)
-		}
-		return start + 2
-	}
-
-	index := 0
-	for index < length {
-		code := text[index]
-		if code == codeEscape {
-			index = consumeEscape(index)
-			continue
-		}
-		if code == codeNewline || code == codeTab {
-			out.WriteByte(code)
-			index++
-			continue
-		}
-		// 其他 C0 控制符与 DEL：退格或回车会改写读者所见，不是工具想展示的数据。
-		if code < 0x20 || code == codeDelete {
-			index++
-			continue
-		}
-		out.WriteByte(code)
-		index++
-	}
-	return out.String()
-}
-
-func uiMinInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

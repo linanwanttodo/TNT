@@ -76,7 +76,8 @@ func resolveFilePath(ref core.AttachmentRef) *string {
 	return nil
 }
 
-func materializePart(part core.MessagePart, inlineImages bool) core.MessagePart {
+// MaterializePart 把单个附件片段物化为可发送内容。
+func MaterializePart(part core.MessagePart, inlineImages bool) core.MessagePart {
 	if part.Type != "attachment" || part.Attachment == nil {
 		return part
 	}
@@ -276,7 +277,7 @@ func MaterializeMessages(messages []core.ChatMessage, opts *MaterializeOptions) 
 		parts := messageParts(message.Content)
 		materialized := make([]core.MessagePart, len(parts))
 		for j, part := range parts {
-			materialized[j] = materializePart(part, inlineImages)
+			materialized[j] = MaterializePart(part, inlineImages)
 		}
 		message.Content = materialized
 		result[i] = message

@@ -56,7 +56,6 @@ type SubagentRun struct {
 	TeamRunID          string
 	Context            context.Context
 	Cancel             context.CancelFunc
-	parentCancelled    context.Context
 }
 
 // SessionSnapshot 是会话存储的最小镜像；真实实现由 hook 接到 session 包。

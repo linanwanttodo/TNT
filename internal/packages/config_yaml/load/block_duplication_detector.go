@@ -80,14 +80,6 @@ func isContextDuplicated(d *BlockDuplicationDetector, context any) bool {
 	return d.check(key, "context")
 }
 
-func blockFieldRaw(block any, key string) any {
-	record, ok := asRecord(block)
-	if !ok {
-		return nil
-	}
-	return record[key]
-}
-
 // IsDuplicated 判断 block 是否与同类型已见块重复；nil 块不参与去重。
 func (d *BlockDuplicationDetector) IsDuplicated(block any, blockType BlockType) bool {
 	if block == nil {

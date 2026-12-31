@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -254,17 +256,17 @@ func RenderSubagentTree(props SubagentTreeProps) []string {
 	lines := make([]string, 0, len(view.Visible)*2+2)
 	for index, entry := range view.Visible {
 		isLast := index == len(view.Visible)-1
-		plainText := c192SanitizeTerminalText(ComposeSubagentRowText(entry, labels))
-		overflow := displayWidth(plainText) > available
-		status := truncateToWidth(c192SanitizeTerminalText(SubagentStatusText(entry)), statusWidth)
+		plainText := uiutils.SanitizeTerminalText(ComposeSubagentRowText(entry, labels))
+		overflow := ui.DisplayWidth(plainText) > available
+		status := ui.TruncateToWidth(uiutils.SanitizeTerminalText(SubagentStatusText(entry)), statusWidth)
 		counts := ComposeSubagentCounts(entry, labels)
 		prefix := "   " + TreeRowPrefix(isLast)
 		if overflow {
-			lines = append(lines, prefix+truncateToWidth(plainText, available))
+			lines = append(lines, prefix+ui.TruncateToWidth(plainText, available))
 		} else {
-			row := c192SanitizeTerminalText(entry.AgentType)
+			row := uiutils.SanitizeTerminalText(entry.AgentType)
 			if entry.Description != "" {
-				row += " (" + c192SanitizeTerminalText(entry.Description) + ")"
+				row += " (" + uiutils.SanitizeTerminalText(entry.Description) + ")"
 			}
 			row += counts
 			lines = append(lines, prefix+row)
@@ -272,8 +274,8 @@ func RenderSubagentTree(props SubagentTreeProps) []string {
 		lines = append(lines, "   "+TreeContinuationPrefix(isLast)+status)
 	}
 	if len(view.Collapsed) > 0 {
-		lines = append(lines, "   "+truncateToWidth(SubagentSummaryText(view.Collapsed), available))
+		lines = append(lines, "   "+ui.TruncateToWidth(SubagentSummaryText(view.Collapsed), available))
 	}
-	lines = append(lines, "   "+truncateToWidth(i18n.T("subagent.barHint", nil), available))
+	lines = append(lines, "   "+ui.TruncateToWidth(i18n.T("subagent.barHint", nil), available))
 	return lines
 }

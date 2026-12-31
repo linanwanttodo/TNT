@@ -405,7 +405,7 @@ func (b *PluginsBrowser) View() string {
 		end := minInt(len(rows), windowStart+pluginsMaxVisibleRows)
 		visible = rows[windowStart:end]
 	}
-	check := lo18Symbols().Check
+	check := CurrentSymbols().Check
 	for index, row := range visible {
 		isSelected := windowStart+index == b.selected
 		mark := " "

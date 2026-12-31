@@ -113,16 +113,6 @@ type RemoteStateHandlers struct {
 	PermissionRef              *PermissionRef
 }
 
-func setResponseStartTimeValue(handler func(func(prev *int64) *int64), value int64) {
-	if handler == nil {
-		return
-	}
-	handler(func(*int64) *int64 {
-		v := value
-		return &v
-	})
-}
-
 // UpdateStateFromRemote 用远程服务端状态更新本地界面。
 func UpdateStateFromRemote(state RemoteServerState, handlers RemoteStateHandlers) {
 	// 用服务端会话的 history 更新聊天历史。

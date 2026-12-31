@@ -5,7 +5,6 @@ package settings
 
 import (
 	"encoding/json"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -365,9 +364,4 @@ func jsonEqual(a, b any) bool {
 	left, errA := json.Marshal(a)
 	right, errB := json.Marshal(b)
 	return errA == nil && errB == nil && string(left) == string(right)
-}
-
-// settingsFilepathJoin 供服务测试计算相对路径用（保持与 filepath 一致的跨平台行为）。
-func settingsFilepathJoin(parts ...string) string {
-	return filepath.Join(parts...)
 }

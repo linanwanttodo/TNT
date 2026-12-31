@@ -78,13 +78,6 @@ func (v *VoiceInput) notify() {
 	}
 }
 
-func (v *VoiceInput) setPhase(phase VoiceInputPhase) {
-	v.mu.Lock()
-	v.phase = phase
-	v.mu.Unlock()
-	v.notify()
-}
-
 func (v *VoiceInput) setError(message string) {
 	value := message
 	v.mu.Lock()

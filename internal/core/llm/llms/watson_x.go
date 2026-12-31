@@ -192,22 +192,6 @@ func (w *WatsonX) convertMessage(message core.ChatMessage) map[string]any {
 	}
 }
 
-func (w *WatsonX) convertArgs(options core.CompletionOptions, messages []core.ChatMessage) map[string]any {
-	converted := make([]map[string]any, 0, len(messages))
-	for _, message := range messages {
-		converted = append(converted, w.convertMessage(message))
-	}
-	return map[string]any{
-		"messages":          converted,
-		"model":             options.Model,
-		"max_tokens":        options.MaxTokens,
-		"temperature":       options.Temperature,
-		"top_p":             options.TopP,
-		"frequency_penalty": options.FrequencyPenalty,
-		"presence_penalty":  options.PresencePenalty,
-	}
-}
-
 func (w *WatsonX) getHeaders() map[string]string {
 	watsonxTokenMu.Lock()
 	state := watsonxToken

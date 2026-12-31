@@ -8,17 +8,7 @@ import (
 	"strings"
 )
 
-const (
-	storageCommandDescription = "Show state directory (~/.tnt) disk usage by category and delete selected categories"
-	storageCleanOptionHelp    = "Delete the selected categories (comma separated, or 'all') after confirmation"
-	storageYesOptionHelp      = "Skip the --clean confirmation prompt"
-	storageJSONOptionHelp     = "Output in JSON format"
-	uninstallCommandDesc      = "Remove the installed TNT CLI (keeps your data; --purge deletes config and all data)"
-	uninstallPurgeOptionHelp  = "Also delete configuration and all local data (~/.tnt), with a second confirmation"
-	uninstallAllOptionHelp    = "Alias for --purge"
-	uninstallYesOptionHelp    = "Skip confirmation prompts"
-	uninstallJSONOptionHelp   = "Output in JSON format"
-)
+const ()
 
 // ParseStorageArgs 解析 `tnt storage` 的 argv。
 func ParseStorageArgs(args []string) StorageOptions {

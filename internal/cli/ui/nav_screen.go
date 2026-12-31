@@ -21,15 +21,6 @@ type navScreenModel interface {
 	HandleKey(input string, key lo18Key)
 }
 
-// navScreenAdapter 把导航屏幕注册表返回的 any 适配成 navScreenModel。
-type navScreenAdapter struct {
-	render func() string
-	handle func(input string, key lo18Key)
-}
-
-func (a *navScreenAdapter) Render() string                      { return a.render() }
-func (a *navScreenAdapter) HandleKey(input string, key lo18Key) { a.handle(input, key) }
-
 // OpenScreen 打开注册表里的导航屏幕；没有注册渲染函数时保持聊天界面。
 func (c *TUIChat) OpenScreen(id string) {
 	renderer, ok := screens.ScreenRenderers[screens.ScreenID(id)]

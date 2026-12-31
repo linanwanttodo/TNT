@@ -127,9 +127,6 @@ type CompactionOptions struct {
 	Restore *RestoreOptions
 }
 
-// compactionPromptTokens 是固定压缩提示词的 token 估算（与 tokenizer 的计数方式一致）。
-var compactionPromptTokens = promptTokenCount(coreutil.CompactionPrompt)
-
 // shortcut: gpt-tokenizer 的 encode 在 Go 侧未单独暴露，这里用 tokenizer 的消息计数作近似。
 func promptTokenCount(prompt string) int {
 	return utils.CountChatHistoryTokens([]core.ChatHistoryItem{

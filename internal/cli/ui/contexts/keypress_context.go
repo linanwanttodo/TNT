@@ -12,7 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf16"
 )
 
 const (
@@ -200,20 +199,6 @@ func init() {
 	}
 }
 
-func charLengthAt(str string, i int) int {
-	if len(str) <= i {
-		return 1
-	}
-	r := []rune(str[i:])
-	if len(r) == 0 {
-		return 1
-	}
-	if r[0] >= 0x10000 {
-		return 2
-	}
-	return 1
-}
-
 // NonKeyboardEventFilter 吞掉鼠标序列与焦点事件。
 func NonKeyboardEventFilter(handler KeypressHandler) KeypressHandler {
 	return func(k Key) bool {
@@ -323,12 +308,11 @@ func (b *backslashEnterBuffer) handle(k Key) bool {
 
 // BufferPaste 把 paste-start 与 paste-end 之间的键合并成一个 paste 事件。
 type pasteBuffer struct {
-	mu       sync.Mutex
-	handler  KeypressHandler
-	inPaste  bool
-	buffer   string
-	timer    *time.Timer
-	finished bool
+	mu      sync.Mutex
+	handler KeypressHandler
+	inPaste bool
+	buffer  string
+	timer   *time.Timer
 }
 
 // BufferPaste 返回带状态的处理器。
@@ -921,7 +905,6 @@ func (c *KeypressContext) Broadcast(key Key) {
 
 // KeypressProcessor 组合完整输入管线（非键盘过滤 → 快速回车 → 反斜杠回车 → 粘贴 → 解析）。
 type KeypressProcessor struct {
-	mu      sync.Mutex
 	handler KeypressHandler
 	buffer  *backslashEnterBuffer
 	paste   *pasteBuffer
@@ -950,17 +933,4 @@ func NewKeypressProcessor(handler KeypressHandler, useKittyProtocol bool) *Keypr
 // Feed 处理一段原始输入。
 func (p *KeypressProcessor) Feed(data string) {
 	p.parser.Feed(data)
-}
-
-// utf16Length 保持与原实现 UTF-16 计数相近的辅助函数。
-func utf16Length(s string) int {
-	n := 0
-	for _, r := range s {
-		if r >= 0x10000 {
-			n += len(utf16.Encode([]rune{r}))
-		} else {
-			n++
-		}
-	}
-	return n
 }

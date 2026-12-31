@@ -204,7 +204,7 @@ func (m *DiffViewerModel) View() string {
 			currentHunk++
 		}
 	}
-	file := uiDiffFilePath(m.diffContent)
+	file := DiffFilePath(m.diffContent)
 	if file == "" {
 		file = i18n.T("diff.unknownFile", nil)
 	}

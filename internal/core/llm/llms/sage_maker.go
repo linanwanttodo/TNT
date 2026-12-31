@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
-	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // SageMaker 是 sagemaker provider。
@@ -470,9 +469,4 @@ func toFloatRow(value any) ([]float64, error) {
 	default:
 		return nil, fmt.Errorf("unexpected embedding row type %T", value)
 	}
-}
-
-// 保证 util 包在凭证告警路径被使用（与原实现 console.warn 语义对应）。
-func (s *SageMaker) warnProfileFallback() {
-	util.GetLogger().Warn(fmt.Sprintf("AWS profile with name %s not found in ~/.aws/credentials, using default profile", s.Profile))
 }

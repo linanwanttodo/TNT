@@ -47,11 +47,7 @@ type Bedrock struct {
 	cacheWriteTokens   int
 }
 
-// memoryTokenSource 是 Bearer token 鉴权方式的占位（API key 即 token）。
-type memoryTokenSource struct{ token string }
-
 // Token 返回当前 token。
-func (s memoryTokenSource) Token() (string, error) { return s.token, nil }
 
 // NewBedrock 构造 Bedrock provider。
 func NewBedrock(options llm.LLMOptions) *Bedrock {

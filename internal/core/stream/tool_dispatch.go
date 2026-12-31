@@ -141,12 +141,6 @@ type turnAbortedError struct{}
 func (turnAbortedError) Error() string { return "Turn stopped before tool execution" }
 func (turnAbortedError) Name() string  { return "TurnAbortedError" }
 
-// toolAbortError 对应工具自身因取消抛出的错误名。
-type toolAbortError struct{ message string }
-
-func (e toolAbortError) Error() string { return e.message }
-func (e toolAbortError) Name() string  { return "ToolAbortError" }
-
 func errorName(err error) string {
 	type named interface{ Name() string }
 	var withName named

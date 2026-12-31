@@ -14,11 +14,10 @@ import (
 const DestructiveCommandNotice = "This command destroys history or files the request did not name, so an allow rule or a session approval cannot answer for it. Approve this call to run it."
 
 var (
-	destructiveDestroyShortFlags = regexp.MustCompile(`^["']|["']$`)
-	destructiveSplitWords        = regexp.MustCompile(`[\s\t]+`)
-	destructiveShellVariable     = regexp.MustCompile(`^\$[{A-Za-z_]`)
-	destructiveAssignment        = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
-	destructiveExeSuffix         = regexp.MustCompile(`(?i)\.exe$`)
+	destructiveSplitWords    = regexp.MustCompile(`[\s\t]+`)
+	destructiveShellVariable = regexp.MustCompile(`^\$[{A-Za-z_]`)
+	destructiveAssignment    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	destructiveExeSuffix     = regexp.MustCompile(`(?i)\.exe$`)
 )
 
 func destructiveStripQuotes(word string) string {

@@ -148,17 +148,6 @@ func withCappedContext(result HookEventResult, maxChars int) HookEventResult {
 	return result
 }
 
-func currentPermissionMode() string {
-	hooksPortMu.RLock()
-	provider := permissionModeProvider
-	hooksPortMu.RUnlock()
-	if provider == nil {
-		return ""
-	}
-	defer func() { _ = recover() }()
-	return provider()
-}
-
 func getCommonFields() HookInputBase {
 	hooksPortMu.RLock()
 	hosted := commonFieldsProvider

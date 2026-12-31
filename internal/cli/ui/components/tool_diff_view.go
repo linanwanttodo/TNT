@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -166,7 +167,7 @@ func RenderToolDiffView(props ToolDiffViewProps) []string {
 	if collapsedLines <= 0 {
 		collapsedLines = 3
 	}
-	diffContent := c192SanitizeTerminalText(props.DiffContent)
+	diffContent := uiutils.SanitizeTerminalText(props.DiffContent)
 	parsedLines := ParseDiffLines(diffContent)
 	displayRows := make([]ParsedDiffLine, 0, len(parsedLines))
 	for _, line := range parsedLines {
@@ -245,7 +246,7 @@ func RenderToolDiffView(props ToolDiffViewProps) []string {
 		_ = textColor
 		content := line.Content
 		if language != "" && line.Type != "hunk" {
-			spans := ui.HighlightCode(line.Content, language, theme.Syntax, nil)
+			spans := ui.HighlightCode(line.Content, language, ui.SyntaxHighlighterTheme(theme.Syntax), nil)
 			var builder strings.Builder
 			for _, span := range spans {
 				builder.WriteString(span.Text)

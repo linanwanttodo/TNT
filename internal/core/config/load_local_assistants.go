@@ -350,18 +350,6 @@ func localPathToUri(localPath string) string {
 	return uriNormalize(parsed.String())
 }
 
-// localPathOrUriToPath 把 file:// URI 还原成本地路径；不是 URI 时原样返回。
-func localPathOrUriToPath(localPathOrURI string) string {
-	if !strings.HasPrefix(localPathOrURI, "file://") {
-		return localPathOrURI
-	}
-	parsed, err := url.Parse(localPathOrURI)
-	if err != nil {
-		return localPathOrURI
-	}
-	return filepath.FromSlash(parsed.Path)
-}
-
 // uriNormalize 去掉 URI 路径中的 . 与 .. 片段，保留 scheme 与 query。
 func uriNormalize(rawURI string) string {
 	scheme := ""
@@ -481,24 +469,12 @@ func getConfigYamlPath() string {
 	return filepath.Join(getTntGlobalPath(), "config.yaml")
 }
 
-func getConfigTsPath() string {
-	return filepath.Join(getTntGlobalPath(), "config.ts")
-}
-
-func getConfigJsPath() string {
-	return filepath.Join(getTntGlobalPath(), "config.js")
-}
-
 func getPrimaryConfigFilePath() string {
 	configYamlPath := getConfigYamlPath()
 	if _, err := os.Stat(configYamlPath); err == nil {
 		return configYamlPath
 	}
 	return getConfigJsonPath()
-}
-
-func getEsbuildBinaryPath() string {
-	return filepath.Join(getTntGlobalPath(), "node_modules", ".bin", "esbuild")
 }
 
 // getTntDotEnv 解析 ~/.tnt/.env（不存在返回空 map）。

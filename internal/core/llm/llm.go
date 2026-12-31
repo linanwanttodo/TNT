@@ -392,7 +392,6 @@ func annotateError(err error, resp *http.Response) error {
 }
 
 var (
-	jsonErrorField   = "error"
 	errModelNotFound = func(body string) (string, bool) {
 		const prefix = "model '"
 		i := strings.Index(body, prefix)

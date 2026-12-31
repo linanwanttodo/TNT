@@ -143,7 +143,6 @@ type UserInput struct {
 	opts UserInputOptions
 
 	buffer *TextBuffer
-	text   string
 
 	history           *utils.InputHistory
 	historyNavigation bool

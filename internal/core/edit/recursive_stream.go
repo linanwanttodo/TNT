@@ -16,15 +16,6 @@ import (
 
 const infiniteStreamSafety = 0.9
 
-var dudPromptLog = core.PromptLog{
-	ModelTitle:    "",
-	ModelProvider: "",
-	Prompt:        "",
-	Completion:    "",
-}
-
-const recursivePrompt = "Continue EXACTLY where you left"
-
 // RecursiveStreamLLM 是递归流用到的最小 LLM 接口。
 type RecursiveStreamLLM interface {
 	ProviderName() string

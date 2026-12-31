@@ -136,11 +136,6 @@ var (
 		}
 		return toUnrollResult(result)
 	}
-	mergeSettingsModelsHook = func(ctx context.Context, config AssistantUnrolled, cwd string) (AssistantUnrolled, error) {
-		return config, nil
-	}
-	readSettingsModelHook     = func() *string { return nil }
-	loadSettingsMigrationHook = func(cwd string) {}
 )
 
 // LoadConfiguration 按明确优先级加载配置。

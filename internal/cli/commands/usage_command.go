@@ -8,12 +8,7 @@ import (
 	"strings"
 )
 
-const (
-	usageCommandDescription = "Show local token usage, cost, daily heatmap and session spend"
-	usageJSONOptionHelp     = "Output the machine-readable usage schema"
-	usageDaysOptionHelp     = "Window in days for --json (default 30, max 371)"
-	usageWidthOptionHelp    = "Terminal width for the heatmap"
-)
+const ()
 
 // ParseUsageArgs 解析 `tnt usage` 的 argv。
 func ParseUsageArgs(args []string) UsageCommandOptions {

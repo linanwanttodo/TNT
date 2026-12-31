@@ -152,16 +152,6 @@ func validateEnum(options []string) func(any) string {
 	}
 }
 
-func isSecretRef(value any) bool {
-	record, ok := asRecord(value)
-	if !ok {
-		return false
-	}
-	_, hasEnv := record["$env"]
-	_, hasSecret := record["$secret"]
-	return hasEnv || hasSecret
-}
-
 func validateSecretRef(value any) string {
 	record, ok := asRecord(value)
 	if !ok {
@@ -213,31 +203,6 @@ func validateCacheTTL(value any) string {
 		return "must be a positive duration such as 5m or 1h"
 	}
 	return ""
-}
-
-func filterStringEntries(value any) []string {
-	switch list := value.(type) {
-	case []any:
-		out := []string{}
-		for _, entry := range list {
-			if text, ok := entry.(string); ok {
-				out = append(out, text)
-			}
-		}
-		return out
-	case []string:
-		return append([]string(nil), list...)
-	default:
-		return []string{}
-	}
-}
-
-func stringListToAny(values []string) []any {
-	out := make([]any, len(values))
-	for i, v := range values {
-		out[i] = v
-	}
-	return out
 }
 
 // ValidateSettingsLayer 校验一层原始设置。

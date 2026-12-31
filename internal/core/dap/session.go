@@ -964,12 +964,6 @@ func (m *DebugSessionManager) wakeLocked(session *debugSession, state string) {
 	}
 }
 
-func (m *DebugSessionManager) wake(session *debugSession, state string) {
-	m.mu.Lock()
-	m.wakeLocked(session, state)
-	m.mu.Unlock()
-}
-
 func (m *DebugSessionManager) handshake(session *debugSession, command string, args map[string]any, timeoutMs int, ctx context.Context) error {
 	client := session.client
 	// initialize 之前先同步注册：适配器可能在同一个读分片里先发 initialized 事件

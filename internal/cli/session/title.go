@@ -48,6 +48,9 @@ func describeTitleWithBaseLlmAPI(ctx context.Context, llmAPI apis.BaseLlmApi, mo
 		Model:     model.Model,
 		Messages:  []apis.ChatCompletionMessageParam{{Role: "user", Content: *util.Describer.Prompt + message}},
 		MaxTokens: &maxTokens,
+		// TS 描述器在请求体里显式传 stream:false（core/util/chatDescriber.ts）；
+		// Go 的 bool + omitempty 会丢掉 false，所以放进 Extra 保留该字段。
+		Extra: map[string]any{"stream": false},
 	})
 	if err != nil {
 		return "", nil

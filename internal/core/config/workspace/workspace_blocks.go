@@ -18,6 +18,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	configyamlmarkdown "github.com/linanwanttodo/TNT/internal/packages/config_yaml/markdown"
 )
 
 // BlockType 是配置块类型。
@@ -125,18 +126,10 @@ schema: v1
 `
 }
 
-var (
-	ruleNameInvalidRe    = regexp.MustCompile(`[^a-z0-9\s-]`)
-	ruleNameWhitespaceRe = regexp.MustCompile(`\s+`)
-	ruleFileExtensionRe  = regexp.MustCompile(`\.[^./\\]+$`)
-)
+var ruleFileExtensionRe = regexp.MustCompile(`\.[^./\\]+$`)
 
 func sanitizeRuleName(name string) string {
-	lower := strings.ToLower(name)
-	lower = ruleNameInvalidRe.ReplaceAllString(lower, "")
-	lower = ruleNameWhitespaceRe.ReplaceAllString(lower, "-")
-	lower = strings.Trim(lower, "-")
-	return lower
+	return configyamlmarkdown.SanitizeRuleName(name)
 }
 
 func createMarkdownWithFrontmatter(frontmatter map[string]any, markdown string) string {

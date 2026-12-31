@@ -9,12 +9,7 @@ import (
 	"strings"
 )
 
-const (
-	doctorCommandDescription = "Report state directory (~/.tnt) disk usage and retention status"
-	doctorCleanOptionHelp    = "Apply the retention policy: move expired sessions to the trash and prune the trash"
-	doctorYesOptionHelp      = "Skip the --clean confirmation prompt"
-	doctorJSONOptionHelp     = "Output in JSON format"
-)
+const ()
 
 // ParseDoctorArgs 解析 `tnt doctor` 的 argv。
 // `--format` 是根选项，这里同样尊重 `tnt doctor --format json`，

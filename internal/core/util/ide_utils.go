@@ -45,16 +45,6 @@ func uriPathBasename(rawURI string) string {
 	return basename
 }
 
-// uriFileExtension 返回 URI 对应文件的小写扩展名（无扩展名返回空串）。
-func uriFileExtension(rawURI string) string {
-	base := uriPathBasename(rawURI)
-	parts := strings.Split(base, ".")
-	if len(parts) < 2 {
-		return ""
-	}
-	return strings.ToLower(parts[len(parts)-1])
-}
-
 // uriJoinPathsToURI 将相对路径段编码后拼到基础 URI 上，并折叠点段。
 func uriJoinPathsToURI(baseURI string, pathSegments ...string) string {
 	base := baseURI

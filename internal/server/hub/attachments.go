@@ -83,11 +83,6 @@ func (h *Hub) attachmentMetaPath() string {
 	return filepath.Join(h.dataDir, "attachments.json")
 }
 
-// attachmentRootDir 返回附件存储根目录 data/attachments。
-func (h *Hub) attachmentRootDir() string {
-	return filepath.Join(h.dataDir, "attachments")
-}
-
 // attachmentStorage 是附件二进制内容的存储适配器，支持本地文件系统与 S3 兼容对象存储。
 type attachmentStorage interface {
 	// Put 按对象键写入附件内容，内容寻址路径重复写入应保持幂等。

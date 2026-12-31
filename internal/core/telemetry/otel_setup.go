@@ -4,17 +4,13 @@
 package telemetry
 
 import (
-	"fmt"
 	"math"
 	"net/url"
 	"os"
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
-	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
 
@@ -106,17 +102,6 @@ func CreateMeterProvider(serviceName string) MeterProviderSetup {
 	return MeterProviderSetup{MeterProvider: nil, Exporters: exporters}
 }
 
-// otlpMetricsURL 从指标专用或基础 OTLP 环境变量推导指标端点。
-func otlpMetricsURL(env map[string]string) string {
-	if endpoint := envLookup(env, "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"); strings.TrimSpace(endpoint) != "" {
-		return endpoint
-	}
-	if base := envLookup(env, "OTEL_EXPORTER_OTLP_ENDPOINT"); strings.TrimSpace(base) != "" {
-		return strings.TrimSuffix(base, "/") + "/v1/metrics"
-	}
-	return "http://localhost:4318/v1/metrics"
-}
-
 func positiveInt(value string, fallback int) int {
 	parsed, err := strconv.Atoi(value)
 	if err != nil || parsed <= 0 {
@@ -187,8 +172,6 @@ func OtlpLogsURL(env map[string]string) *string {
 	return nil
 }
 
-const exportFailureWarnIntervalMs = 60_000
-
 // RedactedTarget 去掉目标 URL 的凭据、查询与片段，用于日志行。
 func RedactedTarget(target string) string {
 	parsed, err := url.Parse(target)
@@ -205,36 +188,6 @@ func RedactedTarget(target string) string {
 		out += "/"
 	}
 	return out
-}
-
-type exportFailureReporter struct {
-	mu         sync.Mutex
-	lastWarnAt int64
-	suppressed int
-	target     string
-}
-
-func (r *exportFailureReporter) report(err string) {
-	now := time.Now().UnixMilli()
-	r.mu.Lock()
-	if now-r.lastWarnAt < exportFailureWarnIntervalMs {
-		r.suppressed++
-		r.mu.Unlock()
-		return
-	}
-	r.lastWarnAt = now
-	suppressed := r.suppressed
-	r.suppressed = 0
-	r.mu.Unlock()
-	detail := "unknown error"
-	if err != "" {
-		detail = err
-	}
-	note := ""
-	if suppressed > 0 {
-		note = fmt.Sprintf(" (%d earlier failures suppressed)", suppressed)
-	}
-	util.GetLogger().Warn(fmt.Sprintf("OTLP log export to %s failed: %s%s", r.target, detail, note))
 }
 
 // CreateLoggerProvider 构建日志管线：OTLP（或 console）导出器配批量处理器。

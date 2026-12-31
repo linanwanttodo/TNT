@@ -54,10 +54,7 @@ type escapeRead struct {
 	link     string
 }
 
-const (
-	escChar  = "\x1b"
-	bellChar = "\a"
-)
+const ()
 
 // ansiRegex 等价于 ansi-regex 的全局模式。
 var ansiRegex = regexp.MustCompile(`[\x1b\x9b][[\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\d/#&.:=?%@~_]+)*|[a-zA-Z\d]+(?:;[-a-zA-Z\d/#&.:=?%@~_]*)*)?\x07)|(?:(?:\d{1,4}(?:;\d{0,4})*)?[\dA-PR-TZcf-ntqry=><~]))`)

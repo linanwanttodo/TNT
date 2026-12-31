@@ -6,7 +6,6 @@
 package config
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -331,39 +330,6 @@ func experimentalModelRole(roles *core.ExperimentalModelRoles, role string) stri
 
 // isSupportedLanceDbCpuTargetForLinux 判断当前 Linux x64 CPU 是否支持 LanceDB 二进制（AVX2+FMA）。
 // 非 x64 一律支持；/proc/cpuinfo 不可读时默认支持。
-func IsSupportedLanceDbCpuTargetForLinux(ide core.IDE) bool {
-	ctx := &util.GlobalContext{}
-	if value, ok := ctx.Get("isSupportedLanceDbCpuTargetForLinux"); ok {
-		if cached, ok := value.(bool); ok {
-			return cached
-		}
-	}
-
-	if runtime.GOARCH != "amd64" {
-		_ = ctx.Update("isSupportedLanceDbCpuTargetForLinux", true)
-		return true
-	}
-
-	cpuInfo, err := os.ReadFile("/proc/cpuinfo")
-	if err != nil {
-		return true
-	}
-	flags := strings.ToLower(string(cpuInfo))
-	supported := true
-	if flags != "" {
-		supported = strings.Contains(flags, "avx2") && strings.Contains(flags, "fma")
-	}
-	if !supported && ide != nil {
-		go func() {
-			_, _ = ide.ShowToast(
-				context.Background(), "warning",
-				"Codebase indexing disabled - Your Linux system lacks required CPU features (AVX2, FMA)",
-			)
-		}()
-	}
-	_ = ctx.Update("isSupportedLanceDbCpuTargetForLinux", supported)
-	return supported
-}
 
 // SerializePromptTemplates 把可能是函数的模板转成可 JSON 序列化的字符串（函数变空串）。
 func SerializePromptTemplates(templates map[string]core.PromptTemplate) map[string]string {

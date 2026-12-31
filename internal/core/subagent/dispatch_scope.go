@@ -92,7 +92,6 @@ var (
 	lastPowerSampleAt   *int64
 	powerSampleInFlight chan struct{}
 	powerSampleResult   util.PowerPolicy
-	powerSampleErr      error
 	warnedPowerLevel    string
 )
 

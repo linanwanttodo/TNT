@@ -153,7 +153,6 @@ type DocsService struct {
 	messenger     DocsMessenger
 
 	IsInitialized chan struct{}
-	initOnce      sync.Once
 
 	IsSyncing bool
 	statuses  map[string]core.IndexingStatus
@@ -812,22 +811,6 @@ func (s *DocsService) RetrieveChunksFromQuery(ctx context.Context, fullInput, st
 	return s.RetrieveChunks(ctx, startURL, vectors[0], nRetrieve), nil
 }
 
-func (s *DocsService) lanceDBRowToChunk(row LanceDbDocsRow) core.Chunk {
-	return core.Chunk{
-		ChunkWithoutID: core.ChunkWithoutID{
-			Content:   row.Content,
-			StartLine: row.StartLine,
-			EndLine:   row.EndLine,
-			OtherMetadata: map[string]any{
-				"title": row.Title,
-			},
-		},
-		Digest:   row.Path,
-		Filepath: row.Path,
-		Index:    0,
-	}
-}
-
 // GetDetails 返回站点配置、状态与所有分块。
 func (s *DocsService) GetDetails(ctx context.Context, startURL string) (core.DocsIndexingDetails, error) {
 	db, err := s.getOrCreateSqliteDB(ctx)
@@ -1039,22 +1022,6 @@ func (s *DocsService) syncDocs(ctx context.Context, oldConfig *core.TntConfig, n
 	}
 	wg.Wait()
 	return nil
-}
-
-func sanitizeLanceTableName(name string) string {
-	var b strings.Builder
-	for _, r := range name {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '.' || r == '-' {
-			b.WriteRune(r)
-		} else {
-			b.WriteByte('_')
-		}
-	}
-	return b.String()
-}
-
-func (s *DocsService) getLanceTableName(provider core.ILLM) string {
-	return sanitizeLanceTableName(DocsServiceLanceTableName + indexing.EmbeddingIDOf(provider))
 }
 
 // getOrCreateLanceTable 打开/创建 LanceDB docs 表。
