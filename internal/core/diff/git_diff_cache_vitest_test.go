@@ -45,8 +45,12 @@ func TestGitDiffCacheRefreshesAfterExpiration(t *testing.T) {
 	}
 	cache := GetGitDiffCacheInstance(getDiffFn, 0.1)
 	_ = cache.Get(context.Background())
-	time.Sleep(200 * time.Millisecond)
-	_ = cache.Get(context.Background())
+	// 缓存按 0.1 秒过期，轮询到第二次真正取数再断言。
+	deadline := time.Now().Add(3 * time.Second)
+	for atomic.LoadInt32(&calls) < 2 && time.Now().Before(deadline) {
+		time.Sleep(5 * time.Millisecond)
+		_ = cache.Get(context.Background())
+	}
 	if calls != 2 {
 		t.Fatalf("calls = %d, want 2", calls)
 	}

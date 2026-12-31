@@ -36,6 +36,9 @@ type serveHookStubs struct {
 
 func withServedHookStubs(t *testing.T) *serveHookStubs {
 	t.Helper()
+	// 已读文件状态是包级全局，前后用例（或重复运行）会互相看到陈旧提醒，这里统一清掉。
+	tools.ForgetSeenFiles()
+	t.Cleanup(tools.ForgetSeenFiles)
 	stubs := &serveHookStubs{promptResult: hooks.HookEventResult{}}
 	originalStart := servedFireSessionStart
 	originalEnd := servedFireSessionEnd

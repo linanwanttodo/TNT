@@ -6,6 +6,7 @@ package stream_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -85,7 +86,7 @@ func TestPrepareRoundRequestEvictsOldToolResultsWhenCacheCold(t *testing.T) {
 	cacheGapEnv(t, "1000")
 	compaction.NoteRequestSent(nowMillisForTest() - 60*60_000)
 	history := toolHeavyHistory()
-	prepared, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, "cold-scope"))
+	prepared, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, fmt.Sprintf("cold-scope-%d", time.Now().UnixNano())))
 	if err != nil {
 		t.Fatalf("prepare failed: %v", err)
 	}
@@ -118,7 +119,7 @@ func TestPrepareRoundRequestDefersGrowthOnWarmCacheWhenTailRepayDominates(t *tes
 	cacheGapEnv(t, "1000")
 	compaction.NoteRequestSent(nowMillisForTest())
 	history := toolHeavyHistory()
-	prepared, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, "warm-defer-scope"))
+	prepared, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, fmt.Sprintf("warm-defer-scope-%d", time.Now().UnixNano())))
 	if err != nil {
 		t.Fatalf("prepare failed: %v", err)
 	}
@@ -139,12 +140,14 @@ func TestPrepareRoundRequestKeepsAppliedSetStableOnWarmCache(t *testing.T) {
 	cacheGapEnv(t, "1000")
 	history := toolHeavyHistory()
 	compaction.NoteRequestSent(nowMillisForTest() - 60*60_000)
-	cold, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, "stable-scope"))
+	// 前缀记忆与淘汰形态按作用域存在包级全局里，作用域按次唯一，避免重复运行读到上一轮状态。
+	stableScope := fmt.Sprintf("stable-scope-%d", time.Now().UnixNano())
+	cold, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, stableScope))
 	if err != nil {
 		t.Fatalf("cold prepare failed: %v", err)
 	}
 	compaction.NoteRequestSent(nowMillisForTest())
-	warm, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, "stable-scope"))
+	warm, err := stream.PrepareRoundRequest(context.Background(), evictionOptions(history, stableScope))
 	if err != nil {
 		t.Fatalf("warm prepare failed: %v", err)
 	}

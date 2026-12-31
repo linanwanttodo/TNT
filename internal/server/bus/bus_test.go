@@ -57,9 +57,16 @@ func TestMemoryBusKeysAndTTL(t *testing.T) {
 	if val, _ := b.Get(ctx, RouteKey("s-1")); val != "inst-1" {
 		t.Fatalf("route value = %q", val)
 	}
-	time.Sleep(40 * time.Millisecond)
-	if val, _ := b.Get(ctx, "expiring"); val != "" {
-		t.Fatalf("expired key still readable: %q", val)
+	// TTL 由后台时钟扫描生效，轮询等到键真正过期。
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if val, _ := b.Get(ctx, "expiring"); val == "" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expired key still readable: %q", func() string { val, _ := b.Get(ctx, "expiring"); return val }())
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 	_ = b.Delete(ctx, RouteKey("s-1"))
 	if val, _ := b.Get(ctx, RouteKey("s-1")); val != "" {

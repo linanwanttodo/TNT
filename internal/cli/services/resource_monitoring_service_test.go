@@ -8,6 +8,7 @@ import (
 	"time"
 
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 )
 
 func TestResourceMonitoringService(t *testing.T) {
@@ -83,12 +84,10 @@ func TestResourceMonitoringService(t *testing.T) {
 	t.Run("should start and stop monitoring", func(t *testing.T) {
 		service := newService(t)
 		service.StartMonitoring(100)
-		time.Sleep(250 * time.Millisecond)
-
-		history := service.GetResourceHistory()
-		if len(history) == 0 {
-			t.Fatalf("expected history entries")
-		}
+		// 采样在后台定时执行，轮询等第一条历史落盘，避免慢机器上固定等待不够。
+		coretest.WaitFor(t, 5*time.Second, "资源历史出现采样记录", func() bool {
+			return len(service.GetResourceHistory()) > 0
+		})
 		service.StopMonitoring()
 	})
 

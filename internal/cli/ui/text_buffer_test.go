@@ -24,6 +24,18 @@ func mustCursor(t *testing.T, b *TextBuffer, want int) {
 	}
 }
 
+// waitPasteFlushed 轮询等待粘贴模式的静默刷新结束，替代固定 sleep 后再断言。
+func waitPasteFlushed(t *testing.T, b *TextBuffer, want bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for b.IsInPasteMode() != want {
+		if time.Now().After(deadline) {
+			t.Fatalf("paste mode = %v, want %v", b.IsInPasteMode(), want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestTextBufferConstructor(t *testing.T) {
 	b := NewTextBuffer()
 	mustText(t, b, "")
@@ -444,10 +456,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		if !b.IsInPasteMode() {
 			t.Fatal("expected paste mode still open")
 		}
-		time.Sleep(350 * time.Millisecond)
-		if b.IsInPasteMode() {
-			t.Fatal("expected silence flush")
-		}
+		waitPasteFlushed(t, b, false)
 		mustText(t, b, "你好")
 	})
 
@@ -456,7 +465,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		b.HandleInput("[200~ab", TextBufferKey{})
 		b.HandleInput("[200~cd", TextBufferKey{})
 		mustText(t, b, "ab")
-		time.Sleep(350 * time.Millisecond)
+		waitPasteFlushed(t, b, false)
 		mustText(t, b, "abcd")
 	})
 
@@ -471,10 +480,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		if !b.IsInPasteMode() {
 			t.Fatal("expected paste mode")
 		}
-		time.Sleep(350 * time.Millisecond)
-		if b.IsInPasteMode() {
-			t.Fatal("expected paste mode ended")
-		}
+		waitPasteFlushed(t, b, false)
 		mustText(t, b, "/he")
 	})
 
@@ -488,10 +494,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		if calls.Load() != 0 {
 			t.Fatal("callback fired early")
 		}
-		time.Sleep(350 * time.Millisecond)
-		if b.IsInPasteMode() {
-			t.Fatal("expected paste mode ended")
-		}
+		waitPasteFlushed(t, b, false)
 		mustText(t, b, "abc")
 		if calls.Load() == 0 {
 			t.Fatal("expected state change callback")
@@ -517,10 +520,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		b.HandleInput("[200~", TextBufferKey{})
 		b.HandleInput("abc", TextBufferKey{})
 		mustText(t, b, "")
-		time.Sleep(350 * time.Millisecond)
-		if b.IsInPasteMode() {
-			t.Fatal("expected paste mode ended")
-		}
+		waitPasteFlushed(t, b, false)
 		mustText(t, b, "abc")
 		b.HandleInput("[201~", TextBufferKey{})
 		mustText(t, b, "abc")

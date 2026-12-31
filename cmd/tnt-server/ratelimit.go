@@ -183,3 +183,10 @@ func resetPublicLimiter(l *rateLimiter) func() {
 	publicLimiter = l
 	return func() { publicLimiter = old }
 }
+
+// resetAuthLimiter 仅供测试在替换账号限流器后恢复。
+func resetAuthLimiter(l *rateLimiter) func() {
+	old := authLimiter
+	authLimiter = l
+	return func() { authLimiter = old }
+}

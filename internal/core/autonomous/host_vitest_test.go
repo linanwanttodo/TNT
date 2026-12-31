@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/scheduled"
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 )
 
 func makeTestHost(store *AutonomousGoalStore, nowMs *int64, runGoal func(context.Context, AutonomousHeartbeatContext) (AutonomousRunResult, error), options ...hostOverride) *AutonomousGoalHost {
@@ -181,7 +182,10 @@ func TestAutonomousHostRunsQueuedGoalRecordsProgressAndSchedulesNextRun(t *testi
 	if !host.Start() {
 		t.Fatal("start failed")
 	}
-	time.Sleep(80 * time.Millisecond)
+	// 心跳在后台协程里跑，轮询等到这次运行记录出现再停。
+	coretest.WaitFor(t, 5*time.Second, "后台心跳完成一次运行", func() bool {
+		return len(seen) >= 1
+	})
 	host.Stop()
 
 	updated := store.GetGoal(goal.ID)

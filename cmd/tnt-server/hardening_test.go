@@ -19,9 +19,7 @@ func useHighLimit(t *testing.T) {
 	restore := resetPublicLimiter(newRateLimiter(100000, 100000))
 	t.Cleanup(restore)
 	// 账号严格限流器同样放宽，避免测试之间相互影响。
-	oldAuth := authLimiter
-	authLimiter = newRateLimiter(100000, 100000)
-	t.Cleanup(func() { authLimiter = oldAuth })
+	t.Cleanup(resetAuthLimiter(newRateLimiter(100000, 100000)))
 }
 
 // TestTokenBucketLimiter 验证令牌桶的容量消耗、等待时间计算、IP 隔离与令牌补充。
@@ -176,6 +174,8 @@ func TestProtectedEndpointsRateLimited(t *testing.T) {
 			}
 			restore := resetPublicLimiter(newRateLimiter(1, 1))
 			t.Cleanup(restore)
+			// 账号限流器的令牌同样按用例重置，否则前面的调用耗完后首个请求就会 429。
+			t.Cleanup(resetAuthLimiter(newRateLimiter(1, 1)))
 
 			mux := tc.mux(t)
 			body := "{}"

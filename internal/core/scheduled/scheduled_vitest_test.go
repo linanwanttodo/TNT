@@ -4,6 +4,7 @@
 package scheduled
 
 import (
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -328,7 +329,15 @@ func TestSchedulerMissedPolicySkipRecordsAndRunOnceExecutesOnce(t *testing.T) {
 	if !scheduler.Start() {
 		t.Fatal("scheduler.start() should return true")
 	}
-	time.Sleep(120 * time.Millisecond)
+	// 定时器触发受调度影响，轮询等到补跑历史写出再停。
+	coretest.WaitFor(t, 5*time.Second, "补跑任务写出历史", func() bool {
+		for _, record := range store.History(10) {
+			if record.TaskName == "once" && record.Status == "succeeded" {
+				return true
+			}
+		}
+		return false
+	})
 	scheduler.Stop()
 
 	if strings.Join(executed, ",") != "once" {
@@ -388,10 +397,7 @@ func TestSchedulerFollowerPromotesItselfOnceLeaderLockReleased(t *testing.T) {
 		t.Fatal("follower should not start as leader")
 	}
 	leader.Release()
-	time.Sleep(150 * time.Millisecond)
-	if !follower.IsLeader() {
-		t.Fatal("follower should become leader")
-	}
+	coretest.WaitFor(t, 5*time.Second, "follower 抢占到领导权", follower.IsLeader)
 	follower.Stop()
 }
 
@@ -425,7 +431,10 @@ func TestSchedulerDueTaskFiresOnTickAndAdvancesNextRunBeforeExecution(t *testing
 		},
 	})
 	scheduler.Start()
-	time.Sleep(100 * time.Millisecond)
+	coretest.WaitFor(t, 5*time.Second, "到期任务执行完成", func() bool {
+		history := store.History(5)
+		return nextDuringRun != "" && len(history) > 0 && history[0].Status == "succeeded"
+	})
 	scheduler.Stop()
 	next, err := time.Parse(time.RFC3339Nano, nextDuringRun)
 	if err != nil {

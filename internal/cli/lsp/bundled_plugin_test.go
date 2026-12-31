@@ -15,6 +15,7 @@ import (
 	"time"
 
 	corelsp "github.com/linanwanttodo/TNT/internal/core/lsp"
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -316,7 +317,10 @@ func TestBundledLspReclaimsIdleServerAndRestarts(t *testing.T) {
 		t.Fatalf("collectDiagnostics: %v", err)
 	}
 
-	time.Sleep(350 * time.Millisecond)
+	// 空闲回收由定时器触发，轮询等到服务退出而不是固定睡一段时间。
+	coretest.WaitFor(t, 5*time.Second, "空闲服务被回收", func() bool {
+		return len(manager.RunningServers()) == 0
+	})
 	if running := manager.RunningServers(); len(running) != 0 {
 		t.Fatalf("expected idle server reclaimed, running=%v", running)
 	}

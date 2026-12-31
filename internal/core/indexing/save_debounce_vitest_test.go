@@ -6,6 +6,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 )
 
 func TestSaveReindexDebouncerCoalescesRepeatedSaves(t *testing.T) {
@@ -15,17 +17,14 @@ func TestSaveReindexDebouncerCoalescesRepeatedSaves(t *testing.T) {
 	schedule()
 	time.Sleep(30 * time.Millisecond)
 	schedule()
-	time.Sleep(50 * time.Millisecond)
+	// 合并窗口内不应触发；用很大的时间余量确认没有提前执行。
+	time.Sleep(20 * time.Millisecond)
 	if atomic.LoadInt32(&runs) != 0 {
 		t.Fatal("run fired before debounce window elapsed")
 	}
-	time.Sleep(45 * time.Millisecond)
-	if atomic.LoadInt32(&runs) != 1 {
-		t.Fatalf("runs = %d, want 1", runs)
-	}
-	if debouncer.PendingCount() != 0 {
-		t.Fatalf("pendingCount = %d, want 0", debouncer.PendingCount())
-	}
+	coretest.WaitFor(t, 5*time.Second, "防抖回调执行一次", func() bool {
+		return atomic.LoadInt32(&runs) == 1 && debouncer.PendingCount() == 0
+	})
 }
 
 func TestSaveReindexDebouncerRunsOnlyLatest(t *testing.T) {
@@ -33,12 +32,11 @@ func TestSaveReindexDebouncerRunsOnlyLatest(t *testing.T) {
 	var first, second int32
 	debouncer.Schedule("file:///a.ts", func() error { atomic.AddInt32(&first, 1); return nil })
 	debouncer.Schedule("file:///a.ts", func() error { atomic.AddInt32(&second, 1); return nil })
-	time.Sleep(90 * time.Millisecond)
+	coretest.WaitFor(t, 5*time.Second, "只执行最后一次调度", func() bool {
+		return atomic.LoadInt32(&second) == 1
+	})
 	if atomic.LoadInt32(&first) != 0 {
 		t.Fatal("first function must not run")
-	}
-	if atomic.LoadInt32(&second) != 1 {
-		t.Fatalf("second runs = %d, want 1", second)
 	}
 }
 
@@ -48,11 +46,10 @@ func TestSaveReindexDebouncerDifferentFilesAndCancel(t *testing.T) {
 	debouncer.Schedule("file:///a.ts", func() error { atomic.AddInt32(&a, 1); return nil })
 	debouncer.Schedule("file:///b.ts", func() error { atomic.AddInt32(&b, 1); return nil })
 	debouncer.Cancel("file:///a.ts")
-	time.Sleep(90 * time.Millisecond)
+	coretest.WaitFor(t, 5*time.Second, "b 的回调执行", func() bool {
+		return atomic.LoadInt32(&b) == 1
+	})
 	if atomic.LoadInt32(&a) != 0 {
 		t.Fatal("cancelled function ran")
-	}
-	if atomic.LoadInt32(&b) != 1 {
-		t.Fatalf("b runs = %d, want 1", b)
 	}
 }

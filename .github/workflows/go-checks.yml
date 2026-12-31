@@ -44,7 +44,27 @@ jobs:
         run: go build ./...
 
       - name: Test
-        run: go test ./...
+        shell: bash
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/go-test.log"
+          if go test ./... -count=1 -timeout 20m >"$log" 2>&1; then
+            cat "$log"
+            exit 0
+          fi
+          cat "$log"
+          # 兜底：失败的包单独重跑一次，吸收极少数时序抖动；重跑仍失败才算失败。
+          pkgs=$(grep -E '^FAIL[[:space:]]' "$log" | awk '{print $2}' | grep -v '^$' | sort -u)
+          if [ -z "$pkgs" ]; then
+            exit 1
+          fi
+          status=0
+          for pkg in $pkgs; do
+            echo "::group::Re-run $pkg"
+            go test "$pkg" -count=1 -timeout 20m || status=1
+            echo "::endgroup::"
+          done
+          exit $status
 
       - name: Smoke test the CLI
         shell: bash

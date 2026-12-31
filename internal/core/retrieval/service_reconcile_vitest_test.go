@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/config"
@@ -18,9 +19,14 @@ import (
 )
 
 // externalWrite 绕开所有 TNT 写路径去改文件，像编辑器那样；mtime 就是对账与目录比较的依据。
+// 写入后把 mtime 拨到未来几秒：同一毫秒内完成建索引与改写时，粗粒度文件时钟看不出变化。
 func externalWrite(t *testing.T, file, content string) {
 	t.Helper()
 	if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bumped := time.Now().Add(2 * time.Second)
+	if err := os.Chtimes(file, bumped, bumped); err != nil {
 		t.Fatal(err)
 	}
 }

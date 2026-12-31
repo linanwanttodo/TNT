@@ -7,6 +7,7 @@ package tools_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -124,14 +125,16 @@ func TestT247CheckBackgroundJob(t *testing.T) {
 	})
 
 	t.Run("lists the session's jobs when asked without an id", func(t *testing.T) {
+		// 任务服务是进程级单例，会话 ID 按次唯一，避免重复运行看到上一轮的记录。
+		sessionID := fmt.Sprintf("session-list-%d", time.Now().UnixNano())
 		finished := t247BgJob(t, "ls -la", func() (services.PolledJobResult, error) {
 			return services.PolledJobResult{Done: true, Output: "out\n", ExitCode: t247BgFinish(0)}, nil
-		}, "session-list")
+		}, sessionID)
 		running := t247BgJob(t, "npm test", func() (services.PolledJobResult, error) {
 			return services.PolledJobResult{Done: false, Output: "still going\n"}, nil
-		}, "session-list")
-		t247BgRun(t, map[string]any{"job_id": finished.ID}, "session-list")
-		result := t247BgRun(t, map[string]any{}, "session-list")
+		}, sessionID)
+		t247BgRun(t, map[string]any{"job_id": finished.ID}, sessionID)
+		result := t247BgRun(t, map[string]any{}, sessionID)
 		jobs, _ := result["jobs"].([]any)
 		ids := []string{}
 		statuses := map[string]any{}
@@ -155,7 +158,7 @@ func TestT247CheckBackgroundJob(t *testing.T) {
 	})
 
 	t.Run("says there are none when the session has not started a job", func(t *testing.T) {
-		result := t247BgRun(t, map[string]any{}, "session-empty")
+		result := t247BgRun(t, map[string]any{}, fmt.Sprintf("session-empty-%d", time.Now().UnixNano()))
 		jobs, ok := result["jobs"].([]any)
 		if !ok || len(jobs) != 0 || len(result) != 1 {
 			t.Fatalf("result = %#v", result)

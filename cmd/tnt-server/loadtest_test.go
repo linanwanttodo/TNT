@@ -222,10 +222,9 @@ func TestServerLoadE2E(t *testing.T) {
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REQUIRE_AUTH", "1")
 
-	// 负载测试期间放宽公共限流，避免 429 干扰稳定性结论。
-	oldLimiter := publicLimiter
-	publicLimiter = newRateLimiter(1e9, 1e9)
-	defer func() { publicLimiter = oldLimiter }()
+	// 负载测试期间放宽公共与账号限流，避免 429 干扰稳定性结论。
+	useHighLimit(t)
+	defer dropTestUser("loadtest@example.com")
 
 	// 记录测试开始前的 goroutine 数量作为基线。
 	baselineGoroutines := runtime.NumGoroutine()

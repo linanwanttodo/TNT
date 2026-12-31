@@ -646,6 +646,8 @@ func (s *BackgroundJobService) KillAllJobs() {
 		}
 	}
 	s.cancelHooks = map[string]func(){}
+	// 退出时进程即将结束，清空任务表避免关闭后仍占着并发名额（测试重复运行也靠它隔离）。
+	s.jobs = map[string]*BackgroundJob{}
 	s.notifyLocked()
 }
 

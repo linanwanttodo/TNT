@@ -12,6 +12,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/core"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	coretest "github.com/linanwanttodo/TNT/internal/core/test"
 )
 
 // streamRecorder 记录节流回调的值（nil 用 hasValue 表示）。
@@ -76,10 +77,9 @@ func TestStreamFlushesAccumulatedDeltasThroughThrottledOverlay(t *testing.T) {
 	if recorder.calls() != 0 {
 		t.Fatalf("expected no immediate flush, got %d", recorder.calls())
 	}
-	time.Sleep(80 * time.Millisecond)
-	if recorder.last() == nil || *recorder.last() != "Hel" {
-		t.Fatalf("expected Hel flushed, got %v", recorder.last())
-	}
+	coretest.WaitFor(t, 3*time.Second, "首块文本节流刷新落盘", func() bool {
+		return recorder.last() != nil && *recorder.last() == "Hel"
+	})
 
 	// 增量累积：窗口内的第二块渲染到目前为止的完整答案，仍每间隔最多一次。
 	callbacks.OnContent("lo")
@@ -87,10 +87,9 @@ func TestStreamFlushesAccumulatedDeltasThroughThrottledOverlay(t *testing.T) {
 	if recorder.calls() != 1 {
 		t.Fatalf("expected still 1 call, got %d", recorder.calls())
 	}
-	time.Sleep(50 * time.Millisecond)
-	if recorder.last() == nil || *recorder.last() != "Hello" {
-		t.Fatalf("expected Hello flushed, got %v", recorder.last())
-	}
+	coretest.WaitFor(t, 3*time.Second, "第二块拼接后的文本落盘", func() bool {
+		return recorder.last() != nil && *recorder.last() == "Hello"
+	})
 }
 
 func TestStreamReasoningDeltasUseOwnThrottledOverlay(t *testing.T) {
@@ -105,15 +104,13 @@ func TestStreamReasoningDeltasUseOwnThrottledOverlay(t *testing.T) {
 	if recorder.calls() != 0 {
 		t.Fatalf("expected no immediate flush")
 	}
-	time.Sleep(80 * time.Millisecond)
-	if valueOrEmpty(recorder.last()) != "Let me " {
-		t.Fatalf("expected reasoning flushed, got %v", recorder.last())
-	}
+	coretest.WaitFor(t, 3*time.Second, "首块推理节流刷新落盘", func() bool {
+		return valueOrEmpty(recorder.last()) == "Let me "
+	})
 	callbacks.OnReasoning("check the file.")
-	time.Sleep(80 * time.Millisecond)
-	if valueOrEmpty(recorder.last()) != "Let me check the file." {
-		t.Fatalf("expected accumulated reasoning, got %v", recorder.last())
-	}
+	coretest.WaitFor(t, 3*time.Second, "累积推理文本落盘", func() bool {
+		return valueOrEmpty(recorder.last()) == "Let me check the file."
+	})
 }
 
 func TestStreamClearsReasoningOverlayOnRoundComplete(t *testing.T) {
@@ -125,10 +122,9 @@ func TestStreamClearsReasoningOverlayOnRoundComplete(t *testing.T) {
 	defer callbacks.Close()
 
 	callbacks.OnReasoning("thinking")
-	time.Sleep(80 * time.Millisecond)
-	if valueOrEmpty(recorder.last()) != "thinking" {
-		t.Fatalf("expected thinking flushed")
-	}
+	coretest.WaitFor(t, 3*time.Second, "推理节流刷新落盘", func() bool {
+		return valueOrEmpty(recorder.last()) == "thinking"
+	})
 	callbacks.OnContentComplete("answer")
 	if recorder.last() != nil {
 		t.Fatalf("expected reasoning overlay cleared, got %v", recorder.last())
@@ -144,10 +140,9 @@ func TestStreamClearsReasoningOverlayWhenToolOnlyRoundEnds(t *testing.T) {
 	defer callbacks.Close()
 
 	callbacks.OnReasoning("planning the tool call")
-	time.Sleep(80 * time.Millisecond)
-	if valueOrEmpty(recorder.last()) != "planning the tool call" {
-		t.Fatalf("expected reasoning flushed")
-	}
+	coretest.WaitFor(t, 3*time.Second, "推理节流刷新落盘", func() bool {
+		return valueOrEmpty(recorder.last()) == "planning the tool call"
+	})
 	callbacks.OnReasoningComplete()
 	if recorder.last() != nil {
 		t.Fatalf("expected reasoning cleared")
@@ -180,10 +175,9 @@ func TestStreamClearsOverlayOnContentCompleteAndKeepsChunksOutOfHistory(t *testi
 	defer callbacks.Close()
 
 	callbacks.OnContent("partial")
-	time.Sleep(80 * time.Millisecond)
-	if valueOrEmpty(recorder.last()) != "partial" {
-		t.Fatalf("expected partial flushed")
-	}
+	coretest.WaitFor(t, 3*time.Second, "部分文本节流刷新落盘", func() bool {
+		return valueOrEmpty(recorder.last()) == "partial"
+	})
 	if setCalls != 0 {
 		t.Fatalf("expected history untouched by chunks, got %d", setCalls)
 	}

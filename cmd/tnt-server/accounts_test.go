@@ -233,6 +233,7 @@ func TestUsageFromTelemetry(t *testing.T) {
 
 // TestAccountRoutesIntegration 串联测试注册、忘记密码、重置、登录以及旧会话失效的完整账号流程。
 func TestAccountRoutesIntegration(t *testing.T) {
+	useHighLimit(t)
 	dir := t.TempDir()
 	setTestDataDir(t, dir)
 	email := "integration@example.com"

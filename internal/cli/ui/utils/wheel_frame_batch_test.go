@@ -21,8 +21,11 @@ func TestWheelFrameBatch(t *testing.T) {
 		batch.Add(-3)
 		batch.Add(-4)
 		batch.Add(-2)
-		time.Sleep(30 * time.Millisecond)
-
+		// 帧窗口结束后由定时器统一应用，轮询等到结果。
+		deadline := time.Now().Add(2 * time.Second)
+		for len(applied) == 0 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
 		if want := []int{-9}; !reflect.DeepEqual(applied, want) {
 			t.Fatalf("applied = %v, want %v", applied, want)
 		}
@@ -33,9 +36,14 @@ func TestWheelFrameBatch(t *testing.T) {
 		batch := newBatch(&applied)
 
 		batch.Add(-3)
-		time.Sleep(30 * time.Millisecond)
+		deadline := time.Now().Add(2 * time.Second)
+		for len(applied) == 0 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
 		batch.Add(5)
-		time.Sleep(30 * time.Millisecond)
+		for len(applied) < 2 && time.Now().Before(deadline) {
+			time.Sleep(2 * time.Millisecond)
+		}
 
 		if want := []int{-3, 5}; !reflect.DeepEqual(applied, want) {
 			t.Fatalf("applied = %v, want %v", applied, want)

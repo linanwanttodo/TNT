@@ -55,17 +55,6 @@ func TestHandleIndex(t *testing.T) {
 	t.Setenv("USERPROFILE", globalDir)
 	previousLocale := i18n.GetLocale()
 	t.Cleanup(func() { i18n.SetLocale(previousLocale) })
-	// 改配置会触发后台重建：等它在飞结束再关连接、删临时目录，
-	// 否则 Windows 上 sqlite 句柄/新建的索引文件会撞上目录清理。
-	t.Cleanup(func() {
-		service := retrieval.GetRetrievalService(context.Background(), "")
-		deadline := time.Now().Add(30 * time.Second)
-		for time.Now().Before(deadline) && service.IsIndexing() {
-			time.Sleep(50 * time.Millisecond)
-		}
-		_ = indexing.SqliteDb.Close()
-	})
-
 	workspace := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(workspace, "src"), 0o755); err != nil {
 		t.Fatal(err)
@@ -80,6 +69,20 @@ func TestHandleIndex(t *testing.T) {
 	}
 	originalCwd, _ := os.Getwd()
 	t.Cleanup(func() { _ = os.Chdir(originalCwd) })
+	// 整个用例都在独立工作区里跑：检索服务按工作区缓存，固定工作区会复用上一轮（或上个用例）的旧服务。
+	if err := os.Chdir(workspace); err != nil {
+		t.Fatal(err)
+	}
+	// 改配置会触发后台重建：等它在飞结束再关连接、删临时目录，
+	// 否则 Windows 上 sqlite 句柄/新建的索引文件会撞上目录清理。
+	t.Cleanup(func() {
+		service := retrieval.GetRetrievalService(context.Background(), "")
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) && service.IsIndexing() {
+			time.Sleep(50 * time.Millisecond)
+		}
+		_ = indexing.SqliteDb.Close()
+	})
 
 	t.Run("refuses an unknown subcommand", func(t *testing.T) {
 		result := HandleIndex([]string{"wat"})
@@ -96,10 +99,6 @@ func TestHandleIndex(t *testing.T) {
 	})
 
 	t.Run("starts the build and reports progress until it lands", func(t *testing.T) {
-		if err := os.Chdir(workspace); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chdir(originalCwd) })
 		started := HandleIndex(nil)
 		if !strings.Contains(started.Output, "background") {
 			t.Fatalf("unexpected start output: %q", started.Output)

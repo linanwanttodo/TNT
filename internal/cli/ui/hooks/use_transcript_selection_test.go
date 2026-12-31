@@ -296,7 +296,11 @@ func TestTranscriptSelectionAutoScrollsPastViewport(t *testing.T) {
 	h.state.HandleMouse(selectionMouse(utils.MouseLeftDrag, 2, 4))
 	// 在四行视口下方：视图必须跟随指针。
 	h.state.HandleMouse(selectionMouse(utils.MouseLeftDrag, 9, 4))
-	time.Sleep(220 * time.Millisecond)
+	// 自动滚动由定时器驱动，轮询等到出现第一次滚动。
+	deadline := time.Now().Add(2 * time.Second)
+	for len(h.scrollsCopy()) == 0 && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
 
 	scrolls := h.scrollsCopy()
 	if len(scrolls) == 0 {
