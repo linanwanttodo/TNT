@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	cliconfig "github.com/linanwanttodo/TNT/internal/cli/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -202,7 +203,126 @@ func TestBedrockEnvironmentVariable(t *testing.T) {
 }
 
 func TestInteractiveProviderOnboarding(t *testing.T) {
-	t.Skip("需要向 cliconfig.RunProviderSetup 注入提问函数（待 03.4 暴露测试钩子后补上真实配置文件用例）")
+	forceEnglishLocale(t)
+	// /dev/null 是字符设备，stdinIsTTY 为真；capturingStdout 用管道，stdoutIsTTY 为假，
+	// 因此走逐行提问路径（与 TS 测试里非 TTY stdout 走 runProviderSetup 一致）。
+	prepareInteractive := func(t *testing.T) string {
+		t.Helper()
+		home := t.TempDir()
+		t.Setenv("TNT_GLOBAL_DIR", home)
+		t.Setenv("TNT_USE_BEDROCK", "0")
+		t.Setenv("NODE_ENV", "")
+		t.Setenv("CI", "")
+		t.Setenv("VITEST", "")
+		t.Setenv("GITHUB_ACTIONS", "")
+		devNull, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldStdin := os.Stdin
+		os.Stdin = devNull
+		t.Cleanup(func() {
+			os.Stdin = oldStdin
+			_ = devNull.Close()
+		})
+		return home
+	}
+
+	t.Run("writes the collected setup to config.yaml and marks onboarding complete", func(t *testing.T) {
+		home := prepareInteractive(t)
+		previousLineSetup := runProviderSetupLine
+		runProviderSetupLine = func() (cliconfig.ProviderSetup, error) {
+			return cliconfig.ProviderSetup{
+				Protocol: "openai-compatible",
+				APIBase:  "http://127.0.0.1:8080/v1",
+				APIKey:   "sk-local-key",
+				Model:    "qwen2.5-coder",
+			}, nil
+		}
+		t.Cleanup(func() { runProviderSetupLine = previousLineSetup })
+
+		err := InitializeWithOnboarding(nil)
+		if err != nil {
+			t.Fatalf("InitializeWithOnboarding returned %v", err)
+		}
+		written, err := os.ReadFile(filepath.Join(home, "config.yaml"))
+		if err != nil {
+			t.Fatalf("config.yaml not written: %v", err)
+		}
+		content := string(written)
+		for _, expected := range []string{
+			"name: TNT",
+			"provider: openai",
+			`apiBase: "http://127.0.0.1:8080/v1"`,
+			`apiKey: "sk-local-key"`,
+			`model: "qwen2.5-coder"`,
+		} {
+			if !strings.Contains(content, expected) {
+				t.Fatalf("config.yaml missing %q:\n%s", expected, content)
+			}
+		}
+		if IsFirstTime() {
+			t.Fatal("expected onboarding completion marker to be written")
+		}
+	})
+
+	t.Run("cancelling leaves no config and no completion marker", func(t *testing.T) {
+		home := prepareInteractive(t)
+		previousLineSetup := runProviderSetupLine
+		runProviderSetupLine = func() (cliconfig.ProviderSetup, error) {
+			return cliconfig.ProviderSetup{}, io.EOF
+		}
+		t.Cleanup(func() { runProviderSetupLine = previousLineSetup })
+
+		if err := InitializeWithOnboarding(nil); err != nil {
+			t.Fatalf("InitializeWithOnboarding returned %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(home, "config.yaml")); !os.IsNotExist(err) {
+			t.Fatalf("cancelled setup must not write config.yaml (err=%v)", err)
+		}
+		if !IsFirstTime() {
+			t.Fatal("cancelled setup must not mark onboarding complete")
+		}
+	})
+
+	t.Run("does not claim success when the config cannot be written", func(t *testing.T) {
+		blocker := filepath.Join(t.TempDir(), "not-a-dir")
+		if err := os.WriteFile(blocker, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("TNT_GLOBAL_DIR", blocker)
+		t.Setenv("TNT_USE_BEDROCK", "0")
+		t.Setenv("NODE_ENV", "")
+		t.Setenv("CI", "")
+		t.Setenv("VITEST", "")
+		t.Setenv("GITHUB_ACTIONS", "")
+		devNull, err := os.Open(os.DevNull)
+		if err != nil {
+			t.Fatal(err)
+		}
+		oldStdin := os.Stdin
+		os.Stdin = devNull
+		t.Cleanup(func() {
+			os.Stdin = oldStdin
+			_ = devNull.Close()
+		})
+		previousLineSetup := runProviderSetupLine
+		runProviderSetupLine = func() (cliconfig.ProviderSetup, error) {
+			return cliconfig.ProviderSetup{Protocol: "openai-compatible", APIBase: "http://127.0.0.1:8080/v1", APIKey: "k", Model: "m"}, nil
+		}
+		t.Cleanup(func() { runProviderSetupLine = previousLineSetup })
+
+		var onboarded bool
+		output := capturingStdout(t, func() {
+			onboarded = RunOnboardingFlow(nil)
+		})
+		if onboarded {
+			t.Fatal("expected onboarding to fail when config.yaml cannot be written")
+		}
+		if strings.Contains(output, "Config file written") {
+			t.Fatalf("output %q must not claim the config was saved", output)
+		}
+	})
 }
 
 func TestOnboardingWhenExistingInstallHasNoModel(t *testing.T) {

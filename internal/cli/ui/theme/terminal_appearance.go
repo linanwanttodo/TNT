@@ -168,20 +168,19 @@ func ResolveThemeName(name string) string {
 		normalized = "auto"
 	}
 	if normalized != "auto" {
-		switch normalized {
-		case "dark", "light", "dark-colorblind", "light-colorblind",
-			"dark-ansi", "light-ansi", "tencent-dark", "tencent-light", "claude":
-			return normalized
+		canonical := CanonicalThemeName(normalized)
+		if _, ok := Themes[canonical]; ok {
+			return canonical
 		}
-		if strings.Contains(normalized, "light") {
-			return "tencent-light"
+		if strings.Contains(canonical, "light") {
+			return "light"
 		}
-		if strings.Contains(normalized, "tencent") {
-			return "tencent-dark"
+		if strings.Contains(canonical, "tencent") {
+			return "dark"
 		}
 		// 本构建没有配色但可能是用户放在 home 下的主题文件；getTheme 会读取它，否则回退 dark。
-		if _, err := os.Stat(ThemeFileFor(normalized)); err == nil {
-			return normalized
+		if _, err := os.Stat(ThemeFileFor(canonical)); err == nil {
+			return canonical
 		}
 		return "dark"
 	}

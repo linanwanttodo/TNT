@@ -90,8 +90,8 @@ func TestPersistThemeChoiceAndRead(t *testing.T) {
 		writtenValue = themeName
 		return nil
 	}
-	PersistThemeChoice("dark-colorblind")
-	if writtenKey != "ui.theme" || writtenValue != "dark-colorblind" || writtenFile == "" {
+	PersistThemeChoice("dark-daltonized")
+	if writtenKey != "ui.theme" || writtenValue != "dark-daltonized" || writtenFile == "" {
 		t.Fatalf("write = %q %q %v", writtenFile, writtenKey, writtenValue)
 	}
 
@@ -102,11 +102,14 @@ func TestPersistThemeChoiceAndRead(t *testing.T) {
 }
 
 func TestThemeOfChoice(t *testing.T) {
-	if ThemeOfChoice("dark-colorblind", c192BoolPtr(true)) != GetTheme("dark-colorblind") {
+	if ThemeOfChoice("dark-daltonized", c192BoolPtr(true)) != GetTheme("dark-daltonized") {
 		t.Fatalf("named choice mismatch")
 	}
 	if ThemeOfChoice("light-ansi", c192BoolPtr(true)) != GetTheme("light-ansi") {
 		t.Fatalf("light-ansi mismatch")
+	}
+	if ThemeOfChoice("dark-colorblind", c192BoolPtr(true)) != GetTheme("dark-daltonized") {
+		t.Fatalf("legacy alias mismatch")
 	}
 	if ThemeOfChoice("dark", c192BoolPtr(false)) != GetTheme("dark") {
 		t.Fatalf("dark mismatch")
@@ -119,5 +122,21 @@ func TestThemeOfChoice(t *testing.T) {
 	}
 	if ThemeOfChoice("auto", nil) != GetTheme("dark") {
 		t.Fatalf("auto default mismatch")
+	}
+}
+
+func TestThemeSelectorOptionOrderMatchesClaudeCode(t *testing.T) {
+	want := []string{
+		"auto", "dark", "light", "light-daltonized", "dark-daltonized",
+		"light-ansi", "dark-ansi", "__custom__",
+	}
+	options := c192ThemeOptions()
+	if len(options) != len(want) {
+		t.Fatalf("options = %d, want %d", len(options), len(want))
+	}
+	for i, id := range want {
+		if options[i].ID != id {
+			t.Fatalf("option %d = %q, want %q", i, options[i].ID, id)
+		}
 	}
 }

@@ -912,6 +912,15 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 	return nil
 }
 
+// onboardingConfigPath 把未指定的 --config 保持为 nil，
+// 与 TS 的 options.config（undefined）一致，否则首次运行向导不会触发。
+func onboardingConfigPath(config string) *string {
+	if config == "" {
+		return nil
+	}
+	return &config
+}
+
 // Chat 运行一次对话：无头或交互式 TUI。
 func Chat(prompt *string, options ChatOptions) error {
 	coreutils.SuppressConsoleInfo(options.Headless)
@@ -952,8 +961,7 @@ func Chat(prompt *string, options ChatOptions) error {
 	for _, warning := range processed.Warnings {
 		fmt.Fprintln(os.Stderr, warning)
 	}
-	configPath := options.Config
-	if err := startup.InitializeWithOnboarding(&configPath); err != nil {
+	if err := startup.InitializeWithOnboarding(onboardingConfigPath(options.Config)); err != nil {
 		handleChatError(prompt, options, err)
 		return nil
 	}

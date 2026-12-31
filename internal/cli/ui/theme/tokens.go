@@ -1,13 +1,4 @@
-// 终端 UI 的语义颜色令牌与主题解析。
-//
-// Semantic color tokens for the terminal UI.
-// Strictly adheres to Tencent UI design guidelines:
-// - Solid flat background colors only.
-// - No gradient colors.
-// - No hover effects.
-//
-// The palettes moved to `presets.ts` to stay under the line limit; the ones
-// that were public are re-exported here so existing imports keep resolving.
+// 终端 UI 的语义颜色令牌与主题解析，主题对齐 Claude Code 的六套调色板。
 //
 // 来源：extensions/cli/src/ui/theme/tokens.ts
 package theme
@@ -120,17 +111,38 @@ type Theme struct {
 // BuiltInThemeName 是内置主题名。
 type BuiltInThemeName string
 
-// Themes 把内置主题名映射到配色（对应 TS 的 themes 表）。
+// ThemeNames 是 Claude Code 的六个内置主题名（THEME_NAMES）。
+var ThemeNames = []string{
+	"dark", "light", "light-daltonized", "dark-daltonized", "light-ansi", "dark-ansi",
+}
+
+// Themes 把内置主题名映射到配色（对应 Claude Code 的 getTheme）。
 var Themes = map[string]Theme{
 	"dark":             DarkTheme,
-	"light":            TencentLightTheme,
-	"dark-colorblind":  DarkColorblindTheme,
-	"light-colorblind": LightColorblindTheme,
-	"dark-ansi":        DarkAnsiTheme,
+	"light":            LightTheme,
+	"light-daltonized": LightDaltonizedTheme,
+	"dark-daltonized":  DarkDaltonizedTheme,
 	"light-ansi":       LightAnsiTheme,
-	"tencent-dark":     TencentDarkTheme,
-	"tencent-light":    TencentLightTheme,
-	"claude":           ClaudeTheme,
+	"dark-ansi":        DarkAnsiTheme,
+}
+
+// themeAliases 把旧 TNT 主题名映射到 Claude Code 的六套之一。
+var themeAliases = map[string]string{
+	"tencent-dark":     "dark",
+	"tencent-light":    "light",
+	"claude":           "dark",
+	"colorblind":       "dark-daltonized",
+	"dark-colorblind":  "dark-daltonized",
+	"light-colorblind": "light-daltonized",
+}
+
+// CanonicalThemeName 把旧别名规范化为六套内置名字；其他名字原样返回（小写去空格）。
+func CanonicalThemeName(name string) string {
+	normalized := strings.ToLower(strings.TrimSpace(name))
+	if alias, ok := themeAliases[normalized]; ok {
+		return alias
+	}
+	return normalized
 }
 
 // DefaultTheme 是向后兼容的默认主题引用（对应 TS 导出的 `theme` const）。
@@ -157,18 +169,17 @@ func GetTheme(name string) Theme {
 	if name == "" {
 		return DarkTheme
 	}
-	normalized := strings.ToLower(strings.TrimSpace(name))
+	normalized := CanonicalThemeName(name)
 	if t, ok := Themes[normalized]; ok {
 		return t
 	}
 	if fromFile, ok := externalTheme(normalized); ok {
 		return fromFile
 	}
-	if strings.Contains(normalized, "light") {
-		return TencentLightTheme
-	}
-	if strings.Contains(normalized, "tencent") {
-		return TencentDarkTheme
+	if resolved := ResolveThemeName(normalized); resolved != normalized {
+		if t, ok := Themes[resolved]; ok {
+			return t
+		}
 	}
 	return DarkTheme
 }

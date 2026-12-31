@@ -1,11 +1,10 @@
-// theme/tokens 的单元测试，逐条对应 TS 的 tokens.test.ts。
+// theme/tokens 的单元测试，调色板断言取自 Claude Code 的 theme.ts。
 //
-// 来源：extensions/cli/src/ui/theme/tokens.test.ts
+// 来源：claude-code/src/utils/theme.ts
 package theme
 
 import (
 	"reflect"
-	"strings"
 	"testing"
 )
 
@@ -13,27 +12,19 @@ func TestThemeSystemDefaultDark(t *testing.T) {
 	if DefaultTheme != DarkTheme {
 		t.Fatal("default theme must be DarkTheme")
 	}
-	if DefaultTheme.Status.Success != "green" || DefaultTheme.Tool.PendingBackground != "#1c1c1c" ||
-		DefaultTheme.Diff.AddBackground != "#163b24" || DefaultTheme.Diff.DelBackground != "#3b1a1e" {
-		t.Fatalf("default tokens = %+v", DefaultTheme)
+	if DarkTheme.Text.Primary != "rgb(255,255,255)" || DarkTheme.Text.Subtle != "rgb(80,80,80)" {
+		t.Fatalf("dark text = %+v", DarkTheme.Text)
 	}
-	if DarkTheme.Accent != "#5ac8fa" || DarkTheme.Border.Focus != "#5ac8fa" {
-		t.Fatal("default accent/focus mismatch")
+	if DarkTheme.Status.Success != "rgb(78,186,101)" || DarkTheme.Status.Error != "rgb(255,107,128)" ||
+		DarkTheme.Status.Warning != "rgb(255,193,7)" {
+		t.Fatalf("dark status = %+v", DarkTheme.Status)
 	}
-}
-
-func TestThemeSystemSyntaxTokens(t *testing.T) {
-	if DarkTheme.Syntax.Keyword != "magenta" {
-		t.Fatal("dark syntax keyword")
+	if DarkTheme.Tool.PendingBackground != "rgb(65, 60, 65)" || DarkTheme.Diff.AddBackground != "rgb(34,92,43)" ||
+		DarkTheme.Diff.DelBackground != "rgb(122,41,54)" {
+		t.Fatalf("dark tool/diff = %+v %+v", DarkTheme.Tool, DarkTheme.Diff)
 	}
-	if TencentDarkTheme.Syntax.String != "#48d597" {
-		t.Fatal("tencent dark syntax string")
-	}
-	if TencentLightTheme.Syntax.Keyword != "#0052d9" {
-		t.Fatal("tencent light syntax keyword")
-	}
-	if GetTheme("tencent-light").Syntax.Default != "#181818" {
-		t.Fatal("tencent light syntax default")
+	if DarkTheme.Accent != "rgb(215,119,87)" || DarkTheme.Border.Focus != "rgb(177,185,249)" {
+		t.Fatal("dark accent/focus mismatch")
 	}
 }
 
@@ -43,9 +34,17 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 		want Theme
 	}{
 		{"dark", DarkTheme},
-		{"tencent-dark", TencentDarkTheme},
-		{"tencent-light", TencentLightTheme},
-		{"light", TencentLightTheme},
+		{"light", LightTheme},
+		{"light-daltonized", LightDaltonizedTheme},
+		{"dark-daltonized", DarkDaltonizedTheme},
+		{"light-ansi", LightAnsiTheme},
+		{"dark-ansi", DarkAnsiTheme},
+		{"tencent-dark", DarkTheme},
+		{"tencent-light", LightTheme},
+		{"claude", DarkTheme},
+		{"colorblind", DarkDaltonizedTheme},
+		{"dark-colorblind", DarkDaltonizedTheme},
+		{"light-colorblind", LightDaltonizedTheme},
 		{"unknown", DarkTheme},
 		{"", DarkTheme},
 	}
@@ -54,23 +53,19 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 			t.Fatalf("GetTheme(%q) mismatch", tc.name)
 		}
 	}
-}
-
-func TestThemeSystemTencentGuidelines(t *testing.T) {
-	all := []Theme{DarkTheme, TencentDarkTheme, TencentLightTheme}
-	for _, theme := range all {
-		for _, value := range []string{
-			theme.Accent, theme.Tool.SuccessBackground, theme.Tool.ErrorBackground,
-			theme.Tool.PendingBackground, theme.Tool.CanceledBackground,
-			theme.Diff.AddBackground, theme.Diff.DelBackground,
-		} {
-			if strings.Contains(value, "gradient") {
-				t.Fatalf("gradient colour found: %q", value)
-			}
+	if len(Themes) != len(ThemeNames) {
+		t.Fatalf("Themes has %d entries, want %d", len(Themes), len(ThemeNames))
+	}
+	for _, name := range ThemeNames {
+		if _, ok := Themes[name]; !ok {
+			t.Fatalf("missing built-in theme %q", name)
 		}
 	}
-	if TencentDarkTheme.Accent != "#0052d9" || TencentLightTheme.Accent != "#0052d9" {
-		t.Fatal("tencent blue accent mismatch")
+	if _, ok := Themes["tencent-dark"]; ok {
+		t.Fatal("tencent-dark must not remain a built-in theme")
+	}
+	if _, ok := Themes["claude"]; ok {
+		t.Fatal("claude must not remain a built-in theme")
 	}
 }
 
@@ -88,29 +83,40 @@ func TestThemeSystemSameShape(t *testing.T) {
 	}
 }
 
-func TestThemeSystemClaudePreset(t *testing.T) {
-	preset := GetTheme("claude")
-	if preset != ClaudeTheme {
-		t.Fatal("claude preset mismatch")
-	}
-	if ResolveThemeName("claude") != "claude" {
-		t.Fatal("resolve claude")
-	}
-	checks := map[string][2]string{
-		"claude":        {preset.Claude, "rgb(215,119,87)"},
-		"claudeShimmer": {preset.ClaudeShimmer, "rgb(245,149,117)"},
-		"permission":    {preset.Permission, "rgb(177,185,249)"},
-		"suggestion":    {preset.Suggestion, "rgb(177,185,249)"},
-		"text.primary":  {preset.Text.Primary, "rgb(255,255,255)"},
-		"text.inverse":  {preset.Text.Inverse, "rgb(0,0,0)"},
-		"text.subtle":   {preset.Text.Subtle, "rgb(80,80,80)"},
-		"status.ok":     {preset.Status.Success, "rgb(78,186,101)"},
-		"status.error":  {preset.Status.Error, "rgb(255,107,128)"},
-		"status.warn":   {preset.Status.Warning, "rgb(153,153,153)"},
+func TestThemeSystemClaudePalette(t *testing.T) {
+	checks := map[string]struct {
+		got  string
+		want string
+	}{
+		"dark.claude":           {DarkTheme.Claude, "rgb(215,119,87)"},
+		"dark.claudeShimmer":    {DarkTheme.ClaudeShimmer, "rgb(235,159,127)"},
+		"dark.permission":       {DarkTheme.Permission, "rgb(177,185,249)"},
+		"dark.suggestion":       {DarkTheme.Suggestion, "rgb(177,185,249)"},
+		"dark.text.primary":     {DarkTheme.Text.Primary, "rgb(255,255,255)"},
+		"dark.text.inverse":     {DarkTheme.Text.Inverse, "rgb(0,0,0)"},
+		"dark.text.subtle":      {DarkTheme.Text.Subtle, "rgb(80,80,80)"},
+		"dark.border.default":   {DarkTheme.Border.Default, "rgb(136,136,136)"},
+		"dark.background":       {DarkTheme.Background.Composer, "rgb(55, 55, 55)"},
+		"light.text.primary":    {LightTheme.Text.Primary, "rgb(0,0,0)"},
+		"light.claude":          {LightTheme.Claude, "rgb(215,119,87)"},
+		"light.claudeShimmer":   {LightTheme.ClaudeShimmer, "rgb(245,149,117)"},
+		"light.permission":      {LightTheme.Permission, "rgb(87,105,247)"},
+		"light.success":         {LightTheme.Status.Success, "rgb(44,122,57)"},
+		"light.diffAddBg":       {LightTheme.Diff.AddBackground, "rgb(105,219,124)"},
+		"light.diffDelBg":       {LightTheme.Diff.DelBackground, "rgb(255,168,180)"},
+		"lightDalton.success":   {LightDaltonizedTheme.Status.Success, "rgb(0,102,153)"},
+		"lightDalton.diffAdd":   {LightDaltonizedTheme.Diff.AddBackground, "rgb(153,204,255)"},
+		"lightDalton.claude":    {LightDaltonizedTheme.Claude, "rgb(255,153,51)"},
+		"darkDalton.diffAdd":    {DarkDaltonizedTheme.Diff.AddBackground, "rgb(0,68,102)"},
+		"darkDalton.permission": {DarkDaltonizedTheme.Permission, "rgb(153,204,255)"},
+		"darkAnsi.claude":       {DarkAnsiTheme.Claude, "redBright"},
+		"darkAnsi.text":         {DarkAnsiTheme.Text.Primary, "whiteBright"},
+		"lightAnsi.claude":      {LightAnsiTheme.Claude, "redBright"},
+		"lightAnsi.permission":  {LightAnsiTheme.Permission, "blue"},
 	}
 	for key, pair := range checks {
-		if pair[0] != pair[1] {
-			t.Fatalf("%s = %q, want %q", key, pair[0], pair[1])
+		if pair.got != pair.want {
+			t.Fatalf("%s = %q, want %q", key, pair.got, pair.want)
 		}
 	}
 }
@@ -119,7 +125,7 @@ func TestThemeSystemDefaultUnchanged(t *testing.T) {
 	if DefaultTheme != DarkTheme || GetTheme("") != DarkTheme || GetTheme("dark") != DarkTheme {
 		t.Fatal("default theme changed")
 	}
-	if GetTheme("claude") == DarkTheme {
-		t.Fatal("claude must differ from dark")
+	if GetTheme("light") == DarkTheme {
+		t.Fatal("light must differ from dark")
 	}
 }

@@ -23,16 +23,12 @@ type Theme = theme.Theme
 
 // 内置主题从 theme 子包透出，保持组件层原有导出名。
 var (
-	DarkTheme         = theme.DarkTheme
-	TencentDarkTheme  = theme.TencentDarkTheme
-	TencentLightTheme = theme.TencentLightTheme
+	DarkTheme  = theme.DarkTheme
+	LightTheme = theme.LightTheme
 )
 
-// BuiltInThemeNames 是内置主题名。
-var BuiltInThemeNames = []string{
-	"dark", "light", "dark-colorblind", "light-colorblind", "dark-ansi", "light-ansi",
-	"tencent-dark", "tencent-light", "claude",
-}
+// BuiltInThemeNames 是内置主题名（Claude Code 的六个名字，顺序同 THEME_NAMES）。
+var BuiltInThemeNames = theme.ThemeNames
 
 // ThemeFileFor 返回用户主题文件路径（<globalDir>/themes/<name>.json）。
 func ThemeFileFor(name string) string { return theme.ThemeFileFor(name) }
@@ -57,10 +53,10 @@ func c192ThemeOptions() []ThemeOption {
 		{ID: "auto", Name: i18n.T("theme.auto", nil), ThemeName: "auto"},
 		{ID: "dark", Name: i18n.T("theme.dark", nil), ThemeName: "dark"},
 		{ID: "light", Name: i18n.T("theme.light", nil), ThemeName: "light"},
-		{ID: "dark-colorblind", Name: i18n.T("theme.darkColorblind", nil), ThemeName: "dark-colorblind"},
-		{ID: "light-colorblind", Name: i18n.T("theme.lightColorblind", nil), ThemeName: "light-colorblind"},
-		{ID: "dark-ansi", Name: i18n.T("theme.darkAnsi", nil), ThemeName: "dark-ansi"},
+		{ID: "light-daltonized", Name: i18n.T("theme.lightColorblind", nil), ThemeName: "light-daltonized"},
+		{ID: "dark-daltonized", Name: i18n.T("theme.darkColorblind", nil), ThemeName: "dark-daltonized"},
 		{ID: "light-ansi", Name: i18n.T("theme.lightAnsi", nil), ThemeName: "light-ansi"},
+		{ID: "dark-ansi", Name: i18n.T("theme.darkAnsi", nil), ThemeName: "dark-ansi"},
 		{ID: "__custom__", Name: i18n.T("theme.custom", nil), ThemeName: "custom"},
 	}
 }
@@ -111,6 +107,7 @@ func NewThemeSelector(props ThemeSelectorProps) *ThemeSelector {
 	}
 	s := &ThemeSelector{Props: props, SyntaxEnabled: true}
 	saved, _ := c192ReadThemeSetting()
+	saved = theme.CanonicalThemeName(saved)
 	if saved != "" && c192HasThemeOption(saved) {
 		s.CurrentID = saved
 	} else {
@@ -346,8 +343,9 @@ func ReadPersistedTheme() string {
 		return ""
 	}
 	normalized := strings.ToLower(strings.TrimSpace(saved))
-	if c192HasThemeOption(normalized) {
-		return normalized
+	canonical := theme.CanonicalThemeName(normalized)
+	if c192HasThemeOption(canonical) {
+		return canonical
 	}
 	if info, err := os.Stat(ThemeFileFor(normalized)); err == nil && info != nil {
 		return normalized

@@ -14,6 +14,7 @@ import (
 	cliconfig "github.com/linanwanttodo/TNT/internal/cli/config"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // CheckHasAcceptableModel 转发到 config 包的模型可用性检查（TS 的再导出）。
@@ -22,22 +23,17 @@ func CheckHasAcceptableModel(configPath string) bool {
 }
 
 // continueHome 返回全局状态目录。
-// shortcut: 直接读取 TNT_GLOBAL_DIR / ~/.tnt；待 core/util 的 GlobalDir 落盘后改为调用它。
 func continueHome() string {
-	if dir := os.Getenv("TNT_GLOBAL_DIR"); dir != "" {
-		return dir
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".tnt"
-	}
-	return filepath.Join(home, ".tnt")
+	return coreutil.GlobalDir("")
 }
 
 func stdoutIsTTY() bool {
 	info, err := os.Stdout.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
+
+// runProviderSetupLine 是逐行提问路径，测试可替换。
+var runProviderSetupLine = cliconfig.RunProviderSetup
 
 // RunProviderSetupInk 在独立向导中收集提供商配置；返回 nil 表示用户取消。
 func RunProviderSetupInk() *cliconfig.ProviderSetup {
@@ -77,7 +73,7 @@ func RunOnboardingFlow(configPath *string) bool {
 	if stdoutIsTTY() {
 		setup = RunProviderSetupInk()
 	} else {
-		s, err := cliconfig.RunProviderSetup()
+		s, err := runProviderSetupLine()
 		if err != nil {
 			return false
 		}
@@ -87,7 +83,10 @@ func RunOnboardingFlow(configPath *string) bool {
 		return false
 	}
 
-	cliconfig.WriteConfig(cliconfig.BuildConfigYAML(*setup))
+	if err := cliconfig.WriteConfig(cliconfig.BuildConfigYAML(*setup)); err != nil {
+		fmt.Fprintln(os.Stderr, red(i18n.T("setup.saveFailed", map[string]any{"reason": err.Error()})))
+		return false
+	}
 	fmt.Println(green(i18n.T("setup.saved", map[string]any{"path": cliconfig.ConfigPath()})))
 	return true
 }

@@ -155,7 +155,9 @@ func TestNormalizeThemeChoice(t *testing.T) {
 	}{
 		{"", "auto"},
 		{"AUTO", "auto"},
-		{"tencent-light", "tencent-light"},
+		{"tencent-light", "light"},
+		{"light-colorblind", "light-daltonized"},
+		{"dark-daltonized", "dark-daltonized"},
 		{"odd", "dark"},
 	}
 	for _, tc := range cases {
@@ -167,14 +169,22 @@ func TestNormalizeThemeChoice(t *testing.T) {
 
 func TestResolveThemeName(t *testing.T) {
 	resetTerminalAppearance(t)
-	if got := ResolveThemeName("dark"); got != "dark" {
-		t.Fatalf("dark = %q", got)
+	for _, name := range ThemeNames {
+		if got := ResolveThemeName(name); got != name {
+			t.Fatalf("%s = %q", name, got)
+		}
 	}
-	if got := ResolveThemeName("tencent-light"); got != "tencent-light" {
+	if got := ResolveThemeName("tencent-light"); got != "light" {
 		t.Fatalf("tencent-light = %q", got)
 	}
-	if got := ResolveThemeName("claude"); got != "claude" {
+	if got := ResolveThemeName("claude"); got != "dark" {
 		t.Fatalf("claude = %q", got)
+	}
+	if got := ResolveThemeName("dark-colorblind"); got != "dark-daltonized" {
+		t.Fatalf("dark-colorblind = %q", got)
+	}
+	if got := ResolveThemeName("light-colorblind"); got != "light-daltonized" {
+		t.Fatalf("light-colorblind = %q", got)
 	}
 	if got := ResolveThemeName("SOMETHING-odd"); got != "dark" {
 		t.Fatalf("odd = %q", got)
