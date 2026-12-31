@@ -102,6 +102,10 @@ type ChatOptions struct {
 	PermissionMode             string
 	DangerouslySkipPermissions bool
 	HasPipedInput              bool
+	// EventsJSONL 输出脱敏生命周期事件流（与 --format 互斥）。
+	EventsJSONL bool
+	// FailOnUnverified 在工作被拒绝或就绪未满足时以退出码 3 结束。
+	FailOnUnverified bool
 }
 
 func chatProcessJSONOutput(response string) string {
@@ -192,6 +196,7 @@ type streamingResponseResult struct {
 	TimedOut          bool
 	TerminationReason *loop.TerminationReason
 	TerminationNotice *string
+	Readiness         *loop.FinalReadiness
 }
 
 // getStreamingResponse 发起一轮引擎对话并持有无头截止时间。
@@ -208,6 +213,7 @@ func getStreamingResponse(
 	// 截断说明被捕获而不是只打日志：被截断的轮次仍返回可用文本，调用方要据此标注不完整。
 	var truncationNotice *string
 	var terminationReason *loop.TerminationReason
+	var readiness *loop.FinalReadiness
 	callbacks := &stream.StreamCallbacks{}
 	if extraCallbacks != nil {
 		*callbacks = *extraCallbacks
@@ -217,6 +223,9 @@ func getStreamingResponse(
 		terminationReason = &captured
 		if detail != nil {
 			truncationNotice = detail.Notice
+			if detail.Readiness != nil {
+				readiness = detail.Readiness
+			}
 		}
 		if extraCallbacks != nil && extraCallbacks.OnTurnTerminated != nil {
 			extraCallbacks.OnTurnTerminated(reason, detail)
@@ -260,6 +269,7 @@ func getStreamingResponse(
 		TimedOut:          timedOut,
 		TerminationReason: terminationReason,
 		TerminationNotice: truncationNotice,
+		Readiness:         readiness,
 	}, turnErr
 }
 
@@ -300,8 +310,10 @@ func processAndOutputResponse(
 	silent bool,
 	format coreconfig.OutputFormat,
 	boundedNotice *string,
+	state *HeadlessRunState,
+	eventsJSONL bool,
 ) {
-	if format == coreconfig.OutputFormatStreamJSON {
+	if format == coreconfig.OutputFormatStreamJSON || eventsJSONL {
 		return
 	}
 	if !isHeadless {
@@ -316,14 +328,21 @@ func processAndOutputResponse(
 		// 有界运行在文档里写 error，而不是静默。
 		var payload string
 		if boundedNotice != nil {
-			encoded, _ := json.Marshal(map[string]any{
+			object := map[string]any{
 				"response": processedResponse,
 				"status":   "error",
 				"error":    *boundedNotice,
-			})
+			}
+			if state != nil {
+				addHeadlessMeta(object, state.Denials(), state.Readiness())
+			}
+			encoded, _ := json.Marshal(object)
 			payload = string(encoded)
 		} else {
 			payload = chatProcessJSONOutput(processedResponse)
+			if state != nil {
+				payload = state.EnrichJSONOutput(payload)
+			}
 		}
 		startup.SafeStdout(payload + "\n")
 		return
@@ -434,6 +453,10 @@ type ProcessMessageOptions struct {
 	MaxSteps *int
 	// TimeoutSeconds 是无头截止秒数；nil 时由环境设置决定。
 	TimeoutSeconds *int
+	// State 收集权限拒绝与就绪缺口；nil 表示不收集。
+	State *HeadlessRunState
+	// Events 是 --events-jsonl 的事件流写出器；nil 表示不启用。
+	Events *EventsJSONLSink
 }
 
 type processMessageResult struct {
@@ -443,6 +466,7 @@ type processMessageResult struct {
 	BoundedNotice      *string
 	TerminationReason  *loop.TerminationReason
 	SaveFailed         bool
+	Readiness          *loop.FinalReadiness
 }
 
 // requestSchemaRepair 为不符合 --output-schema 的答案做一次有界修复调用；
@@ -581,10 +605,23 @@ func processMessage(options ProcessMessageOptions) (processMessageResult, error)
 
 	// stream-json 模式下每个值得注意的事件都立刻变成一行 NDJSON，
 	// CI 任务可以边看边跟，而不是最后读一坨。
-	var streamJSONCallbacks *stream.StreamCallbacks
+	extraCallbacks := &stream.StreamCallbacks{}
+	if options.Events != nil {
+		eventCallbacks := options.Events.Callbacks()
+		extraCallbacks = &eventCallbacks
+	}
 	if options.Format == coreconfig.OutputFormatStreamJSON {
 		callbacks := CreateStreamJsonCallbacks(func(line string) { startup.SafeStdout(line) })
-		streamJSONCallbacks = &callbacks
+		extraCallbacks = &callbacks
+	}
+	if options.State != nil {
+		existing := extraCallbacks.OnToolPermissionDenied
+		extraCallbacks.OnToolPermissionDenied = func(toolName, toolCallID, code string) {
+			if existing != nil {
+				existing(toolName, toolCallID, code)
+			}
+			options.State.NoteDenial(toolName, toolCallID, code)
+		}
 	}
 
 	var turnBudgetLimits *loop.TurnBudgetLimits
@@ -597,7 +634,7 @@ func processMessage(options ProcessMessageOptions) (processMessageResult, error)
 		options.Model,
 		options.LLMAPI,
 		turnBudgetLimits,
-		streamJSONCallbacks,
+		extraCallbacks,
 		options.TimeoutSeconds,
 	)
 	if streamErr != nil {
@@ -614,6 +651,12 @@ func processMessage(options ProcessMessageOptions) (processMessageResult, error)
 		return result, streamErr
 	}
 
+	if streamed.Readiness != nil {
+		result.Readiness = streamed.Readiness
+		if options.State != nil {
+			options.State.SetReadiness(streamed.Readiness)
+		}
+	}
 	finalResponse := streamed.Text
 	// 有界运行就是没有正常结束的轮次：墙钟触发，或循环因自身原因停下。
 	// 超时文案保持具体；其它截断沿用流已经打到 stderr 的说明。
@@ -662,7 +705,7 @@ func processMessage(options ProcessMessageOptions) (processMessageResult, error)
 		notice = saveNotice
 	}
 
-	processAndOutputResponse(finalResponse, options.IsHeadless, options.Silent, options.Format, notice)
+	processAndOutputResponse(finalResponse, options.IsHeadless, options.Silent, options.Format, notice, options.State, options.Events != nil)
 
 	final := finalResponse
 	result.FinalText = &final
@@ -696,6 +739,19 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 	}
 	for _, warning := range processed.Warnings {
 		fmt.Fprintln(os.Stderr, warning)
+	}
+
+	permissionMode := settingsDefaultMode()
+	if processed.Mode != nil {
+		permissionMode = string(*processed.Mode)
+	}
+	if permissionMode == "" {
+		permissionMode = "default"
+	}
+	runState := NewHeadlessRunState(permissionMode)
+	var eventsSink *EventsJSONLSink
+	if options.EventsJSONL {
+		eventsSink = NewEventsJSONLSink(func(line string) { startup.SafeStdout(line) })
 	}
 
 	// 在服务启动前加载，坏文件几秒内失败，而不是选完模型建好会话后才发现。
@@ -761,7 +817,10 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 	if strings.TrimSpace(initialUserInput) == "" {
 		if options.Resume || options.Fork != "" {
 			if options.Format == coreconfig.OutputFormatStreamJSON {
-				startup.SafeStdout(StreamJsonResultLine("", session.GetSessionUsage()))
+				startup.SafeStdout(StreamJsonResultLine("", session.GetSessionUsage(), runState.resultMeta()))
+			}
+			if eventsSink != nil {
+				eventsSink.RunDone(true, runState.DurationMS(), 0, session.GetSessionUsage(), len(runState.Denials()), runState.Readiness())
 			}
 			hooks.FireSessionEnd(context.Background(), hooks.SessionEndReasonOther)
 			coreutils.GracefulExit(0)
@@ -846,8 +905,13 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 			OutputSchema:           outputSchema,
 			MaxSteps:               options.MaxSteps,
 			TimeoutSeconds:         options.RequestTimeout,
+			State:                  runState,
+			Events:                 eventsSink,
 		})
 		if err != nil {
+			if eventsSink != nil {
+				eventsSink.RunDone(false, runState.DurationMS(), 0, session.GetSessionUsage(), len(runState.Denials()), runState.Readiness())
+			}
 			return err
 		}
 		if result.HasCompactionIndex {
@@ -879,16 +943,23 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 	if answeredText == nil {
 		answeredText = lastAssistantText
 	}
+	meta := runState.resultMeta()
 	if options.Format == coreconfig.OutputFormatStreamJSON {
 		if boundedNotice != nil {
-			startup.SafeStdout(StreamJsonErrorLine(*boundedNotice))
+			startup.SafeStdout(StreamJsonErrorLine(*boundedNotice, meta))
 		} else {
 			text := ""
 			if answeredText != nil {
 				text = *answeredText
 			}
-			startup.SafeStdout(StreamJsonResultLine(text, session.GetSessionUsage()))
+			startup.SafeStdout(StreamJsonResultLine(text, session.GetSessionUsage(), meta))
 		}
+	}
+	if eventsSink != nil {
+		eventsSink.RunDone(boundedNotice == nil, runState.DurationMS(), 1, session.GetSessionUsage(), len(runState.Denials()), runState.Readiness())
+	}
+	if options.Format == "" && len(runState.Denials()) > 0 {
+		startup.SafeStderr(formatDenialWarning(runState.Denials()))
 	}
 	answered := ""
 	if answeredText != nil {
@@ -904,10 +975,7 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 	if saveFailure != nil {
 		startup.SafeStderr(i18n.T("session.saveFailedStatus", map[string]any{"reason": saveFailure.Message}) + "\n")
 	}
-	exitCode := loop.ExitCodeForTermination(terminationReason)
-	if saveFailure != nil {
-		exitCode = 1
-	}
+	exitCode := HeadlessExitCode(terminationReason, saveFailure != nil, runState.Readiness(), runState.Denials(), options.FailOnUnverified)
 	coreutils.GracefulExit(exitCode)
 	return nil
 }
@@ -1007,7 +1075,7 @@ func handleChatError(_ *string, options ChatOptions, err error) {
 		})
 		startup.SafeStderr(string(encoded) + "\n")
 		if options.Format == coreconfig.OutputFormatStreamJSON {
-			startup.SafeStdout(StreamJsonErrorLine(err.Error()))
+			startup.SafeStdout(StreamJsonErrorLine(err.Error(), ResultMeta{}))
 		}
 	} else {
 		coreutils.Error("Fatal error: " + coreutils.FormatError(err))

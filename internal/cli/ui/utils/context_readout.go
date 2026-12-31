@@ -1,4 +1,4 @@
-// 上下文与用量读数：按 pi 的口径计算，百分比来自 provider 实测的 prompt tokens。
+// 上下文与用量读数：百分比来自 provider 实测的 prompt tokens。
 //
 // 来源：extensions/cli/src/ui/utils/contextReadout.ts
 package utils

@@ -451,7 +451,7 @@ func siliconflowQuota(account QuotaAccount, fetch fetchFunc) QuotaLine {
 	return newLine(provider, QuotaStatusOK, jsString(balance), detail, finitePointer(balance))
 }
 
-// openCodeSessionID 是 OpenCode 按设备统计免费额度的会话 id，与 adapter 请求头一致。
+// openCodeSessionID 是按设备统计免费额度的会话 id，与 adapter 请求头一致。
 func openCodeSessionID() string {
 	if installID := os.Getenv("TNT_INSTALL_ID"); installID != "" {
 		return installID

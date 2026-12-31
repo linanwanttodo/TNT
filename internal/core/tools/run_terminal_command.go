@@ -330,10 +330,11 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 	inputPending := false
 	var timeoutTimer *time.Timer
 	done := make(chan struct{})
-	resultCh := make(chan struct {
+	type runResult struct {
 		output string
 		err    error
-	}, 1)
+	}
+	resultCh := make(chan runResult, 1)
 	resolved := false
 
 	finish := func(output string, err error) {
@@ -347,10 +348,21 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 			timeoutTimer.Stop()
 		}
 		mu.Unlock()
-		resultCh <- struct {
-			output string
-			err    error
-		}{output, err}
+		resultCh <- runResult{output, err}
+	}
+	// claim 在杀进程之前先认领结果：Kill 会让 Wait 立刻返回并抢先用旧输出收尾，
+	// 导致这里还没来得及 ReportOutcome，调用方就看到空结果。
+	claim := func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if resolved {
+			return false
+		}
+		resolved = true
+		if timeoutTimer != nil {
+			timeoutTimer.Stop()
+		}
+		return true
 	}
 
 	killProcess := func() {
@@ -376,6 +388,10 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 				mu.Unlock()
 				return
 			}
+			resolved = true
+			if timeoutTimer != nil {
+				timeoutTimer.Stop()
+			}
 			combined := stdout
 			if stderr != "" {
 				combined += "\nStderr: " + stderr
@@ -384,17 +400,16 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 			killProcess()
 			combined += fmt.Sprintf("\n\n[Command timed out after %d seconds of no output. Next step: re-run with a larger timeout (max 600), or with run_in_background=true and poll CheckBackgroundJob.]", timeoutMs/1000)
 			ReportOutcome(runCtx, ToolRunStatusTimeout)
-			finish(presentOutput(combined, maxChars, maxLines, parallelCount), nil)
+			resultCh <- runResult{presentOutput(combined, maxChars, maxLines, parallelCount), nil}
 		})
 		mu.Unlock()
 	}
 
 	stopOnAbort := func() {
-		mu.Lock()
-		if resolved {
-			mu.Unlock()
+		if !claim() {
 			return
 		}
+		mu.Lock()
 		combined := stdout
 		if stderr != "" {
 			combined += "\nStderr: " + stderr
@@ -403,7 +418,7 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 		killProcess()
 		combined += "\n\n[Command stopped: the run reached its time limit.]"
 		ReportOutcome(runCtx, ToolRunStatusAborted)
-		finish(presentOutput(combined, maxChars, maxLines, parallelCount), nil)
+		resultCh <- runResult{presentOutput(combined, maxChars, maxLines, parallelCount), nil}
 	}
 	if runCtx != nil && runCtx.Signal != nil {
 		if runCtx.Signal.Err() != nil {
@@ -427,10 +442,6 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 		if resolved {
 			mu.Unlock()
 			return
-		}
-		resolved = true
-		if timeoutTimer != nil {
-			timeoutTimer.Stop()
 		}
 		outputSoFar := stdout
 		mu.Unlock()
@@ -503,19 +514,20 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 	go func() {
 		waitErr := cmd.Wait()
 		mu.Lock()
+		if resolved {
+			mu.Unlock()
+			close(done)
+			return
+		}
 		code := 0
 		if cmd.ProcessState != nil {
 			code = cmd.ProcessState.ExitCode()
-		}
-		mu.Unlock()
-		if resolved {
-			close(done)
-			return
 		}
 		combined := stdout
 		if stderr != "" {
 			combined += "\nStderr: " + stderr
 		}
+		mu.Unlock()
 		if code != 0 && stderr != "" {
 			finish(fmt.Sprintf("Error (exit code %d): the command failed.\n%s\nNext step: fix the cause named in the output above, then re-run the command.",
 				code, presentOutput(combined, maxChars, maxLines, parallelCount)), nil)

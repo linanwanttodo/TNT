@@ -24,7 +24,7 @@ func defaultMcpCwd(cwd string) string {
 }
 
 // McpJSONPaths 返回参与加载的 mcp.json 路径：用户文件最先，
-// 只有在项目被信任时才加入 .tnt/mcp.json 与 Claude 兼容的 .mcp.json。
+// 只有在项目被信任时才加入 .tnt/mcp.json 与兼容的 .mcp.json。
 func McpJSONPaths(cwd string) []string {
 	cwd = defaultMcpCwd(cwd)
 	files := []string{filepath.Join(util.Env.ContinueHome(), "mcp.json")}

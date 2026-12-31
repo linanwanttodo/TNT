@@ -289,6 +289,19 @@ func (s *Scheduler) startTask(task ScheduledTask, trigger string) error {
 		s.mu.Unlock()
 		return fmt.Errorf("task %s is already running", task.Name)
 	}
+	// Tick 的任务清单是锁外读的快照：上一轮运行可能已经把 nextRunAt 推到未来并结束，
+	// 快照里还是旧的到期时间。拿锁后按存储里的最新计划复核，避免同一槽位跑两次。
+	if tasks, err := s.store.List(); err == nil {
+		for _, current := range tasks {
+			if current.ID != task.ID || current.NextRunAt == nil || *current.NextRunAt == "" {
+				continue
+			}
+			if due, parseErr := time.Parse(time.RFC3339Nano, *current.NextRunAt); parseErr == nil && due.After(s.now()) {
+				s.mu.Unlock()
+				return nil
+			}
+		}
+	}
 	s.running[task.ID] = true
 	s.runSeq++
 	seq := s.runSeq

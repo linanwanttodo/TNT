@@ -28,6 +28,8 @@ func (b *indexingBackend) RefreshFile(ctx context.Context, file string, dirs []s
 	return b.idx.RefreshFile(ctx, file, dirs)
 }
 
+func (b *indexingBackend) IsRefreshing() bool { return b.idx.IsRefreshing() }
+
 func (b *indexingBackend) CurrentIndexingState() IndexingState {
 	state := b.idx.CurrentIndexingState()
 	return IndexingState{Status: state.Status, Desc: state.Desc, Progress: state.Progress}

@@ -30,7 +30,7 @@ type Provider struct {
 	Binary      string   `json:"binary"`
 	Args        []string `json:"args"`
 	// Candidates 列出优先于 PATH 检查的绝对路径。
-	// 用于二进制名与桌面启动器同名（例如 devin 指向 Electron 壳）的场景。
+	// 用于二进制名与桌面启动器同名（例如指向 Electron 壳）的场景。
 	Candidates []string `json:"-"`
 
 	Models    []Model `json:"models"`

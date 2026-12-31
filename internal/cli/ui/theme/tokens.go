@@ -1,4 +1,4 @@
-// 终端 UI 的语义颜色令牌与主题解析，主题对齐 Claude Code 的六套调色板。
+// 终端 UI 的语义颜色令牌与主题解析，内置六套调色板。
 //
 // 来源：extensions/cli/src/ui/theme/tokens.ts
 package theme
@@ -111,12 +111,12 @@ type Theme struct {
 // BuiltInThemeName 是内置主题名。
 type BuiltInThemeName string
 
-// ThemeNames 是 Claude Code 的六个内置主题名（THEME_NAMES）。
+// ThemeNames 是六个内置主题名（THEME_NAMES）。
 var ThemeNames = []string{
 	"dark", "light", "light-daltonized", "dark-daltonized", "light-ansi", "dark-ansi",
 }
 
-// Themes 把内置主题名映射到配色（对应 Claude Code 的 getTheme）。
+// Themes 把内置主题名映射到配色（对应 getTheme）。
 var Themes = map[string]Theme{
 	"dark":             DarkTheme,
 	"light":            LightTheme,
@@ -126,7 +126,7 @@ var Themes = map[string]Theme{
 	"dark-ansi":        DarkAnsiTheme,
 }
 
-// themeAliases 把旧 TNT 主题名映射到 Claude Code 的六套之一。
+// themeAliases 把旧 TNT 主题名映射到六套内置主题之一。
 var themeAliases = map[string]string{
 	"tencent-dark":     "dark",
 	"tencent-light":    "light",

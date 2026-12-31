@@ -122,7 +122,7 @@ func lookupEnv(env map[string]string, key string) (string, bool) {
 	return os.LookupEnv(key)
 }
 
-// modeFromEnv 读取环境变量里的模式；TNT_PERMISSION_MODE 优先于 Claude 兼容变量。
+// modeFromEnv 读取环境变量里的模式；TNT_PERMISSION_MODE 优先于旧版兼容变量。
 func modeFromEnv(env map[string]string) (*PermissionMode, error) {
 	value, ok := lookupEnv(env, "TNT_PERMISSION_MODE")
 	if !ok {

@@ -65,7 +65,7 @@ func zipTestRoot(t *testing.T) string {
 	t.Setenv("TNT_PLUGINS_DIR", pluginsDir)
 	// 隔离全局设置：真实 ~/.tnt/settings.json 的 enabledPlugins 会过滤掉测试插件。
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "tnt-global"))
-	// 机器上真实存在的 Claude Code 插件树不应该影响测试。
+	// 机器上真实存在的 ~/.claude 插件树不应该影响测试。
 	t.Setenv("TNT_CLAUDE_PLUGINS_DIR", filepath.Join(root, "no-claude-plugins"))
 	return root
 }

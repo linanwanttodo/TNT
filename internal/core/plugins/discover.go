@@ -1,5 +1,5 @@
 // 首次发现时的默认市场注册与目录读取/关键词搜索：
-// 合并已注册市场、外部 Claude Code 缓存和 TNT 内置目录，供 /plugins 搜索与商店使用。
+// 合并已注册市场、外部插件缓存和 TNT 内置目录，供 /plugins 搜索与商店使用。
 //
 // 来源：core/plugins/discover.ts
 package plugins
@@ -75,7 +75,7 @@ type CatalogEntry struct {
 }
 
 // LoadMarketplaceCatalogs 读取每个已注册市场在其记录位置的清单，
-// 加上外部 Claude Code 插件缓存，再加 TNT 内置目录，让 /plugins search 与商店永不打架。
+// 加上外部插件缓存，再加 TNT 内置目录，让 /plugins search 与商店永不打架。
 func LoadMarketplaceCatalogs() ([]CatalogEntry, error) {
 	known, err := LoadKnownMarketplaces()
 	if err != nil {
@@ -103,7 +103,7 @@ func LoadMarketplaceCatalogs() ([]CatalogEntry, error) {
 		catalogs = append(catalogs, CatalogEntry{Marketplace: name, Plugins: manifest.Plugins})
 	}
 
-	// 外部 Claude Code 缓存（~/.claude/plugins）与 VS Code webview 的插件页读的是同一份来源。
+	// 外部插件缓存（~/.claude/plugins）与 VS Code webview 的插件页读的是同一份来源。
 	for _, external := range ReadExternalCatalogs("") {
 		if external.Manifest == nil {
 			continue

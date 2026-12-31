@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/evidence"
 	"github.com/linanwanttodo/TNT/internal/core/loop"
 	"github.com/linanwanttodo/TNT/internal/core/lsp"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -35,6 +36,8 @@ type VerificationPhase struct {
 	lastEditBatch int
 	editedFiles   []string
 	seenFiles     map[string]bool
+	// readiness 是验证失败时留下的缺口，供无头结果报告 readiness。
+	readiness *loop.FinalReadiness
 }
 
 // NewVerificationPhase 创建一个验证阶段；ctx 用于解析工作区根目录。
@@ -79,6 +82,9 @@ func (p *VerificationPhase) Observe(toolName string, succeeded bool, details *To
 	if command == "" {
 		return
 	}
+	// 所有命令都进宿主账本：模型声称跑过的检查，必须能在账本里对上回执。
+	result := loop.CommandResultFor(details.Output, details.Outcome)
+	state.Ledger().Record(loop.CheckReceipt(command, succeeded, result.Kind))
 	p.ensurePlanned()
 	matched := loop.MatchProjectChecks(command, state.Checks())
 	if len(matched) == 0 {
@@ -86,7 +92,6 @@ func (p *VerificationPhase) Observe(toolName string, succeeded bool, details *To
 	}
 
 	// 超时、被停止或转后台的命令仍会带着像结果的文本返回；以工具报告的结果为准。
-	result := loop.CommandResultFor(details.Output, details.Outcome)
 	if result.Kind == loop.CommandResultPending {
 		// 命令仍在运行：检查尚未报告结果，继续保持待定。
 		ids := make([]string, len(matched))
@@ -154,11 +159,17 @@ func (p *VerificationPhase) Decide() VerificationDecision {
 	}
 	pendingIDs := checkIDsOf(state.Pending())
 	if p.rounds >= MAX_VERIFICATION_ROUNDS {
+		// 模型在检查仍欠结果时停下：宿主账本拒绝这次完成声明，计入 false_completions。
+		adjudicated := state.Adjudicate(evidence.Claim{Completed: true})
 		util.SessionLog.Warn("Verification did not pass after the retry budget", map[string]any{
-			"checks":   checkIDs,
-			"failures": failureIDs,
-			"pending":  pendingIDs,
+			"checks":           checkIDs,
+			"failures":         failureIDs,
+			"pending":          pendingIDs,
+			"verdict":          string(adjudicated.Verdict),
+			"false_completion": adjudicated.FalseCompletion,
 		})
+		missing := append(append([]string(nil), failureIDs...), pendingIDs...)
+		p.readiness = &loop.FinalReadiness{Attempts: p.rounds, Missing: missing}
 		return VerificationDecision{Kind: "failed", Prompt: *prompt}
 	}
 	p.rounds++
@@ -169,6 +180,17 @@ func (p *VerificationPhase) Decide() VerificationDecision {
 		"pending":  pendingIDs,
 	})
 	return VerificationDecision{Kind: "prompt", Prompt: *prompt}
+}
+
+// Readiness 返回验证失败时未完成的检查清单；验证通过或尚未失败时为 nil。
+func (p *VerificationPhase) Readiness() *loop.FinalReadiness {
+	if p == nil || p.readiness == nil {
+		return nil
+	}
+	return &loop.FinalReadiness{
+		Attempts: p.readiness.Attempts,
+		Missing:  append([]string(nil), p.readiness.Missing...),
+	}
 }
 
 func checkIDsOf(checks []loop.ProjectCheck) []string {

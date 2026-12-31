@@ -1,4 +1,4 @@
-// 外部插件目录的适配器：把 Claude Code 官方市场、社区目录缓存里的条目
+// 外部插件目录的适配器：把官方市场、社区目录缓存里的条目
 // 转成 TNT 的插件目录（Catalog）形状。所有远端来源只接受公网 https 地址。
 //
 // 来源：core/plugins/externalPluginSources.ts
@@ -121,7 +121,7 @@ func sourceFrom(value any) *PluginSource {
 	return nil
 }
 
-// EntryFromDirectoryListing 把 Claude Code 社区目录的一条 listing 转成插件条目。
+// EntryFromDirectoryListing 把社区目录的一条 listing 转成插件条目。
 func EntryFromDirectoryListing(raw any) *MarketplacePluginEntry {
 	listing := asMapRecord(raw)
 	if listing == nil {

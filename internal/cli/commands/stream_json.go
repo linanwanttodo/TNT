@@ -6,6 +6,7 @@ package commands
 
 import (
 	"encoding/json"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/loop"
@@ -27,10 +28,11 @@ type toolStartEvent struct {
 }
 
 type toolResultEvent struct {
-	Type   string `json:"type"`
-	Tool   string `json:"tool,omitempty"`
-	Status string `json:"status"`
-	Result string `json:"result"`
+	Type        string `json:"type"`
+	Tool        string `json:"tool,omitempty"`
+	Status      string `json:"status"`
+	Result      string `json:"result"`
+	RefusalCode string `json:"refusal_code,omitempty"`
 }
 
 type toolErrorEvent struct {
@@ -45,17 +47,43 @@ type turnEndEvent struct {
 	Notice *string `json:"notice,omitempty"`
 }
 
+// ResultMeta 是 result 行里除答案与用量之外的运行结论。
+type ResultMeta struct {
+	DurationMS        int64
+	NumTurns          int
+	SessionID         string
+	PermissionMode    string
+	PermissionDenials []PermissionDenial
+	Readiness         *loop.FinalReadiness
+	UnverifiedBy      string
+}
+
 type resultLine struct {
-	Type    string            `json:"type"`
-	Subtype string            `json:"subtype"`
-	Content string            `json:"content"`
-	Usage   core.SessionUsage `json:"usage"`
+	Type              string               `json:"type"`
+	Subtype           string               `json:"subtype"`
+	IsError           bool                 `json:"is_error"`
+	DurationMS        int64                `json:"duration_ms"`
+	NumTurns          int                  `json:"num_turns"`
+	Content           string               `json:"content"`
+	SessionID         string               `json:"session_id,omitempty"`
+	Usage             core.SessionUsage    `json:"usage"`
+	PermissionDenials []PermissionDenial   `json:"permission_denials"`
+	PermissionMode    string               `json:"permission_mode,omitempty"`
+	Readiness         *loop.FinalReadiness `json:"readiness,omitempty"`
+	UnverifiedBy      string               `json:"unverified_by,omitempty"`
 }
 
 type errorResultLine struct {
-	Type    string `json:"type"`
-	Subtype string `json:"subtype"`
-	Error   string `json:"error"`
+	Type              string               `json:"type"`
+	Subtype           string               `json:"subtype"`
+	IsError           bool                 `json:"is_error"`
+	DurationMS        int64                `json:"duration_ms"`
+	NumTurns          int                  `json:"num_turns"`
+	Error             string               `json:"error"`
+	PermissionDenials []PermissionDenial   `json:"permission_denials"`
+	PermissionMode    string               `json:"permission_mode,omitempty"`
+	Readiness         *loop.FinalReadiness `json:"readiness,omitempty"`
+	UnverifiedBy      string               `json:"unverified_by,omitempty"`
 }
 
 func emitJsonLine(write StreamJsonWriter, event any) {
@@ -69,6 +97,8 @@ func emitJsonLine(write StreamJsonWriter, event any) {
 // CreateStreamJsonCallbacks 把流式回调变成 NDJSON 写出器。
 // 所有值都经过 JSON 编码，带换行的内容无法破坏一行一个对象的约定。
 func CreateStreamJsonCallbacks(write StreamJsonWriter) stream.StreamCallbacks {
+	var mu sync.Mutex
+	refusalCodes := map[string]string{}
 	return stream.StreamCallbacks{
 		OnContentComplete: func(content string) {
 			emitJsonLine(write, assistantEvent{Type: "assistant", Content: content})
@@ -76,8 +106,16 @@ func CreateStreamJsonCallbacks(write StreamJsonWriter) stream.StreamCallbacks {
 		OnToolStart: func(toolName string, toolArgs any, _ string) {
 			emitJsonLine(write, toolStartEvent{Type: "tool-start", Tool: toolName, Arguments: toolArgs})
 		},
-		OnToolResult: func(result, toolName string, status core.ToolStatus, _ string, _ any) {
-			emitJsonLine(write, toolResultEvent{Type: "tool-result", Tool: toolName, Status: status, Result: result})
+		OnToolPermissionDenied: func(_, toolCallID, code string) {
+			mu.Lock()
+			refusalCodes[toolCallID] = code
+			mu.Unlock()
+		},
+		OnToolResult: func(result, toolName string, status core.ToolStatus, toolCallID string, _ any) {
+			mu.Lock()
+			code := refusalCodes[toolCallID]
+			mu.Unlock()
+			emitJsonLine(write, toolResultEvent{Type: "tool-result", Tool: toolName, Status: status, Result: result, RefusalCode: code})
 		},
 		OnToolError: func(errText string, toolName string) {
 			emitJsonLine(write, toolErrorEvent{Type: "tool-error", Tool: toolName, Error: errText})
@@ -92,14 +130,28 @@ func CreateStreamJsonCallbacks(write StreamJsonWriter) stream.StreamCallbacks {
 	}
 }
 
-// StreamJsonResultLine 是成功运行的最终行：携带最终文本与会话用量，
-// 只读最后一行的消费者也能知道这次运行的开销。
-func StreamJsonResultLine(finalResponse string, usage core.SessionUsage) string {
+func normalizeDenials(denials []PermissionDenial) []PermissionDenial {
+	if denials == nil {
+		return []PermissionDenial{}
+	}
+	return denials
+}
+
+// StreamJsonResultLine 是成功运行的最终行：携带最终文本、会话用量与运行结论，
+// 只读最后一行的消费者也能知道这次运行开销与被拒绝的调用。
+func StreamJsonResultLine(finalResponse string, usage core.SessionUsage, meta ResultMeta) string {
 	encoded, err := json.Marshal(resultLine{
-		Type:    "result",
-		Subtype: "success",
-		Content: finalResponse,
-		Usage:   usage,
+		Type:              "result",
+		Subtype:           "success",
+		Content:           finalResponse,
+		SessionID:         meta.SessionID,
+		Usage:             usage,
+		PermissionDenials: normalizeDenials(meta.PermissionDenials),
+		PermissionMode:    meta.PermissionMode,
+		Readiness:         meta.Readiness,
+		UnverifiedBy:      meta.UnverifiedBy,
+		DurationMS:        meta.DurationMS,
+		NumTurns:          meta.NumTurns,
 	})
 	if err != nil {
 		return "{}\n"
@@ -109,8 +161,19 @@ func StreamJsonResultLine(finalResponse string, usage core.SessionUsage) string 
 
 // StreamJsonErrorLine 是失败运行的最终行；流式输出始终以 result 行收尾，
 // 消费者可以区分截断的流与失败的运行。
-func StreamJsonErrorLine(message string) string {
-	encoded, err := json.Marshal(errorResultLine{Type: "result", Subtype: "error", Error: message})
+func StreamJsonErrorLine(message string, meta ResultMeta) string {
+	encoded, err := json.Marshal(errorResultLine{
+		Type:              "result",
+		Subtype:           "error",
+		IsError:           true,
+		Error:             message,
+		DurationMS:        meta.DurationMS,
+		NumTurns:          meta.NumTurns,
+		PermissionDenials: normalizeDenials(meta.PermissionDenials),
+		PermissionMode:    meta.PermissionMode,
+		Readiness:         meta.Readiness,
+		UnverifiedBy:      meta.UnverifiedBy,
+	})
 	if err != nil {
 		return "{}\n"
 	}

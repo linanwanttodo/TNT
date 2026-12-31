@@ -1,6 +1,6 @@
 // 用 markdown 文件声明的子 agent：YAML frontmatter + 正文作为系统提示词，
 // 与该 CLI 读取 review agent 的形状一致。
-// 根目录优先级从高到低：工作区的 .tnt/agents、Claude 兼容的 .claude/agents、
+// 根目录优先级从高到低：工作区的 .tnt/agents、兼容的 .claude/agents、
 // 机器级 ~/.tnt/agents；前面的根覆盖后面的同名 agent。
 // 设置页写这些文件，派发读回它们：在浏览器里创建的 agent 在 TUI 里也能派发。
 //

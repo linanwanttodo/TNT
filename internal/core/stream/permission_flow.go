@@ -574,6 +574,7 @@ func resolveAskPermission(ctx context.Context, c askPermissionContext, permissio
 				Approved:     false,
 				DenialReason: "policy",
 				Message:      latest.Reason,
+				Code:         permissions.RefusalDenyRule,
 			}
 		}
 		if requireUnchangedAuto && modeAtStart == "auto" && c.permEngine.CurrentMode() != "auto" {
@@ -583,6 +584,7 @@ func resolveAskPermission(ctx context.Context, c askPermissionContext, permissio
 				Approved:     false,
 				DenialReason: "policy",
 				Message:      &message,
+				Code:         permissions.RefusalDenyRule,
 			}
 		}
 		return nil
@@ -614,7 +616,7 @@ func resolveAskPermission(ctx context.Context, c askPermissionContext, permissio
 			message = hookResult.BlockReason
 		}
 		recordAutomaticDecision(ctx, c.toolCall, permissions.AuditDenied, permissions.AuditSourceHook, c.permEngine, &message)
-		result := PermissionApprovalResult{Approved: false, DenialReason: "policy"}
+		result := PermissionApprovalResult{Approved: false, DenialReason: "policy", Code: permissions.RefusalDenyRule}
 		if message != "" {
 			result.Message = &message
 		}
@@ -624,7 +626,7 @@ func resolveAskPermission(ctx context.Context, c askPermissionContext, permissio
 	if hookResult.Blocked {
 		message := hookResult.BlockReason
 		recordAutomaticDecision(ctx, c.toolCall, permissions.AuditDenied, permissions.AuditSourceHook, c.permEngine, &message)
-		result := PermissionApprovalResult{Approved: false, DenialReason: "policy"}
+		result := PermissionApprovalResult{Approved: false, DenialReason: "policy", Code: permissions.RefusalDenyRule}
 		if message != "" {
 			result.Message = &message
 		}
@@ -751,11 +753,12 @@ func CheckToolPermissionApproval(
 			Approved:     false,
 			DenialReason: "policy",
 			Message:      permissionCheck.Reason,
+			Code:         refusalCodeForCheck(permissionCheck),
 		}
 	}
 
 	recordAutomaticDecision(ctx, toolCall, permissions.AuditDenied, permissions.AuditSourcePolicy, permEngine, nil)
-	return PermissionApprovalResult{Approved: false, DenialReason: "policy"}
+	return PermissionApprovalResult{Approved: false, DenialReason: "policy", Code: permissions.RefusalDenyRule}
 }
 
 func toCorePreviews(entries []permissions.ToolCallPreview) []core.PermissionPreview {
@@ -774,4 +777,15 @@ func toCorePreviews(entries []permissions.ToolCallPreview) []core.PermissionPrev
 		out = append(out, preview)
 	}
 	return out
+}
+
+// refusalCodeForCheck 把策略层的排除结果归到稳定拒绝码：只读/文档模式约束不是 deny 规则。
+func refusalCodeForCheck(check PermissionCheckResult) string {
+	if check.MatchedPolicy != nil && check.MatchedPolicy.ReadOnlyOnly {
+		return permissions.RefusalReadOnly
+	}
+	if check.Reason != nil && *check.Reason == permissions.ReadOnlyModeDenial {
+		return permissions.RefusalReadOnly
+	}
+	return permissions.RefusalDenyRule
 }

@@ -17,6 +17,8 @@ type PermissionApprovalResult struct {
 	Approved     bool
 	// StopStream 表示界面拒绝并要求停止本轮。
 	StopStream bool
+	// Code 是稳定拒绝码（permissions.Refusal*），供无头输出统计 permission_denials。
+	Code string
 }
 
 // HookAllowVerdict 处理 PermissionRequest hook 返回的 allow。
@@ -48,6 +50,7 @@ func HookAllowVerdict(
 			Approved:     false,
 			DenialReason: "policy",
 			Message:      rewrittenCheck.Reason,
+			Code:         permissions.RefusalDenyRule,
 		}
 	}
 	return PermissionApprovalResult{
@@ -71,6 +74,7 @@ func HeadlessAskRefusal(
 		Approved:     false,
 		DenialReason: "policy",
 		Message:      permissionCheck.Reason,
+		Code:         permissions.RefusalUnattended,
 	}
 }
 
@@ -93,5 +97,6 @@ func PromptVerdict(promptResult permissions.PermissionRequestResult) PermissionA
 		DenialReason: "user",
 		Message:      message,
 		StopStream:   promptResult.StopStream,
+		Code:         permissions.RefusalDeclined,
 	}
 }

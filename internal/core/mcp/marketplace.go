@@ -1,6 +1,6 @@
 // MCP 市场：精选服务器清单、安全公告、写入用户 mcp.json 的安装函数，
 // 以及把公共 registry 条目解析成可安装形态。
-// 写出的文件形状与其他 Claude 兼容客户端一致（mcpServers.<name>）。
+// 写出的文件形状兼容 .mcp.json（mcpServers.<name>）。
 //
 // 来源：core/mcp/marketplace.ts
 package mcp

@@ -92,7 +92,7 @@ func CurrentSymbols() SymbolSet {
 	return SymbolsFor(os.Getenv("TNT_SYMBOLS"))
 }
 
-// ClaudeGlyphSet 是 Claude Code 风格的独立字形 token：实心点标记单次工具调用，
+// ClaudeGlyphSet 是独立字形 token：实心点标记单次工具调用，
 // 引导符把结果挂在其下，标题字形只出现在终端标题里。
 type ClaudeGlyphSet struct {
 	// FilledDot 是工具调用/助手点：macOS 为 U+23FA，其他平台为 U+25CF。

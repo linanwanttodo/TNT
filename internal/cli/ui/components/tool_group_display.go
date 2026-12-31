@@ -38,7 +38,7 @@ type ToolDotStyle struct {
 	Dim   bool
 }
 
-// BlinkIntervalMs 是 Claude Code 工具点的闪烁间隔（600ms）。
+// BlinkIntervalMs 是工具点的闪烁间隔（600ms）。
 const BlinkIntervalMs = int64(600)
 
 // BlinkVisibleAt 返回给定经过时间下的闪烁可见相（1:1 对应 useBlink.blinkVisibleAt）。
@@ -73,7 +73,7 @@ func c192ClaudeDot() string {
 	return "\u25CF"
 }
 
-// ToolDotStyleFor 把调用状态映射到 Claude 点与颜色。
+// ToolDotStyleFor 把调用状态映射到工具点与颜色。
 func ToolDotStyleFor(status string, activeTheme Theme) ToolDotStyle {
 	glyph := c192ClaudeDot()
 	switch status {

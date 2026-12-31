@@ -1,4 +1,4 @@
-// 插件存储目录布局：镜像 Claude Code 的 ~/.claude/plugins 结构，
+// 插件存储目录布局：镜像 ~/.claude/plugins 结构，
 // 使已有的 ~/.claude/plugins 目录树可以不改路径直接迁移进 TNT。
 //
 // 来源：core/plugins/directories.ts
@@ -42,7 +42,7 @@ func GetPluginDataDir(pluginID string) string {
 }
 
 // GetPluginSearchRoots 返回所有可能存放已安装插件的目录：TNT 自己的目录在前，
-// Claude Code 的缓存目录作为迁移来源在后（可用 TNT_CLAUDE_PLUGINS_DIR 指到别处）。
+// ~/.claude 缓存目录作为迁移来源在后（可用 TNT_CLAUDE_PLUGINS_DIR 指到别处）。
 func GetPluginSearchRoots() []string {
 	roots := []string{GetPluginCacheDirectory()}
 	claudePlugins := ""

@@ -126,7 +126,7 @@ func TestStreamJsonResultLineCarriesContentAndUsage(t *testing.T) {
 		TotalCost:        0.0125,
 		UnpricedRequests: 2,
 	}
-	line := StreamJsonResultLine("the answer", usage)
+	line := StreamJsonResultLine("the answer", usage, ResultMeta{})
 	if !strings.HasSuffix(line, "\n") {
 		t.Fatalf("line missing newline: %q", line)
 	}
@@ -135,9 +135,13 @@ func TestStreamJsonResultLineCarriesContentAndUsage(t *testing.T) {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	want := map[string]any{
-		"type":    "result",
-		"subtype": "success",
-		"content": "the answer",
+		"type":               "result",
+		"subtype":            "success",
+		"is_error":           false,
+		"duration_ms":        float64(0),
+		"num_turns":          float64(0),
+		"content":            "the answer",
+		"permission_denials": []any{},
 		"usage": map[string]any{
 			"promptTokens":     float64(120),
 			"completionTokens": float64(40),
@@ -151,12 +155,20 @@ func TestStreamJsonResultLineCarriesContentAndUsage(t *testing.T) {
 }
 
 func TestStreamJsonErrorLineReportsFailure(t *testing.T) {
-	line := StreamJsonErrorLine("no models were found")
+	line := StreamJsonErrorLine("no models were found", ResultMeta{})
 	var parsed map[string]any
 	if err := json.Unmarshal([]byte(line), &parsed); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
-	want := map[string]any{"type": "result", "subtype": "error", "error": "no models were found"}
+	want := map[string]any{
+		"type":               "result",
+		"subtype":            "error",
+		"is_error":           true,
+		"duration_ms":        float64(0),
+		"num_turns":          float64(0),
+		"error":              "no models were found",
+		"permission_denials": []any{},
+	}
 	if !reflect.DeepEqual(parsed, want) {
 		t.Fatalf("parsed = %#v, want %#v", parsed, want)
 	}

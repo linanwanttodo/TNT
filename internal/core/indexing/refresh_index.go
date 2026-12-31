@@ -159,9 +159,14 @@ func (s *sqliteDbHolder) Get(ctx context.Context) (*sql.DB, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.db != nil {
-		if _, err := os.Stat(s.sqlitePath); err == nil {
-			return s.db, nil
+		if s.sqlitePath == util.GetIndexSqlitePath() {
+			if _, err := os.Stat(s.sqlitePath); err == nil {
+				return s.db, nil
+			}
 		}
+		// 路径变了或文件没了：先关旧句柄再重开，别把它的文件占用留在旧目录。
+		_ = s.db.Close()
+		s.db = nil
 	}
 	s.sqlitePath = util.GetIndexSqlitePath()
 	if err := os.MkdirAll(dirOf(s.sqlitePath), 0o755); err != nil {

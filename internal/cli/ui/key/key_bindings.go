@@ -1,6 +1,6 @@
 // Package key 提供 TUI 的按键绑定配置、匹配器与 ANSI 键序列翻译。
 //
-// 本文件移植 gemini-cli 的 key bindings：命令枚举、可配置键绑定、
+// 本文件定义 key bindings：命令枚举、可配置键绑定、
 // 默认绑定表、分类与说明文案，以及从用户 keybindings.json 加载自定义绑定。
 //
 // 来源：extensions/cli/src/ui/key/keyBindings.ts

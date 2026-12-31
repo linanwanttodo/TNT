@@ -360,6 +360,17 @@ func approveAndDispatchCall(options approveAndDispatchCallOptions) (result appro
 	})
 
 	if !permissionResult.Approved {
+		code := permissionResult.Code
+		if code == "" {
+			if permissionResult.DenialReason == "user" {
+				code = permissions.RefusalDeclined
+			} else {
+				code = permissions.RefusalDenyRule
+			}
+		}
+		if callbacks != nil && callbacks.OnToolPermissionDenied != nil {
+			callbacks.OnToolPermissionDenied(call.Name, call.ID, code)
+		}
 		denialReason := permissionResult.DenialReason
 		if denialReason == "" {
 			denialReason = "user"

@@ -1,4 +1,4 @@
-// 终端能力探测（移植自 gemini-cli 的 terminalCapabilityManager，按 TNT 用到的探测裁剪）：
+// 终端能力探测（按 TNT 用到的探测裁剪）：
 // kitty 键盘协议、终端名称、modifyOtherKeys，以及歧义宽度探测（驱动抗残影的宽度修正）。
 // 背景色查询不在此重复实现：主题探测（terminalAppearance 的 OSC 11）已经负责。
 // 来源：extensions/cli/src/ui/utils/terminalCapabilityManager.ts

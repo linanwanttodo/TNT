@@ -1,4 +1,4 @@
-// Claude Desktop/Code 风格 MCP JSON 配置与 TNT YAML MCP 配置之间的相互转换，
+// ~/.claude 风格 MCP JSON 配置与 TNT YAML MCP 配置之间的相互转换，
 // 包括环境变量模板 ${VAR} ↔ ${{ secrets.VAR }} / ${{ inputs.VAR }} 的互转与告警收集。
 //
 // 来源：packages/config-yaml/src/schemas/mcp/convertJson.ts
@@ -54,7 +54,7 @@ type JsonToYamlResult struct {
 	Warnings   []string
 }
 
-// ConvertJsonMcpConfigToYamlMcpConfig 把 Claude 风格 JSON 配置转为 TNT YAML 配置。
+// ConvertJsonMcpConfigToYamlMcpConfig 把 ~/.claude 风格 JSON 配置转为 TNT YAML 配置。
 func ConvertJsonMcpConfigToYamlMcpConfig(name string, jsonConfig McpJsonConfig) (JsonToYamlResult, error) {
 	warnings := []string{}
 
@@ -107,7 +107,7 @@ type YamlToJsonResult struct {
 	Warnings   []string
 }
 
-// ConvertYamlMcpConfigToJsonMcpConfig 把 TNT YAML 配置转为 Claude 风格 JSON 配置。
+// ConvertYamlMcpConfigToJsonMcpConfig 把 TNT YAML 配置转为 ~/.claude 风格 JSON 配置。
 func ConvertYamlMcpConfigToJsonMcpConfig(yamlConfig MCPServer) (YamlToJsonResult, error) {
 	warnings := []string{}
 	if yamlConfig.FaviconURL != nil {
@@ -117,7 +117,7 @@ func ConvertYamlMcpConfigToJsonMcpConfig(yamlConfig MCPServer) (YamlToJsonResult
 		))
 	}
 
-	// Claude 用 MCP_TIMEOUT 环境变量而不是 stdio 配置项。
+	// 兼容格式用 MCP_TIMEOUT 环境变量而不是 stdio 配置项。
 	var mcpTimeout *string
 	if yamlConfig.ConnectionTimeout != nil {
 		s := strconv.FormatFloat(*yamlConfig.ConnectionTimeout, 'f', -1, 64)

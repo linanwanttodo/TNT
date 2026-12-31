@@ -1,5 +1,5 @@
 // 从 ~/.tnt/mcpServers 与工作区 .tnt/mcpServers 的 JSON 文件加载 MCP 配置：
-// 支持 Claude Code/Desktop 风格文件与单 server JSON，去重后转为内部连接选项。
+// 支持 ~/.claude 风格文件（mcpServers 映射）与单 server JSON，去重后转为内部连接选项。
 //
 // 来源：core/context/mcp/json/loadJsonMcpConfigs.ts
 package json

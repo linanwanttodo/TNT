@@ -37,7 +37,7 @@ type DeviceCodeInfo struct {
 	ExpiresAt       int64
 }
 
-// OpenCodeLoginSession 是持久化到 opencode-login.json 的登录会话。
+// 登录会话：持久化到 opencode-login.json 供下次运行读取。
 type OpenCodeLoginSession struct {
 	AccessToken  string `json:"accessToken"`
 	RefreshToken string `json:"refreshToken"`

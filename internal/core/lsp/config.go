@@ -13,7 +13,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
-// LspServerDeclaration 是插件声明的一个语言服务器。形状沿用 Claude Code 插件格式
+// LspServerDeclaration 是插件声明的一个语言服务器。形状沿用插件清单格式
 // （extensionToLanguage、settings 等），外加 TNT 选题用的 rootMarkers/isLinter。
 type LspServerDeclaration struct {
 	Command               string            `json:"command"`

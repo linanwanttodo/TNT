@@ -1,5 +1,5 @@
 // 权限模式解析的验收测试：所有声明值可解析、bypass 需要显式确认、
-// 旧别名仍可用，且 TNT 环境变量优先于 Claude 兼容变量。
+// 旧别名仍可用，且 TNT 环境变量优先于旧版兼容变量。
 //
 // 来源：extensions/cli/src/config/permissionModeFlags.test.ts
 package config

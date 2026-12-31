@@ -193,7 +193,7 @@ func ownGroups(config hooks.HooksConfig) []hooks.HookMatcherGroup {
 	return groups
 }
 
-// 每个用例独立的插件目录；同时屏蔽机器上真实存在的 Claude Code 插件树。
+// 每个用例独立的插件目录；同时屏蔽机器上真实存在的 ~/.claude 插件树。
 func hookTestPluginsDir(t *testing.T) string {
 	t.Helper()
 	pluginsDir := t.TempDir()

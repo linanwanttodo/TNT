@@ -1,4 +1,4 @@
-// 闪烁相位：Claude Code 的工具点每 600ms 交替一次。相位按经过时间推导
+// 闪烁相位：工具点每 600ms 交替一次。相位按经过时间推导
 // 而不是翻转开关，共享同一时钟的点阵才知道自己画的是哪一帧。
 //
 // 来源：extensions/cli/src/ui/hooks/useBlink.ts
@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// BlinkIntervalMs 是 Claude Code 工具点的闪烁间隔（600 毫秒）。
+// BlinkIntervalMs 是工具点的闪烁间隔（600 毫秒）。
 const BlinkIntervalMs = 600
 
 // BlinkVisibleAt 返回给定经过时间下的闪烁相位：第一个间隔可见、第二个隐藏，

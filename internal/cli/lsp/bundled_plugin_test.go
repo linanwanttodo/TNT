@@ -6,7 +6,6 @@ package lsp
 
 import (
 	"errors"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	corelsp "github.com/linanwanttodo/TNT/internal/core/lsp"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 var errFakeClientClosed = errors.New("language server client is closed")
@@ -51,11 +51,7 @@ func (f *fakeClient) OpenOrUpdate(filePath, text string) {
 			"source":   "fake-lsp",
 		})
 	}
-	abs, err := filepath.Abs(filePath)
-	if err != nil {
-		abs = filePath
-	}
-	uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String()
+	uri := util.LocalPathToUri(filePath)
 	f.onDiagnostics(uri, diagnostics)
 }
 

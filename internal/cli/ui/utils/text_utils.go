@@ -314,7 +314,7 @@ func GetCachedStringWidth(str string) int {
 func measureStringWidth(str string, wide bool) (width int) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
-			// 某些字符会让宽度计算库崩溃时的兜底（参考 gemini-cli issue 16418）。
+			// 某些字符会让宽度计算库崩溃时的兜底。
 			width = len(ToCodePoints(ansi.Strip(str)))
 		}
 	}()

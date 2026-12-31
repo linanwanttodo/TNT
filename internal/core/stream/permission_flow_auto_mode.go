@@ -294,6 +294,7 @@ func AutoModeVerdict(
 			Approved:     false,
 			DenialReason: "policy",
 			Message:      &message,
+			Code:         permissions.RefusalUnattended,
 		}
 	}
 	// "prompt"：熔断触发或分类器不可用。headless 无人可问，fail closed。
@@ -304,6 +305,7 @@ func AutoModeVerdict(
 			Approved:     false,
 			DenialReason: "policy",
 			Message:      &message,
+			Code:         permissions.RefusalUnattended,
 		}
 	}
 	return nil

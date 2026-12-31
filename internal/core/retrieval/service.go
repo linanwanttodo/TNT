@@ -147,6 +147,7 @@ type CodebaseIndexer interface {
 	RefreshCodebaseIndex(ctx context.Context, dirs []string, options UpdateOptions) error
 	RefreshFile(ctx context.Context, uri string, dirs []string) error
 	CurrentIndexingState() IndexingState
+	IsRefreshing() bool
 }
 
 // VectorIndex 是向量索引实例（TS LanceDbIndex）的检索调用面。
@@ -173,6 +174,8 @@ func (unavailableIndexer) RefreshFile(context.Context, string, []string) error {
 func (unavailableIndexer) CurrentIndexingState() IndexingState {
 	return IndexingState{Status: "idle", Desc: "", Progress: 0}
 }
+
+func (unavailableIndexer) IsRefreshing() bool { return false }
 
 // shortcut: core/indexing（batch 12：CodebaseIndexer / FullTextSearchCodebaseIndex /
 // LanceDbIndex / SqliteDb）尚未落盘。RetrievalService 只用它们一小段调用面，这里用接口 +
@@ -490,7 +493,7 @@ func (s *RetrievalService) StartIndexing(ctx context.Context, options UpdateOpti
 
 // IsIndexing 报告当前是否有构建在飞。
 func (s *RetrievalService) IsIndexing() bool {
-	return s.currentBuild() != nil
+	return s.currentBuild() != nil || s.indexer.IsRefreshing()
 }
 
 // IndexingProgress 返回索引器自己的进度，构建期间实时可用。

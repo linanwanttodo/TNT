@@ -1,4 +1,4 @@
-// ANSI 终端模式辅助函数（移植自 gemini-cli 的核心终端工具，TNT 不携带 gemini core）。
+// ANSI 终端模式辅助函数。
 // 来源：extensions/cli/src/ui/utils/terminalModes.ts
 package utils
 

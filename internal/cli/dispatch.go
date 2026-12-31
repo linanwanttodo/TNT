@@ -22,39 +22,41 @@ import (
 
 // rootInvocation 是根命令（默认会话）解析后的参数。
 type rootInvocation struct {
-	prompt         string
-	hasPrompt      bool
-	print          bool
-	format         string
-	silent         bool
-	outputSchema   string
-	requestTimeout *string
-	resume         bool
-	fork           *string
-	maxSteps       *string
-	acp            bool
-	acpWorker      bool
-	sessionID      string
-	sessionCwd     string
-	config         string
-	org            string
-	mode           string
-	permissionMode string
-	agent          string
-	rule           []string
-	mcp            []string
-	model          []string
-	promptFlags    []string
-	allow          []string
-	ask            []string
-	exclude        []string
-	readonly       bool
-	auto           bool
-	dangerous      bool
-	trustProject   bool
-	verbose        bool
-	betaStatusTool bool
-	hasPipedInput  bool
+	prompt           string
+	hasPrompt        bool
+	print            bool
+	format           string
+	silent           bool
+	eventsJSONL      bool
+	failOnUnverified bool
+	outputSchema     string
+	requestTimeout   *string
+	resume           bool
+	fork             *string
+	maxSteps         *string
+	acp              bool
+	acpWorker        bool
+	sessionID        string
+	sessionCwd       string
+	config           string
+	org              string
+	mode             string
+	permissionMode   string
+	agent            string
+	rule             []string
+	mcp              []string
+	model            []string
+	promptFlags      []string
+	allow            []string
+	ask              []string
+	exclude          []string
+	readonly         bool
+	auto             bool
+	dangerous        bool
+	trustProject     bool
+	verbose          bool
+	betaStatusTool   bool
+	hasPipedInput    bool
 }
 
 // parseIntPrefix 模拟 JS Number.parseInt(value, 10)：取前导整数，失败返回 NaN。
@@ -110,6 +112,8 @@ func parseRootArgs(args []string) (*rootInvocation, error) {
 		"-p":                             &out.print,
 		"--print":                        &out.print,
 		"--silent":                       &out.silent,
+		"--events-jsonl":                 &out.eventsJSONL,
+		"--fail-on-unverified":           &out.failOnUnverified,
 		"--resume":                       &out.resume,
 		"--acp":                          &out.acp,
 		"--acp-worker":                   &out.acpWorker,
@@ -278,6 +282,14 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		IsRootCommand:              true,
 		CommandName:                "tnt",
 	})
+	if inv.eventsJSONL && !inv.print {
+		fmt.Fprintln(stderr, "--events-jsonl flag can only be used with -p/--print flag")
+		return 1
+	}
+	if inv.eventsJSONL && inv.format != "" {
+		fmt.Fprintln(stderr, "--events-jsonl cannot be combined with --format")
+		return 1
+	}
 	if !validation.IsValid {
 		for _, validationError := range validation.Errors {
 			fmt.Fprintln(stderr, validationError.Message)
@@ -346,6 +358,8 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		PermissionMode:             inv.permissionMode,
 		DangerouslySkipPermissions: inv.dangerous,
 		HasPipedInput:              inv.hasPipedInput,
+		EventsJSONL:                inv.eventsJSONL,
+		FailOnUnverified:           inv.failOnUnverified,
 	}
 	var promptPtr *string
 	if inv.hasPrompt {

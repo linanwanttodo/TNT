@@ -34,7 +34,7 @@ type PluginLoadResult struct {
 	UnknownEnabledPlugins []string            `json:"unknownEnabledPlugins"`
 }
 
-// reservedMarketplaceNames 是 Claude Code 保留的市场名：第三方市场不能注册这些名字，
+// reservedMarketplaceNames 是保留的市场名：第三方市场不能注册这些名字，
 // 防止插件作者冒充官方目录。
 var reservedMarketplaceNames = map[string]struct{}{
 	"claude-code-marketplace": {},

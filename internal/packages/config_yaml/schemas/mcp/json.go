@@ -1,4 +1,4 @@
-// Claude Desktop / Claude Code 风格 MCP JSON 配置的 schema 与类型。
+// ~/.claude 风格 MCP JSON 配置的 schema 与类型。
 //
 // 来源：packages/config-yaml/src/schemas/mcp/json.ts
 package mcp
@@ -107,7 +107,7 @@ func ParseMcpServersRecord(input map[string]any) (map[string]McpJsonConfig, erro
 	return out, nil
 }
 
-// ParseClaudeDesktopLikeConfigFile 校验 Claude Desktop 风格配置文件。
+// ParseClaudeDesktopLikeConfigFile 校验 ~/.claude 风格配置文件。
 func ParseClaudeDesktopLikeConfigFile(input map[string]any) (McpServersJsonConfigFile, error) {
 	parsed, err := ClaudeDesktopLikeConfigFileSchema.Parse(input)
 	if err != nil {
@@ -120,7 +120,7 @@ func ParseClaudeDesktopLikeConfigFile(input map[string]any) (McpServersJsonConfi
 	return out, nil
 }
 
-// ParseClaudeCodeLikeConfigFile 校验 Claude Code 风格配置文件。
+// ParseClaudeCodeLikeConfigFile 校验 ~/.claude 风格配置文件。
 func ParseClaudeCodeLikeConfigFile(input map[string]any) (ClaudeCodeLikeConfigFile, error) {
 	parsed, err := ClaudeCodeLikeConfigFileSchema.Parse(input)
 	if err != nil {

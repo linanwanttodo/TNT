@@ -1,4 +1,4 @@
-// 主题选择器：按 Claude Code 的顺序列出主题，上下键实时预览、Enter 提交、
+// 主题选择器：按内置顺序列出主题，上下键实时预览、Enter 提交、
 // ctrl+t 切换语法高亮，底部用示例 diff 展示当前配色。
 //
 // 主题令牌复用 internal/cli/ui/theme 的共享实现，这里只保留组件层需要的包装与持久化辅助。
@@ -27,7 +27,7 @@ var (
 	LightTheme = theme.LightTheme
 )
 
-// BuiltInThemeNames 是内置主题名（Claude Code 的六个名字，顺序同 THEME_NAMES）。
+// BuiltInThemeNames 是内置主题名（六个名字，顺序同 THEME_NAMES）。
 var BuiltInThemeNames = theme.ThemeNames
 
 // ThemeFileFor 返回用户主题文件路径（<globalDir>/themes/<name>.json）。

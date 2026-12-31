@@ -8,6 +8,9 @@ package loop
 import (
 	"regexp"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/core/evidence"
+	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // ToolRunOutcome 是工具运行非正常结束时的说明（对应 core/tools/types.ts）。
@@ -128,22 +131,56 @@ func IsProjectEditTool(toolName string) bool {
 	return false
 }
 
+// FinalReadiness 是最终就绪判定未满足时报告给机读消费者的缺口。
+type FinalReadiness struct {
+	Attempts int      `json:"attempts,omitempty"`
+	Missing  []string `json:"missing,omitempty"`
+}
+
 // VerificationState 记录一轮内是否编辑、计划中的检查与检查结果。
+// 每次编辑与检查同时写进宿主证据账本（ledger），完成裁决只读账本，模型声明不能覆盖。
 type VerificationState struct {
 	changed bool
 	planned []ProjectCheck
 	results map[string]CheckResult
+	ledger  *evidence.Ledger
 }
 
 // NewVerificationState 创建空的验证状态。
 func NewVerificationState() *VerificationState {
-	return &VerificationState{results: map[string]CheckResult{}}
+	return &VerificationState{results: map[string]CheckResult{}, ledger: evidence.NewLedger()}
+}
+
+// Ledger 返回宿主证据账本。
+func (s *VerificationState) Ledger() *evidence.Ledger {
+	if s.ledger == nil {
+		s.ledger = evidence.NewLedger()
+	}
+	return s.ledger
+}
+
+// CheckReceipt 把一条检查结果变成宿主回执：命令、成功与否与宿主分类都来自宿主观察。
+func CheckReceipt(command string, succeeded bool, kind CommandResultKind) evidence.Receipt {
+	classification := evidence.VerificationPassed
+	if !succeeded || kind != CommandResultPass {
+		classification = evidence.VerificationFailed
+	}
+	if kind == CommandResultPending {
+		classification = evidence.VerificationNotRun
+	}
+	return evidence.Receipt{
+		ToolName:     "Bash",
+		Success:      succeeded && kind == CommandResultPass,
+		Command:      strings.TrimSpace(command),
+		Verification: classification,
+	}
 }
 
 // NoteEdit 记录本轮改过项目文件：先前结果描述的是修改前的树，需重新验证。
 func (s *VerificationState) NoteEdit() {
 	s.changed = true
 	s.results = map[string]CheckResult{}
+	s.Ledger().Record(evidence.Receipt{ToolName: "Edit", Success: true, Mutation: true, Write: true})
 }
 
 // HasEdits 报告本轮是否改过文件。
@@ -158,10 +195,42 @@ func (s *VerificationState) Plan(checks []ProjectCheck) {
 // Checks 返回计划的检查。
 func (s *VerificationState) Checks() []ProjectCheck { return s.planned }
 
-// Record 记录一项检查结果。
+// Record 记录一项检查结果，并把宿主回执写进证据账本。
 func (s *VerificationState) Record(result CheckResult) {
 	s.results[result.CheckID] = result
+	command := result.CheckID
+	if check := s.CheckFor(result.CheckID); check != nil && check.Command != "" {
+		command = check.Command
+	}
+	kind := CommandResultFail
+	if result.OK {
+		kind = CommandResultPass
+	}
+	s.Ledger().Record(CheckReceipt(command, result.OK, kind))
 }
+
+// Adjudicate 让宿主账本裁决本轮是否可宣称完成：模型只能声明，不能覆盖宿主回执。
+// 被拒的完成声明累计进 false_completions，并落在 SessionLog 里。
+func (s *VerificationState) Adjudicate(claim evidence.Claim) evidence.Result {
+	result := s.Ledger().Adjudicate(claim)
+	fields := map[string]any{
+		"verdict":           string(result.Verdict),
+		"claimed":           result.Claimed,
+		"overridden":        result.Overridden,
+		"false_completion":  result.FalseCompletion,
+		"false_completions": s.Ledger().FalseCompletions(),
+		"gaps":              len(result.Gaps),
+	}
+	if result.FalseCompletion {
+		coreutil.SessionLog.Warn("Completion claim refused by host evidence", fields)
+	} else {
+		coreutil.SessionLog.Info("Completion adjudicated by host evidence", fields)
+	}
+	return result
+}
+
+// FalseCompletions 返回被宿主拒绝的模型完成声明次数。
+func (s *VerificationState) FalseCompletions() int { return s.Ledger().FalseCompletions() }
 
 // Pending 返回尚未上报结果的必需检查。
 func (s *VerificationState) Pending() []ProjectCheck {

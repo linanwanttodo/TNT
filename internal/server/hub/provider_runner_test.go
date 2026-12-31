@@ -87,7 +87,7 @@ func TestProviderRunnerUsesSelectedAgentCommand(t *testing.T) {
 	h := newTestHubRaw(t)
 	events, client := collectHubEvents(t, h)
 
-	// 显式选择 codex 创建会话并发送消息。
+	// 显式选择对应 provider 创建会话并发送消息。
 	resp := call(t, h, protocol.MethodCreateSession, map[string]any{"prompt": "provider test", "agentId": "codex"})
 	sessionID := sessionIDFrom(t, resp)
 	chat := protocol.ChannelChat + sessionID
@@ -100,7 +100,7 @@ func TestProviderRunnerUsesSelectedAgentCommand(t *testing.T) {
 		t.Fatalf("sendMessage failed: %+v", resp.Error)
 	}
 
-	// 假二进制回传 provider ok，说明运行器使用了 codex-acp 命令。
+	// 假二进制回传 provider ok，说明运行器使用了对应 provider 的 ACP 命令。
 	var got string
 	deadline := time.After(5 * time.Second)
 	for done := false; !done; {
@@ -176,7 +176,7 @@ func TestProviderRunnerEnvOverrideWins(t *testing.T) {
 	h := newTestHubRaw(t)
 	events, client := collectHubEvents(t, h)
 
-	// 即使显式选择未安装的 claude-code，也应通过覆盖命令成功运行。
+	// 即使显式选择未安装的 provider，也应通过覆盖命令成功运行。
 	resp := call(t, h, protocol.MethodCreateSession, map[string]any{"prompt": "override", "agentId": "claude-code"})
 	sessionID := sessionIDFrom(t, resp)
 	chat := protocol.ChannelChat + sessionID

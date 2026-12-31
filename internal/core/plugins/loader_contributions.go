@@ -180,7 +180,7 @@ func parseHookGroups(raw any) map[string][]hooks.HookMatcherGroup {
 }
 
 // LoadPluginHooks 加载插件贡献的 hooks：hooks/hooks.json 与清单里的内联或文件引用
-// 声明都会合并，与 Claude Code 一致。
+// 声明都会合并成一份。
 func LoadPluginHooks(plugins []LoadedPlugin) PluginHooks {
 	config := hooks.HooksConfig{}
 	disabled := false
@@ -351,7 +351,7 @@ func LoadPluginAgents(plugins []LoadedPlugin) []PluginAgents {
 	return agents
 }
 
-// findSkillFiles 找技能文件：Claude Code 把每个技能放在自己的子目录里，
+// findSkillFiles 找技能文件：技能通常放在自己的子目录里，
 // 但清单也可以直接指向只含一个 SKILL.md 的目录，两种形状都接受。
 func findSkillFiles(dir string) []string {
 	found := make([]string, 0)

@@ -1,4 +1,4 @@
-// 以 Markdown 文件存放的提示命令：`<cwd>/.tnt/commands`、兼容 Claude 的
+// 以 Markdown 文件存放的提示命令：`<cwd>/.tnt/commands`、兼容的
 // `<cwd>/.claude/commands` 以及 `~/.tnt/commands`。正文即提示词，frontmatter
 // 可带 name/description/argument-hint，frontmatter 没写名字时用文件名。
 //

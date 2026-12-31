@@ -1,5 +1,5 @@
 // 键盘输入管线：原始字节 → Key 事件 → 优先级订阅广播。
-// 这是 gemini-cli keypress provider 的 1:1 移植：esc 序列、OSC/DCS 应答、
+// 负责 esc 序列、OSC/DCS 应答、
 // bracketed paste、backslash+Enter、快速回车折叠都在这里完成。
 //
 // 来源：extensions/cli/src/ui/contexts/KeypressContext.tsx

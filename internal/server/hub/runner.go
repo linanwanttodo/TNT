@@ -541,7 +541,7 @@ func defaultConfirmationOptions() []map[string]any {
 	}
 }
 
-// confirmationTitleFor 按工具类型生成审批卡片的标题，文案对齐 Air 的 remote_permission_* 字符串。
+// confirmationTitleFor 按工具类型生成审批卡片的标题，文案取自 remote_permission_* 字符串。
 func confirmationTitleFor(u acp.Update) string {
 	name := strings.ToLower(u.ToolName + " " + u.Title)
 	switch {

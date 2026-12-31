@@ -64,6 +64,8 @@ type ToolPermissionResolution struct {
 type TurnTerminatedDetail struct {
 	MaxSteps *int
 	Notice   *string
+	// Readiness 是最终就绪检查未满足时的缺口（当前只在验证失败时出现）。
+	Readiness *loop.FinalReadiness
 }
 
 // StreamCallbacks 是流式引擎对界面的回调面；所有字段都可选。
@@ -78,9 +80,11 @@ type StreamCallbacks struct {
 	// OnToolCallDelta 是流式工具参数增长事件，parameters 为累计 JSON 文本。
 	OnToolCallDelta func(delta ToolCallDelta)
 	// OnToolUpdate 是工具状态变更，供渲染完整生命周期的界面使用。
-	OnToolUpdate            func(update ToolStatusUpdate)
-	OnToolResult            func(result, toolName string, status core.ToolStatus, toolCallID string, toolArgs any)
-	OnToolError             func(errText string, toolName string)
+	OnToolUpdate func(update ToolStatusUpdate)
+	OnToolResult func(result, toolName string, status core.ToolStatus, toolCallID string, toolArgs any)
+	OnToolError  func(errText string, toolName string)
+	// OnToolPermissionDenied 报告一次被权限门禁拒绝的调用及其稳定拒绝码。
+	OnToolPermissionDenied  func(toolName, toolCallID, code string)
 	OnToolPermissionRequest func(
 		toolName string,
 		toolArgs any,

@@ -55,8 +55,16 @@ func TestHandleIndex(t *testing.T) {
 	t.Setenv("USERPROFILE", globalDir)
 	previousLocale := i18n.GetLocale()
 	t.Cleanup(func() { i18n.SetLocale(previousLocale) })
-	// 关闭索引 SQLite 连接，避免 Windows 上临时目录删除时文件仍被占用。
-	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
+	// 改配置会触发后台重建：等它在飞结束再关连接、删临时目录，
+	// 否则 Windows 上 sqlite 句柄/新建的索引文件会撞上目录清理。
+	t.Cleanup(func() {
+		service := retrieval.GetRetrievalService(context.Background(), "")
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) && service.IsIndexing() {
+			time.Sleep(50 * time.Millisecond)
+		}
+		_ = indexing.SqliteDb.Close()
+	})
 
 	workspace := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(workspace, "src"), 0o755); err != nil {
@@ -101,11 +109,14 @@ func TestHandleIndex(t *testing.T) {
 			strings.Contains(running.Output, "还没有代码库索引") {
 			t.Fatalf("status should report live build: %q", running.Output)
 		}
+		service := retrieval.GetRetrievalService(context.Background(), "")
 		deadline := time.Now().Add(60 * time.Second)
 		landed := false
 		for time.Now().Before(deadline) {
 			status := HandleIndex([]string{"status"})
-			if strings.Contains(status.Output, "full text only") || strings.Contains(status.Output, "is built") {
+			// 进度先报 done，构建协程还要收尾（写索引锁/关闭定时器）；
+			// 等它真正退出再进清理，否则 Windows 上临时目录仍被 sqlite 句柄占着。
+			if (strings.Contains(status.Output, "full text only") || strings.Contains(status.Output, "is built")) && !service.IsIndexing() {
 				landed = true
 				break
 			}

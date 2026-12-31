@@ -1,4 +1,4 @@
-// 插件安装次数：来自官方 Claude Code 市场仓库 stats 分支的静态 JSON，
+// 插件安装次数：来自官方市场仓库 stats 分支的静态 JSON，
 // 每天最多抓取一次并本地缓存；网络不可用只影响按名称排序，不阻塞插件发现。
 //
 // 来源：core/plugins/installCounts.ts

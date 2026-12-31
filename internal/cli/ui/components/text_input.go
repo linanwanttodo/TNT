@@ -1,4 +1,4 @@
-// 输入框渲染组件（对应 gemini-cli TextInput 的渲染端口）：绘制缓冲区的可视行、
+// 输入框渲染组件：绘制缓冲区的可视行、
 // 处理鼠标选区/双击选词/拖选复制/粘贴，并通过 composer 选区通道暴露给全局鼠标事件。
 // 按键分发属于 UserInput，不在这里。
 //
@@ -80,7 +80,7 @@ type VisualTextBuffer struct {
 	scrollRow int
 }
 
-// NewVisualTextBuffer 创建缓冲区；光标初始在文本起点（与 gemini-cli 一致）。
+// NewVisualTextBuffer 创建缓冲区；光标初始在文本起点。
 func NewVisualTextBuffer(initialText string, width, height int) *VisualTextBuffer {
 	if width <= 0 {
 		width = 20

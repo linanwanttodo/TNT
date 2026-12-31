@@ -1,4 +1,4 @@
-// JSON MCP 配置加载自检：JSONC 注释剥离、Claude Desktop 风格文件转换、去重。
+// JSON MCP 配置加载自检：JSONC 注释剥离、~/.claude 风格文件转换、去重。
 //
 // 来源：core/context/mcp/json/loadJsonMcpConfigs.ts
 package json

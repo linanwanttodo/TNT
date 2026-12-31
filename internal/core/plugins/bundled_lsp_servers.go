@@ -1,5 +1,5 @@
-// 随 TNT 打包的 "lsp" 插件里的语言服务器预置表：按 Claude Code 的
-// extensionToLanguage 形状加上 rootMarkers 与 installHint，安装并启用插件后才会生效。
+// 随 TNT 打包的 "lsp" 插件里的语言服务器预置表：按 extensionToLanguage 映射
+// 加上 rootMarkers 与 installHint，安装并启用插件后才会生效。
 //
 // 来源：core/plugins/bundledLspServers.ts
 package plugins

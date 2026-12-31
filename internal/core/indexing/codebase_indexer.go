@@ -205,6 +205,9 @@ type CodebaseIndexer struct {
 
 	budgetStatus *IndexBudgetStatus
 	budgetMu     sync.Mutex
+
+	refreshMu  sync.Mutex
+	refreshing bool
 }
 
 // editAbortController 是本包使用的最小取消控制器（避免依赖 edit 包）。
@@ -921,8 +924,23 @@ func (c *CodebaseIndexer) checkIndexBudget(ctx context.Context, force bool) (Ind
 	return budget, nil
 }
 
+// IsRefreshing 报告是否有索引刷新在飞（含配置重载触发的重建）。
+func (c *CodebaseIndexer) IsRefreshing() bool {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+	return c.refreshing
+}
+
 // RefreshCodebaseIndex 执行完整索刷新。
 func (c *CodebaseIndexer) RefreshCodebaseIndex(ctx context.Context, paths []string, maxFiles *int) {
+	c.refreshMu.Lock()
+	c.refreshing = true
+	c.refreshMu.Unlock()
+	defer func() {
+		c.refreshMu.Lock()
+		c.refreshing = false
+		c.refreshMu.Unlock()
+	}()
 	if c.indexingCancellationController != nil {
 		c.indexingCancellationController.Abort()
 	}
@@ -1185,7 +1203,23 @@ func (c *CodebaseIndexer) HandleConfigUpdate(result config.ConfigResult[core.Tnt
 	if needsReindex {
 		dirs, err := c.ide.GetWorkspaceDirs(ctx)
 		if err == nil {
-			go c.RefreshCodebaseIndex(ctx, dirs, nil)
+			// 已有刷新在飞时不再叠一次：配置连续重载会拉起多个并发构建，互相抢锁抢写。
+			c.refreshMu.Lock()
+			claimed := !c.refreshing
+			if claimed {
+				c.refreshing = true
+			}
+			c.refreshMu.Unlock()
+			if claimed {
+				go func() {
+					defer func() {
+						c.refreshMu.Lock()
+						c.refreshing = false
+						c.refreshMu.Unlock()
+					}()
+					c.RefreshCodebaseIndex(ctx, dirs, nil)
+				}()
+			}
 		}
 	}
 }

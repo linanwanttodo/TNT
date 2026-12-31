@@ -56,7 +56,7 @@ func TestResolveChecksPath(t *testing.T) {
 	wantPath := writeFakeBinary(t, dir, "codex-acp")
 	t.Setenv("PATH", dir)
 
-	// codex 对应的二进制存在，应报告可用并带上解析路径。
+	// 对应二进制存在，应报告可用并带上解析路径。
 	codex, ok := Resolve("codex")
 	if !ok {
 		t.Fatal("codex provider not registered")
@@ -108,7 +108,7 @@ func TestCommandLineQuotesPathAndArgs(t *testing.T) {
 }
 
 // TestResolvePrefersCandidatePath 验证候选绝对路径优先于 PATH 中的同名二进制。
-// 用于确认 devin 不会误选到桌面启动器。
+// 用于确认不会误选到桌面启动器。
 func TestResolvePrefersCandidatePath(t *testing.T) {
 	// PATH 中放置同名假二进制，候选路径放置另一个假二进制。
 	dir := t.TempDir()

@@ -4,7 +4,7 @@
 //
 // The transition layer names the work; this is the only place that knows which
 // `TextBuffer` method carries it. Every method here already existed on the
-// buffer (ported from gemini-cli) except the three added for `J`, `>` and `<`.
+// buffer except the three added for `J`, `>` and `<`.
 //
 // Go 侧以 VimBuffer 接口收窄依赖：internal/cli/ui/components 的 TextBuffer
 // 之后落盘时实现这些方法即可，也避免 vim 子包反向依赖包。

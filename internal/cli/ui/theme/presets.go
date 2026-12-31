@@ -1,9 +1,9 @@
-// 内置配色表：按 Claude Code 的六套调色板重写（dark/light/dark-daltonized/light-daltonized/dark-ansi/light-ansi）。
+// 内置配色表：六套调色板（dark/light/dark-daltonized/light-daltonized/dark-ansi/light-ansi）。
 //
 // 来源：claude-code/src/utils/theme.ts
 package theme
 
-// DarkTheme 是 Claude Code 深色主题。
+// DarkTheme 是深色主题。
 var DarkTheme = Theme{
 	Text: ThemeText{
 		Primary:   "rgb(255,255,255)",
@@ -67,7 +67,7 @@ var DarkTheme = Theme{
 	SyntaxName: "Claude Dark",
 }
 
-// LightTheme 是 Claude Code 浅色主题。
+// LightTheme 是浅色主题。
 var LightTheme = Theme{
 	Text: ThemeText{
 		Primary:   "rgb(0,0,0)",
@@ -131,7 +131,7 @@ var LightTheme = Theme{
 	SyntaxName: "Claude Light",
 }
 
-// LightDaltonizedTheme 是 Claude Code 浅色色盲友好主题。
+// LightDaltonizedTheme 是浅色色盲友好主题。
 var LightDaltonizedTheme = Theme{
 	Text: ThemeText{
 		Primary:   "rgb(0,0,0)",
@@ -195,7 +195,7 @@ var LightDaltonizedTheme = Theme{
 	SyntaxName: "Claude Light (Daltonized)",
 }
 
-// DarkDaltonizedTheme 是 Claude Code 深色色盲友好主题。
+// DarkDaltonizedTheme 是深色色盲友好主题。
 var DarkDaltonizedTheme = Theme{
 	Text: ThemeText{
 		Primary:   "rgb(255,255,255)",
@@ -259,7 +259,7 @@ var DarkDaltonizedTheme = Theme{
 	SyntaxName: "Claude Dark (Daltonized)",
 }
 
-// LightAnsiTheme 是仅使用终端 16 色的 Claude Code 浅色主题。
+// LightAnsiTheme 是仅使用终端 16 色的浅色主题。
 var LightAnsiTheme = Theme{
 	Text: ThemeText{
 		Primary:   "black",
@@ -323,7 +323,7 @@ var LightAnsiTheme = Theme{
 	SyntaxName: "Claude Light (ANSI)",
 }
 
-// DarkAnsiTheme 是仅使用终端 16 色的 Claude Code 深色主题。
+// DarkAnsiTheme 是仅使用终端 16 色的深色主题。
 var DarkAnsiTheme = Theme{
 	Text: ThemeText{
 		Primary:   "whiteBright",

@@ -1,4 +1,4 @@
-// 测试外部插件来源适配器：目录 listing、官方目录缓存、去重与本地 Claude 缓存读取。
+// 测试外部插件来源适配器：目录 listing、官方目录缓存、去重与本地 ~/.claude 缓存读取。
 //
 // 来源：core/plugins/externalPluginSources.vitest.ts
 package plugins

@@ -1,6 +1,6 @@
 // 输入缓冲区：文本、光标、粘贴折叠占位符、图片变换与可视化换行布局。
 //
-// 移植自 gemini-cli 的 text-buffer.ts（README 原注释见 TS）。
+// 输入缓冲区实现（README 原注释见 TS）。
 // 来源：extensions/cli/src/ui/components/text-buffer.ts
 package components
 

@@ -1,4 +1,4 @@
-// theme/tokens 的单元测试，调色板断言取自 Claude Code 的 theme.ts。
+// theme/tokens 的单元测试，调色板断言与 theme.ts 一致。
 //
 // 来源：claude-code/src/utils/theme.ts
 package theme

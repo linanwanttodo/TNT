@@ -1,4 +1,4 @@
-// 读取本地 Claude Code 插件缓存（官方市场、社区目录）生成插件目录列表；
+// 读取本地 ~/.claude 插件缓存（官方市场、社区目录）生成插件目录列表；
 // 不抓取网络，浏览器与 TUI 在离线时也能看到同一份目录。
 //
 // 来源：core/plugins/externalPluginCatalogs.ts
@@ -141,9 +141,9 @@ func directoryPluginSource(root string) *ExternalPluginSource {
 	}
 }
 
-// ReadExternalCatalogs 读取本地 Claude Code 缓存里的目录，按名称合并。
+// ReadExternalCatalogs 读取本地插件缓存里的目录，按名称合并。
 // 显式传入 claudeDir 时总是读取（单测使用）；否则在设置了全局目录覆盖时直接返回空，
-// 避免测试夹具与操作者真实的 Claude 缓存混在一起。
+// 避免测试夹具与操作者真实的 ~/.claude 缓存混在一起。
 func ReadExternalCatalogs(claudeDir string) []Catalog {
 	if claudeDir == "" && util.GlobalDirOverride() != "" {
 		return []Catalog{}

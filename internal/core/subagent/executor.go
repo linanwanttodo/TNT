@@ -333,12 +333,14 @@ func EmitUserEscape() {
 
 // SubAgentResult 是一次子 agent 执行的结果。
 type SubAgentResult struct {
-	Success        bool
-	Response       string
-	Error          string
-	Usage          *SubagentUsageReport
-	Verdict        *SubAgentVerdict
-	ChildSessionID string
+	Success  bool
+	Response string
+	Error    string
+	Usage    *SubagentUsageReport
+	Verdict  *SubAgentVerdict
+	// FalseCompletion 报告子代理自称完成但被宿主证据账本拒绝。
+	FalseCompletion bool
+	ChildSessionID  string
 }
 
 // SubAgentExecutionOptions 是执行子 agent 的选项。
@@ -1051,8 +1053,21 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	}
 	_ = hooks.FireSubagentStop(ctx, agentID, agentType, response)
 	var verdict *SubAgentVerdict
-	if parsed, ok := ParseVerdict(response); ok {
-		verdict = &parsed
+	adjudication := VerdictAdjudication{}
+	if adjudicated, ok := AdjudicateVerdict(response, LedgerFromHistory(childHistory.GetHistory())); ok {
+		adjudication = adjudicated
+		value := adjudicated.Verdict
+		verdict = &value
+		// 模型写下的 VERDICT 行只是声明：被宿主回执拒绝时记账并留在日志里。
+		if adjudicated.FalseCompletion {
+			util.SessionLog.Warn("Subagent completion claim refused by host evidence", map[string]any{
+				"agentName":        agentType,
+				"claimed":          string(adjudicated.Claimed),
+				"verdict":          string(adjudicated.Verdict),
+				"gaps":             len(adjudicated.Gaps),
+				"false_completion": true,
+			})
+		}
 	}
 	emitWrapped(map[string]any{
 		"type":           "subagent.reported",
@@ -1070,15 +1085,20 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	if verdict != nil {
 		finishedEvent["verdict"] = string(*verdict)
 	}
+	if adjudication.Overridden {
+		finishedEvent["claimedVerdict"] = string(adjudication.Claimed)
+		finishedEvent["falseCompletion"] = adjudication.FalseCompletion
+	}
 	emitWrapped(finishedEvent)
 	usage := usageReportOf(child)
 	bookUsage(usage)
 	return &SubAgentResult{
-		Success:        true,
-		Response:       response,
-		Verdict:        verdict,
-		ChildSessionID: stringValue(childSessionID),
-		Usage:          usage,
+		Success:         true,
+		Response:        response,
+		Verdict:         verdict,
+		FalseCompletion: adjudication.FalseCompletion,
+		ChildSessionID:  stringValue(childSessionID),
+		Usage:           usage,
 	}
 }
 

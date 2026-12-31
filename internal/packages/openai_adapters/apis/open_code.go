@@ -1,4 +1,4 @@
-// 本文件：OpenCode Zen/Go 适配器（OpenAI 兼容 + 每机稳定的会话标识头）。
+// 本文件：OpenAI 兼容适配器（含每机稳定的会话标识头）。
 // 来源：packages/openai-adapters/src/apis/OpenCode.ts
 package apis
 
@@ -11,13 +11,13 @@ import (
 	"github.com/linanwanttodo/TNT/internal/packages/config_types"
 )
 
-// OPENCODE_ZEN_BASE_URL、OPENCODE_GO_BASE_URL 是两套端点的默认基地址。
+// Zen/Go 两套端点的默认基地址。
 const (
 	OPENCODEZENBaseURL = "https://opencode.ai/zen/v1/"
 	OPENCODEGOBaseURL  = "https://opencode.ai/zen/go/v1/"
 )
 
-// OpenCodeSessionID 返回每台机器稳定的安装标识（可用 TNT_INSTALL_ID 覆盖）。
+// 返回每台机器稳定的安装标识（可用 TNT_INSTALL_ID 覆盖）。
 func OpenCodeSessionID() string {
 	if installID := os.Getenv("TNT_INSTALL_ID"); installID != "" {
 		return installID
@@ -31,17 +31,17 @@ func OpenCodeSessionID() string {
 	return hex.EncodeToString(sum[:])[:32]
 }
 
-// OpenCodeHeaders 返回 OpenCode 需要的请求头。
+// 返回该 provider 需要的请求头。
 func OpenCodeHeaders() map[string]string {
 	return map[string]string{"x-opencode-session": OpenCodeSessionID()}
 }
 
-// OpenCodeApi 复用 OpenAI 适配器并附加会话头。
+// 复用 OpenAI 适配器并附加会话头。
 type OpenCodeApi struct {
 	*OpenAIApi
 }
 
-// NewOpenCodeApi 构造 OpenCode 适配器；baseURL 为空时用 Zen 端点。
+// NewOpenCodeApi 构造适配器；baseURL 为空时用 Zen 端点。
 func NewOpenCodeApi(config LlmConfig, baseURL string) *OpenCodeApi {
 	if baseURL == "" {
 		baseURL = OPENCODEZENBaseURL

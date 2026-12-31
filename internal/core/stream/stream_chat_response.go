@@ -171,10 +171,14 @@ func runStreamChatResponse(
 	// finish 结束回合、告诉调用方原因并返回已产出的文本；每个出口都经过这里，不会静默结束。
 	finish := func(reason loop.TerminationReason) (string, error) {
 		if callbacks != nil && callbacks.OnTurnTerminated != nil {
-			callbacks.OnTurnTerminated(reason, &TurnTerminatedDetail{
+			detail := &TurnTerminatedDetail{
 				MaxSteps: state.Budget.Limits.MaxSteps,
 				Notice:   loop.DescribeTermination(reason, &loop.TerminationDetail{MaxSteps: state.Budget.Limits.MaxSteps}),
-			})
+			}
+			if reason == loop.TerminationVerificationFailed && verification != nil {
+				detail.Readiness = verification.Readiness()
+			}
+			callbacks.OnTurnTerminated(reason, detail)
 		}
 		coreutil.SessionLog.Debug("streamChatResponse terminated", map[string]any{
 			"reason":              reason,

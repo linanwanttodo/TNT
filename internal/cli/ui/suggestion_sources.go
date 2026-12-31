@@ -24,7 +24,7 @@ const (
 	SuggestionKindMCP     SuggestionKind = "mcp"
 )
 
-// SuggestionIcons 是 Claude Code 的类型标记：命令行不带图标。
+// SuggestionIcons 是补全条目的类型标记：命令行不带图标。
 var SuggestionIcons = map[SuggestionKind]string{
 	SuggestionKindCommand: "",
 	SuggestionKindFile:    "+",
@@ -363,7 +363,7 @@ func mcpResourceFromMap(item map[string]any) McpResourceSuggestionSource {
 	}
 }
 
-// MergeSuggestionGroups 按 Claude Code 的分组顺序合并：文件、智能体、MCP 资源。
+// MergeSuggestionGroups 按固定分组顺序合并：文件、智能体、MCP 资源。
 // 重复身份保留第一行。
 func MergeSuggestionGroups(groups ...[]SuggestionItem) []SuggestionItem {
 	seen := map[string]bool{}

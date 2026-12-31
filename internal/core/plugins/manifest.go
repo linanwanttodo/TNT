@@ -1,4 +1,4 @@
-// 插件清单（plugin.json）解析与加载：读取目录形式的 Claude Code 插件清单，
+// 插件清单（plugin.json）解析与加载：读取目录形式的插件清单，
 // 发现缓存目录中的已安装插件，并对 ${CLAUDE_PLUGIN_ROOT}/${CLAUDE_PLUGIN_DATA} 做变量替换。
 //
 // 来源：core/plugins/manifest.ts
@@ -26,7 +26,7 @@ type PluginCommand struct {
 	ArgumentHint string `json:"argumentHint,omitempty"`
 }
 
-// PluginManifest 是 TNT 能消费的 Claude Code 插件清单子集；未知字段忽略。
+// PluginManifest 是 TNT 能消费的插件清单子集；未知字段忽略。
 type PluginManifest struct {
 	Name           string         `json:"name"`
 	Version        string         `json:"version,omitempty"`

@@ -103,7 +103,7 @@ func ResolvePluginEnablement(installed []InstalledPluginEntry, configured []stri
 	return PluginEnablement{Enabled: enabled, Disabled: disabled, Unknown: unknown}
 }
 
-// parseEnabledIds 解析设置值里的启用 id：接受旧版数组与 Claude Code 的对象映射
+// parseEnabledIds 解析设置值里的启用 id：接受旧版数组与对象映射
 // （{"name@marketplace": true}）。对象映射只认显式 true，false 或缺省都保持空闲。
 func parseEnabledIds(value any) ([]string, bool) {
 	switch typed := value.(type) {
