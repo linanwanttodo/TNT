@@ -100,12 +100,12 @@ func TestToolDiffViewComponent(t *testing.T) {
 		}
 	})
 
-	t.Run("renders with TNT dark and light themes", func(t *testing.T) {
-		darkFrame := frameOf(ToolDiffViewProps{DiffContent: sampleDiff, Expanded: true, CustomTheme: &TntDarkTheme})
+	t.Run("renders with tencent dark and light themes", func(t *testing.T) {
+		darkFrame := frameOf(ToolDiffViewProps{DiffContent: sampleDiff, Expanded: true, CustomTheme: &TencentDarkTheme})
 		if !strings.Contains(darkFrame, "line2_modified") {
 			t.Fatalf("dark frame missing content")
 		}
-		lightFrame := frameOf(ToolDiffViewProps{DiffContent: sampleDiff, Expanded: true, CustomTheme: &TntLightTheme})
+		lightFrame := frameOf(ToolDiffViewProps{DiffContent: sampleDiff, Expanded: true, CustomTheme: &TencentLightTheme})
 		if !strings.Contains(lightFrame, "line2_modified") {
 			t.Fatalf("light frame missing content")
 		}

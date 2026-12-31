@@ -595,7 +595,7 @@ func TestToolGroupDisplay(t *testing.T) {
 		}
 	})
 
-	t.Run("renders diff content with TNT themes", func(t *testing.T) {
+	t.Run("renders diff content with tencent themes", func(t *testing.T) {
 		diffText := "@@ -1,2 +1,2 @@\n-hello\n+hello world"
 		state := c192MockToolState(func(s *core.ToolCallState) {
 			s.ToolCall.Function.Name = "Write"

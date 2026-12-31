@@ -23,15 +23,15 @@ type Theme = theme.Theme
 
 // 内置主题从 theme 子包透出，保持组件层原有导出名。
 var (
-	DarkTheme     = theme.DarkTheme
-	TntDarkTheme  = theme.TntDarkTheme
-	TntLightTheme = theme.TntLightTheme
+	DarkTheme         = theme.DarkTheme
+	TencentDarkTheme  = theme.TencentDarkTheme
+	TencentLightTheme = theme.TencentLightTheme
 )
 
 // BuiltInThemeNames 是内置主题名。
 var BuiltInThemeNames = []string{
 	"dark", "light", "dark-colorblind", "light-colorblind", "dark-ansi", "light-ansi",
-	"tnt-dark", "tnt-light", "claude",
+	"tencent-dark", "tencent-light", "claude",
 }
 
 // ThemeFileFor 返回用户主题文件路径（<globalDir>/themes/<name>.json）。
