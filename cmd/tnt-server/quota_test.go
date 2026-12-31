@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
-	"github.com/gorilla/websocket"
 )
 
 // writeQuotaTelemetry 写入指定安装标识在今日的 token 用量遥测数据。

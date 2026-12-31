@@ -22,8 +22,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/protocol"
 )
 
 // config 保存本次压测的全部参数。

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/wslimit"
-	"github.com/gorilla/websocket"
 )
 
 // TestNewHTTPServerConfig 验证 HTTP 服务配置了合理超时、请求头上限与 keep-alive。

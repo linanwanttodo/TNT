@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/hub"
 )
 
 // discardLogger 返回丢弃全部输出的日志器，用于测试优雅退出流程。

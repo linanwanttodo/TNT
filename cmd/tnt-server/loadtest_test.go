@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
-	"github.com/gorilla/websocket"
 )
 
 const (

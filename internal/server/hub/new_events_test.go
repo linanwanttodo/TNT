@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/protocol"
 )
 
 // dialTestHub 启动带测试 Hub 的 WebSocket 服务并返回已连接的客户端。

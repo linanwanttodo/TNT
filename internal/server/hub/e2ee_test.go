@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/e2ee"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/e2ee"
 )
 
 // e2eeWSServer 启动仅挂载 /ws 的测试服务，由给定 Hub 处理加密连接。

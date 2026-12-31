@@ -53,13 +53,6 @@ func TestBackgroundJobHelperProcess(t *testing.T) {
 	select {}
 }
 
-func isProcessAlive(pid int) bool {
-	if runtime.GOOS == "windows" {
-		return false
-	}
-	return syscall.Kill(pid, 0) == nil
-}
-
 func readPIDFile(t *testing.T, path string) int {
 	t.Helper()
 	data, err := os.ReadFile(path)

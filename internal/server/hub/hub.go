@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/bus"
 	"github.com/linanwanttodo/TNT/internal/server/e2ee"
 	"github.com/linanwanttodo/TNT/internal/server/obs"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/linanwanttodo/TNT/internal/server/store"
-	"github.com/gorilla/websocket"
 )
 
 // Turn 表示会话中的一条消息轮次，包含文本、附件以及助手回合产生的改动信息。

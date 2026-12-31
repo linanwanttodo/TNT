@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
-	"github.com/gorilla/websocket"
 )
 
 // wsTestClient 是附件测试使用的简化 WebSocket JSON-RPC 客户端。

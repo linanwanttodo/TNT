@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/protocol"
 )
 
 // e2eMessage 是端到端测试中收发的 JSON-RPC 消息结构。

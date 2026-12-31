@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
-	"github.com/gorilla/websocket"
 )
 
 // pushFlowWSClient 封装集成测试中使用的 WebSocket JSON-RPC 客户端。

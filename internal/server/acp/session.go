@@ -76,7 +76,7 @@ func (c *Client) NewSession(ctx context.Context, cwd string) (string, json.RawMe
 		opts := make([]map[string]any, 0, 2)
 		if len(res.Modes) > 0 && string(res.Modes) != "null" {
 			var m struct {
-				CurrentModeID string `json:"currentModeId"`
+				CurrentModeID  string `json:"currentModeId"`
 				AvailableModes []struct {
 					ID          string `json:"id"`
 					Name        string `json:"name"`
@@ -93,7 +93,7 @@ func (c *Client) NewSession(ctx context.Context, cwd string) (string, json.RawMe
 		}
 		if len(res.Models) > 0 && string(res.Models) != "null" {
 			var m struct {
-				CurrentModelID string `json:"currentModelId"`
+				CurrentModelID  string `json:"currentModelId"`
 				AvailableModels []struct {
 					ID   string `json:"id"`
 					Name string `json:"name"`

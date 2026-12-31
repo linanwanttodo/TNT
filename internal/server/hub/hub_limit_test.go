@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/protocol"
 )
 
 func dialTestHub(t *testing.T, h *Hub, srv *httptest.Server) *websocket.Conn {

@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/automations"
 	"github.com/linanwanttodo/TNT/internal/server/hub"
 	"github.com/linanwanttodo/TNT/internal/server/obs"
-	"github.com/gorilla/websocket"
 )
 
 // upgrader 用于将 HTTP 连接升级为 WebSocket，允许任意来源的跨域请求。

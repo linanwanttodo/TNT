@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/protocol"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/protocol"
 )
 
 const (

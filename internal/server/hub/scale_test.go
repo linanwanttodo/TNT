@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	"github.com/linanwanttodo/TNT/internal/server/bus"
 	"github.com/linanwanttodo/TNT/internal/server/protocol"
-	"github.com/gorilla/websocket"
 )
 
 // waitBusKey 在超时时间内轮询总线键值，直到满足期望。

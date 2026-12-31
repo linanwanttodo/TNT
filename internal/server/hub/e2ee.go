@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/linanwanttodo/TNT/internal/server/e2ee"
 	"github.com/gorilla/websocket"
+	"github.com/linanwanttodo/TNT/internal/server/e2ee"
 )
 
 const (
