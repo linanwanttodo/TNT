@@ -13,14 +13,27 @@ var (
 	writableRoots   = map[string][]string{}
 )
 
+// canonicalPath 把路径归一化为真实绝对路径，避免符号链接（/var 与 /private/var）
+// 和 Windows 8.3 短路径让同一目录对不上同一个登记键。
+func canonicalPath(path string) string {
+	abs, err := filepath.Abs(path)
+	if err == nil {
+		path = abs
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return filepath.Clean(real)
+	}
+	return filepath.Clean(path)
+}
+
 // AddWritableRoot 登记一个工作区外的可写根；已覆盖或工作区内时返回 false。
 // 更宽的根会替换掉它覆盖的窄根。
 func AddWritableRoot(workspace, root string) bool {
 	if strings.TrimSpace(workspace) == "" || strings.TrimSpace(root) == "" {
 		return false
 	}
-	ws := filepath.Clean(workspace)
-	cleaned := filepath.Clean(root)
+	ws := canonicalPath(workspace)
+	cleaned := canonicalPath(root)
 	if cleaned == ws || strings.HasPrefix(cleaned, ws+string(filepath.Separator)) {
 		return false
 	}
@@ -45,7 +58,7 @@ func DynamicWritableRoots(workspace string) []string {
 	if strings.TrimSpace(workspace) == "" {
 		return nil
 	}
-	ws := filepath.Clean(workspace)
+	ws := canonicalPath(workspace)
 	writableRootsMu.Lock()
 	defer writableRootsMu.Unlock()
 	if len(writableRoots[ws]) == 0 {
@@ -61,5 +74,5 @@ func ResetWritableRoots(workspace string) {
 	}
 	writableRootsMu.Lock()
 	defer writableRootsMu.Unlock()
-	delete(writableRoots, filepath.Clean(workspace))
+	delete(writableRoots, canonicalPath(workspace))
 }

@@ -182,13 +182,18 @@ func TestAutonomousHostRunsQueuedGoalRecordsProgressAndSchedulesNextRun(t *testi
 	if !host.Start() {
 		t.Fatal("start failed")
 	}
-	// 心跳在后台协程里跑，轮询等到这次运行记录出现再停。
+	// 心跳在后台协程里跑，轮询等到运行记录落库再停，避免回调刚返回就读到旧状态。
+	var updated *AutonomousGoal
 	coretest.WaitFor(t, 5*time.Second, "后台心跳完成一次运行", func() bool {
-		return len(seen) >= 1
+		goal := store.GetGoal(goal.ID)
+		if goal == nil || goal.Spent.Runs < 1 || goal.NextRunAt == nil {
+			goal = nil
+			return false
+		}
+		updated = goal
+		return true
 	})
 	host.Stop()
-
-	updated := store.GetGoal(goal.ID)
 	if len(seen) != 1 {
 		t.Fatalf("seen = %d", len(seen))
 	}

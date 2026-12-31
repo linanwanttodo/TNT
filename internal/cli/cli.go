@@ -179,17 +179,32 @@ func consumeLeadingOutputFlags(args []string) ([]string, output.Format) {
 			}
 			format, explicit = parsed, true
 		default:
-			if !explicit {
+			if !explicit || !isSubcommand(arg) {
 				return args, output.Human
 			}
-			rest := args[index:]
-			if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
-				return args, output.Human
-			}
-			return rest, format
+			return args[index:], format
 		}
 	}
 	return args, output.Human
+}
+
+// isSubcommand 报告 name 是否是可分发的子命令，只有紧跟子命令的全局输出选项才生效，
+// 否则 `tnt --format json "prompt"` 这类根调用会被误当成子命令吞掉参数。
+func isSubcommand(name string) bool {
+	if _, ok := registeredCommands[name]; ok {
+		return true
+	}
+	for _, spec := range commandSpecs {
+		if spec.Name == name {
+			return true
+		}
+		for _, alias := range spec.Aliases {
+			if alias == name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // Run 执行 CLI 并返回进程退出码。

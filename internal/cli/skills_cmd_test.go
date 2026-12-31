@@ -108,6 +108,7 @@ func TestConsumeLeadingOutputFlags(t *testing.T) {
 		{"json shorthand", []string{"--json", "ls"}, []string{"ls"}, output.JSON},
 		{"quiet shorthand", []string{"-q", "ls"}, []string{"ls"}, output.Quiet},
 		{"root invocation untouched", []string{"--format", "json", "-p", "hi"}, []string{"--format", "json", "-p", "hi"}, output.Human},
+		{"non-subcommand after format left alone", []string{"--format", "json", "Test prompt"}, []string{"--format", "json", "Test prompt"}, output.Human},
 		{"unknown format value left alone", []string{"--format", "xml", "ls"}, []string{"--format", "xml", "ls"}, output.Human},
 	}
 	for _, tc := range cases {

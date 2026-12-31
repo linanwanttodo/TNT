@@ -240,8 +240,12 @@ func TestCompileChatMessages(t *testing.T) {
 		if err != nil {
 			t.Fatalf("compile: %v", err)
 		}
+		wantPath, err := filepath.EvalSymlinks(attachmentPath)
+		if err != nil {
+			t.Fatalf("resolve attachment path: %v", err)
+		}
 		text, _ := report.CompiledChatMessages[0].Content.(string)
-		if !strings.Contains(text, attachmentPath) {
+		if !strings.Contains(text, wantPath) {
 			t.Fatalf("attachment path should survive materialization, got %q", text)
 		}
 	})
