@@ -36,7 +36,7 @@ type SubagentView struct {
 
 // ChatScreenContentProps 是聊天屏内容的属性。
 type ChatScreenContentProps struct {
-	ContextReadout               string
+	Assistant                    any
 	ActivePermissionRequest      *ActivePermissionRequest
 	ActiveQuizQuestion           *ActiveQuizQuestion
 	ActiveCommandInput           *ActiveCommandInput
@@ -45,15 +45,8 @@ type ChatScreenContentProps struct {
 	HandleCommandInputAnswer     func(requestID string, value string)
 	HandleCommandInputCancel     func(requestID string)
 	HandleUserMessage            func(message string)
-	IsWaitingForResponse         bool
-	IsCompacting                 bool
-	InputMode                    bool
 	HandleInterrupt              func()
-	Assistant                    any
-	WasInterrupted               bool
 	HandleFileAttached           func(filePath, content string)
-	IsInputDisabled              bool
-	IsRemoteMode                 bool
 	OnShowEditSelector           func()
 	OnOpenPalette                func()
 	OnShowSubagents              func()
@@ -63,6 +56,13 @@ type ChatScreenContentProps struct {
 	RenderUserInput          func() string
 	RenderPermissionSelector func() string
 	RenderSubagentBreadcrumb func(view SubagentView) string
+	ContextReadout           string
+	IsWaitingForResponse     bool
+	IsCompacting             bool
+	InputMode                bool
+	WasInterrupted           bool
+	IsInputDisabled          bool
+	IsRemoteMode             bool
 }
 
 // ChatScreenContent 是聊天屏内容模型。

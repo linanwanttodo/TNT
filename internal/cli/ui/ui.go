@@ -40,21 +40,21 @@ type ToolPermissionOverrides struct {
 
 // StartTUIChatOptions 是 StartTUIChat 的入参。
 type StartTUIChatOptions struct {
+	ToolPermissionOverrides *ToolPermissionOverrides
+	// CustomStdin 允许调用方（测试）注入 stdin。
+	CustomStdin   *os.File
 	InitialPrompt string
-	Resume        bool
 	// SessionID 指定 resume 打开的会话；省略表示最新的根会话。
 	SessionID string
 	Fork      string
+	Config    string
+	Org       string
+	Rule      []string
+	Prompt    []string
 	// MaxSteps 是每回合允许的模型轮数上限。
-	MaxSteps                int
-	Config                  string
-	Org                     string
-	Rule                    []string
-	Prompt                  []string
-	ToolPermissionOverrides *ToolPermissionOverrides
-	SkipOnboarding          bool
-	// CustomStdin 允许调用方（测试）注入 stdin。
-	CustomStdin *os.File
+	MaxSteps       int
+	Resume         bool
+	SkipOnboarding bool
 }
 
 // TUIRootProps 是传给根组件的属性（对应 TS 传给 AppRoot 的 props）。

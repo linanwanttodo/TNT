@@ -11,16 +11,16 @@ import (
 
 // SlashParse 是斜杠解析结果。
 type SlashParse struct {
-	// Active 表示面板是否应显示。
-	Active bool
-	// Level 是当前层级的命令。
-	Level []SlashCommand
-	// Filter 是待补全的前缀 token。
-	Filter string
-	// Path 是已完成的父路径，用于层级标签和运行叶子。
-	Path []string
 	// Leaf 是光标位于其参数内时已完成的叶子命令。
 	Leaf *SlashCommand
+	// Filter 是待补全的前缀 token。
+	Filter string
+	// Level 是当前层级的命令。
+	Level []SlashCommand
+	// Path 是已完成的父路径，用于层级标签和运行叶子。
+	Path []string
+	// Active 表示面板是否应显示。
+	Active bool
 	// TrailingSpace 表示文本以分隔符结尾，下一段是子命令。
 	TrailingSpace bool
 }

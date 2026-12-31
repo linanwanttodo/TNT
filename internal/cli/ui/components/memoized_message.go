@@ -199,16 +199,16 @@ type ToolThinking struct {
 
 // MessageDisplay 是 buildMessageDisplay 的产物。
 type MessageDisplay struct {
-	IsUser            bool
+	ToolThinking      *ToolThinking
 	FormattedContent  string
 	UserEditSource    string
 	ReasoningText     string
-	ToolThinking      *ToolThinking
+	ThinkingMargin    int
+	BottomMargin      int
+	IsUser            bool
 	IsStreaming       bool
 	IsLiveStreaming   bool
 	ThinkingStreaming bool
-	ThinkingMargin    int
-	BottomMargin      int
 	HasContent        bool
 	HasTools          bool
 }

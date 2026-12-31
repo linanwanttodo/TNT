@@ -1048,11 +1048,11 @@ var guiPrefFields = map[string]string{
 
 // GuiLocalStoragePrefs 是 GUI localStorage 里的偏好。
 type GuiLocalStoragePrefs struct {
+	FontSize           any
+	AgentSettingsPrefs map[string]any
 	Language           string
 	HasLanguage        bool
-	FontSize           any
 	HasFontSize        bool
-	AgentSettingsPrefs map[string]any
 }
 
 // MergeGuiLocalStoragePrefsResult 是偏好合并结果。

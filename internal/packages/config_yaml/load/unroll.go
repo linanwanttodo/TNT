@@ -209,13 +209,13 @@ func extractRenderedSecretsMap(
 
 // UnrollAssistantOptions 对应 TS 的 UnrollAssistantOptions 联合类型。
 type UnrollAssistantOptions struct {
-	RenderSecrets        bool
+	PlatformClient       interfaces.PlatformClient
+	InjectRequestOptions *schemas.RequestOptions
+	CurrentUserSlug      string
 	InjectBlocks         []interfaces.PackageIdentifier
 	AllowlistedBlocks    []interfaces.PackageSlug
 	BlocklistedBlocks    []interfaces.PackageSlug
-	InjectRequestOptions *schemas.RequestOptions
-	CurrentUserSlug      string
-	PlatformClient       interfaces.PlatformClient
+	RenderSecrets        bool
 	AlwaysUseProxy       bool
 }
 

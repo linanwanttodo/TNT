@@ -62,24 +62,21 @@ type Capabilities struct {
 
 // BaseLLM 是本包与外部 LLM 注册表之间的最小模型对象。
 type BaseLLM struct {
+	Logger              core.ILLMLogger
+	CompletionOptions   map[string]any
+	RequestOptions      *core.RequestOptions
+	Capabilities        *Capabilities
+	AutocompleteOptions map[string]any
+	// ListModels 用于 AUTODETECT 展开；由具体 provider 实现/测试注入。
+	ListModels                   func(ctx context.Context) ([]string, error)
 	ProviderName                 string
 	Title                        string
 	Model                        string
 	APIKey                       string
 	APIBase                      string
-	ContextLength                int
-	CompletionOptions            map[string]any
-	RequestOptions               *core.RequestOptions
-	Capabilities                 *Capabilities
-	Roles                        []string
-	IsFromAutoDetect             bool
-	AutocompleteOptions          map[string]any
-	MaxEmbeddingBatchSize        int
-	MaxEmbeddingChunkSize        int
 	BaseAgentSystemMessage       string
 	BasePlanSystemMessage        string
 	BaseChatSystemMessage        string
-	UseLegacyCompletionsEndpoint bool
 	APIType                      string
 	APIVersion                   string
 	Deployment                   string
@@ -94,9 +91,12 @@ type BaseLLM struct {
 	AccountID                    string
 	SourceFile                   string
 	UniqueID                     string
-	Logger                       core.ILLMLogger
-	// ListModels 用于 AUTODETECT 展开；由具体 provider 实现/测试注入。
-	ListModels func(ctx context.Context) ([]string, error)
+	Roles                        []string
+	ContextLength                int
+	MaxEmbeddingBatchSize        int
+	MaxEmbeddingChunkSize        int
+	IsFromAutoDetect             bool
+	UseLegacyCompletionsEndpoint bool
 }
 
 // LLMClass 是 provider 对应的 LLM 构造函数与默认选项。

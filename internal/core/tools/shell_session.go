@@ -208,52 +208,52 @@ func createStdinPipe(root string) *shellStdinPipe {
 }
 
 type shellPending struct {
-	marker              string
+	token               any
 	resolve             func(ShellRunResult)
 	onData              func(string)
-	emitted             int
-	timedOut            bool
-	aborted             bool
 	timer               *time.Timer
 	cleanup             func()
-	token               any
 	release             func()
-	detached            bool
-	detachedAppended    int
 	onDetachedOutput    func(string)
 	onDetachedFinish    func(ShellRunResult)
 	promptTimer         *time.Timer
-	inputPending        bool
-	promptCheckedLength int
 	inputCancel         context.CancelFunc
 	restartTimer        func()
 	onInputRequest      func(InteractivePrompt, context.Context) (shellInputOutcome, error)
 	detachedChild       *exec.Cmd
-	detachedBuffer      string
-	detachedFinished    bool
 	detachTimer         *time.Timer
+	marker              string
+	detachedBuffer      string
+	emitted             int
+	detachedAppended    int
+	promptCheckedLength int
+	timedOut            bool
+	aborted             bool
+	detached            bool
+	inputPending        bool
+	detachedFinished    bool
 }
 
 // ShellSession 是每条会话一个的长期 POSIX shell。
 type ShellSession struct {
-	mu           sync.Mutex
-	child        *exec.Cmd
 	stdin        io.WriteCloser
-	buffer       string
-	pending      *shellPending
-	detachedRuns []*shellPending
-	cwd          string
-	tail         chan struct{}
-	disposed     bool
-	notice       *string
 	transport    ShellTransport
-	everSpawned  bool
-	needsRestart bool
-	Shell        string
+	child        *exec.Cmd
+	pending      *shellPending
+	tail         chan struct{}
+	notice       *string
 	stdinPipe    *shellStdinPipe
-	exited       bool
+	buffer       string
+	cwd          string
+	Shell        string
+	detachedRuns []*shellPending
 	// pendingTimeoutMs 记录当前命令的超时毫秒数，用于输出到达时重置计时器。
 	pendingTimeoutMs int64
+	mu               sync.Mutex
+	disposed         bool
+	everSpawned      bool
+	needsRestart     bool
+	exited           bool
 }
 
 // NewShellSession 创建一个持久 shell 会话；本地模式立即启动 shell。

@@ -24,22 +24,21 @@ type PluginsBrowserProps struct {
 
 // PluginsBrowser 是插件浏览器状态。
 type PluginsBrowser struct {
-	Props PluginsBrowserProps
-
+	Props             PluginsBrowserProps
+	installCounts     map[string]float64
+	detail            *DetailTarget
+	actions           *PluginActions
 	tab               BrowserTab
 	query             string
-	selected          int
-	catalogs          []coreplugins.CatalogEntry
-	catalogLoaded     bool
-	catalogFailures   []string
 	catalogNote       string
-	installedVersion  int
-	installCounts     map[string]float64
-	installCountsMu   sync.Mutex
-	detail            *DetailTarget
-	addingMarketplace bool
 	marketplaceSource string
-	actions           *PluginActions
+	catalogs          []coreplugins.CatalogEntry
+	catalogFailures   []string
+	selected          int
+	installedVersion  int
+	installCountsMu   sync.Mutex
+	catalogLoaded     bool
+	addingMarketplace bool
 }
 
 // NewPluginsBrowser 创建浏览器并加载目录/快照（TS 在挂载后异步加载，行为一致）。

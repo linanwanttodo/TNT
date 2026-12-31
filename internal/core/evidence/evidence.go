@@ -23,16 +23,16 @@ const (
 
 // Receipt 是宿主记录的一次工具调用回执；它只由宿主写入，不进提示词。
 type Receipt struct {
-	ToolName     string   `json:"tool_name"`
-	Success      bool     `json:"success"`
-	Command      string   `json:"command,omitempty"`
 	ExitCode     *int     `json:"exit_code,omitempty"`
+	ToolName     string   `json:"tool_name"`
+	Command      string   `json:"command,omitempty"`
+	Verification string   `json:"verification,omitempty"`
 	Paths        []string `json:"paths,omitempty"`
+	OutputBytes  int      `json:"output_bytes,omitempty"`
+	Success      bool     `json:"success"`
 	Read         bool     `json:"read,omitempty"`
 	Write        bool     `json:"write,omitempty"`
 	Mutation     bool     `json:"mutation,omitempty"`
-	OutputBytes  int      `json:"output_bytes,omitempty"`
-	Verification string   `json:"verification,omitempty"`
 }
 
 // Ledger 是一轮内的宿主回执账本，同时累计被宿主拒绝的模型完成声明次数。

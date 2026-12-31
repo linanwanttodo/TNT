@@ -21,21 +21,21 @@ var GetRequestTools = selection.GetRequestTools
 
 // HandleToolCallsOptions 是 HandleToolCalls 的入参。
 type HandleToolCallsOptions struct {
-	ToolCalls     []ToolCall
-	ChatHistory   []core.ChatHistoryItem
-	Content       string
-	Callbacks     *StreamCallbacks
-	IsHeadless    bool
-	IsCompacting  bool
 	Usage         any
+	LlmApi        any
+	Model         any
+	Signal        context.Context
+	Callbacks     *StreamCallbacks
 	Reasoning     *string
 	OnToolOutcome ToolOutcomeHandler
 	// Permissions 是要执行的权限表；未设置时使用进程级策略。
-	Permissions *permissions.ToolPermissions
-	LlmApi      any
-	Model       any
-	CanDelegate bool
-	Signal      context.Context
+	Permissions  *permissions.ToolPermissions
+	Content      string
+	ToolCalls    []ToolCall
+	ChatHistory  []core.ChatHistoryItem
+	IsHeadless   bool
+	IsCompacting bool
+	CanDelegate  bool
 }
 
 func contextWindowOf(model any) *int {

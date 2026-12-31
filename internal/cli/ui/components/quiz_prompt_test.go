@@ -13,11 +13,11 @@ import (
 )
 
 type quizAnswerCapture struct {
-	called  bool
 	request string
 	answer  string
-	custom  bool
 	answers []coreservices.QuizItemAnswer
+	called  bool
+	custom  bool
 }
 
 func newQuizPromptForTest(props QuizPromptProps) (*QuizPrompt, *quizAnswerCapture, *string) {

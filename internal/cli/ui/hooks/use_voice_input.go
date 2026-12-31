@@ -30,18 +30,18 @@ type VoiceInputOptions struct {
 
 // VoiceInput 是 useVoiceInput 的状态对象。
 type VoiceInput struct {
-	mu             sync.Mutex
-	enabled        bool
 	onText         func(string)
 	onChange       func()
-	phase          VoiceInputPhase
 	err            *string
-	elapsedSeconds int
-	levels         []float64
 	recorder       *voice.VoiceRecorderProcess
-	startedAt      int64
-	mounted        bool
 	stopTimers     chan struct{}
+	phase          VoiceInputPhase
+	levels         []float64
+	elapsedSeconds int
+	startedAt      int64
+	mu             sync.Mutex
+	enabled        bool
+	mounted        bool
 }
 
 // UseVoiceInput 创建语音输入状态对象并开始挂载。

@@ -33,22 +33,22 @@ type AuthorizeOptions struct {
 
 // PermissionEngineOptions 是引擎构造选项。
 type PermissionEngineOptions struct {
-	Mode                   PermissionMode
-	SessionID              string
-	Boundary               *WorkspaceBoundary
 	RuleRepository         RuleRepository
+	Logger                 SettingsRuleLogger
+	Boundary               *WorkspaceBoundary
 	CheckContext           *PermissionCheckContext
-	FlagOverrides          PermissionFlagOverrides
-	AgentPolicies          []ToolPermissionPolicy
-	AgentPoliciesExclusive bool
-	OverlayPolicies        []ToolPermissionPolicy
-	IsHeadless             bool
 	Prompter               func(toolCall ToolCallRequest, options AuthorizeOptions) PermissionRequestResult
 	Classifier             AutoClassifierFunc
-	Logger                 SettingsRuleLogger
 	Approvals              *SessionApprovalStore
 	Manager                *ToolPermissionManager
 	DenialTracker          *AutoDenialTracker
+	Mode                   PermissionMode
+	SessionID              string
+	FlagOverrides          PermissionFlagOverrides
+	AgentPolicies          []ToolPermissionPolicy
+	OverlayPolicies        []ToolPermissionPolicy
+	AgentPoliciesExclusive bool
+	IsHeadless             bool
 }
 
 // PermissionEngineState 是引擎状态快照。

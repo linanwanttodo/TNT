@@ -15,16 +15,10 @@ import (
 
 // ComposerProps 是停靠区的属性。
 type ComposerProps struct {
-	// Following 为 false 时显示跳转提示并暂停跟随尾部。
-	Following                    bool
-	ContextReadout               string
-	SessionStatus                string
+	Services                     any
 	OnJumpToLatest               func()
-	StatusMessage                string
 	OnShowStatusMessage          func(message string)
 	IsScreenActive               func(screen string) bool
-	CurrentScreen                string
-	Services                     any
 	CloseCurrentScreen           func()
 	ActivePermissionRequest      *ActivePermissionRequest
 	ActiveQuizQuestion           *ActiveQuizQuestion
@@ -35,18 +29,8 @@ type ComposerProps struct {
 	HandleCommandInputCancel     func(requestID string)
 	HandleUserMessage            func(message string)
 	ShowSystemMessage            func(message string)
-	IsWaitingForResponse         bool
-	IsCompacting                 bool
-	QueuedCount                  int
-	InputMode                    bool
 	HandleInterrupt              func()
 	HandleFileAttached           func(filePath, content string)
-	IsInputDisabled              bool
-	WasInterrupted               bool
-	IsRemoteMode                 bool
-	RemoteURL                    string
-	DiffContent                  string
-	ChatHistory                  []core.ChatHistoryItem
 	HandleEditMessage            func(messageIndex int, newContent string)
 	HandleTreeEntry              func(entryID string, mode string)
 	OnShowEditSelector           func()
@@ -55,17 +39,33 @@ type ComposerProps struct {
 	OnOpenJobs                   func()
 	SubagentView                 *SubagentView
 	Model                        *ModelStatus
-	Columns                      int
-	Rows                         int
-	SessionSaveWarning           string
-	IsVerboseMode                bool
-	RunningJobs                  []coreservices.BackgroundJob
 	// 渲染与数据注入（对应 TS 里被 mock 的兄弟组件 / store）。
 	RenderScreen             func(screen string) string
 	RenderUserInput          func() string
 	RenderPermissionSelector func() string
 	RenderSubagentBreadcrumb func(view SubagentView) string
 	LoadTree                 func() *session.SessionTreeView
+	ContextReadout           string
+	SessionStatus            string
+	StatusMessage            string
+	CurrentScreen            string
+	RemoteURL                string
+	DiffContent              string
+	SessionSaveWarning       string
+	ChatHistory              []core.ChatHistoryItem
+	RunningJobs              []coreservices.BackgroundJob
+	QueuedCount              int
+	Columns                  int
+	Rows                     int
+	// Following 为 false 时显示跳转提示并暂停跟随尾部。
+	Following            bool
+	IsWaitingForResponse bool
+	IsCompacting         bool
+	InputMode            bool
+	IsInputDisabled      bool
+	WasInterrupted       bool
+	IsRemoteMode         bool
+	IsVerboseMode        bool
 }
 
 // Composer 是停靠区模型。

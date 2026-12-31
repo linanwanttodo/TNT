@@ -14,11 +14,11 @@ import (
 )
 
 type captureOutcome struct {
-	called    bool
-	toolName  string
-	succeeded bool
 	err       error
 	details   *corestream.ToolOutcomeDetails
+	toolName  string
+	called    bool
+	succeeded bool
 }
 
 func (c *captureOutcome) handler(toolName string, succeeded bool, err error, details *corestream.ToolOutcomeDetails) *string {

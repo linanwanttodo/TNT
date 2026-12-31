@@ -20,14 +20,14 @@ import (
 // GraphCLIOptions 是 graph 子命令解析后的参数。
 type GraphCLIOptions struct {
 	Root        string
+	HTMLPath    string
+	StorePath   string
+	MaxFiles    int
 	JSON        bool
 	Mermaid     bool
 	HTML        bool
-	HTMLPath    string
-	StorePath   string
 	Incremental bool
 	CoChange    bool
-	MaxFiles    int
 }
 
 func defaultGraphStorePath() string {

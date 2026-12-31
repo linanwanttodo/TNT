@@ -49,18 +49,18 @@ type StorageSyncStartOptions struct {
 
 // StorageSyncService 管理存储同步。
 type StorageSyncService struct {
-	mu                sync.Mutex
 	state             StorageSyncServiceState
 	intervalStop      chan struct{}
 	intervalDone      chan struct{}
-	stopped           bool
-	uploadInFlight    bool
-	missingRepoLogged bool
 	targets           *storageTargets
 	options           *StorageSyncStartOptions
 	refreshTimer      *time.Timer
-	isRefreshing      bool
 	refreshWG         sync.WaitGroup
+	mu                sync.Mutex
+	stopped           bool
+	uploadInFlight    bool
+	missingRepoLogged bool
+	isRefreshing      bool
 }
 
 // NewStorageSyncService 创建存储同步服务。

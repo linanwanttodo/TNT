@@ -15,19 +15,11 @@ import (
 
 // UseChatProps 是聊天 hook 的输入。
 type UseChatProps struct {
-	Assistant     sdk.AssistantConfig
-	Model         *schemas.ModelConfig
-	LLMAPI        apis.BaseLlmApi
-	InitialPrompt string
-	Resume        bool
-	// SessionID 是恢复时指定要打开的会话；省略表示最新的根会话。
-	SessionID string
-	Fork      string
+	LLMAPI    apis.BaseLlmApi
+	Assistant sdk.AssistantConfig
+	Model     *schemas.ModelConfig
 	// MaxSteps 是一轮允许的模型轮数，超出即截断。
-	MaxSteps          *int
-	AdditionalRules   []string
-	AdditionalPrompts []string
-
+	MaxSteps                *int
 	OnShowMCPSelector       func()
 	OnShowMcpMarketplace    func()
 	OnShowPluginsBrowser    func()
@@ -48,16 +40,22 @@ type UseChatProps struct {
 	OnReload                func()
 	OnClear                 func()
 	OnRefreshStatic         func()
-
+	OnShowDiff              func(diffContent string)
+	OnShowStatusMessage     func(message string)
+	InitialPrompt           string
+	// SessionID 是恢复时指定要打开的会话；省略表示最新的根会话。
+	SessionID         string
+	Fork              string
+	RemoteURL         string
+	RemoteToken       string
+	AdditionalRules   []string
+	AdditionalPrompts []string
+	Resume            bool
 	// 远程模式属性。
 	IsRemoteMode bool
-	RemoteURL    string
-	RemoteToken  string
 	// IsReadOnlySession 为真表示打开了委派转录：斜杠命令仍可用以便离开，
 	// 但新轮次会被拒绝。
-	IsReadOnlySession   bool
-	OnShowDiff          func(diffContent string)
-	OnShowStatusMessage func(message string)
+	IsReadOnlySession bool
 }
 
 // AttachedFile 是随消息附带的文件。

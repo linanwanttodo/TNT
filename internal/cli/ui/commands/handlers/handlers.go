@@ -22,9 +22,11 @@ import (
 // 本包定义，commands 侧逐字段转换；字段与 TS 接口一一对应。
 type SlashCommandResult struct {
 	Output                string `json:"output,omitempty"`
+	NewInput              string `json:"newInput,omitempty"`
+	LoadSessionID         string `json:"loadSessionId,omitempty"`
+	DiffContent           string `json:"diffContent,omitempty"`
 	LocalOnly             bool   `json:"localOnly,omitempty"`
 	Exit                  bool   `json:"exit,omitempty"`
-	NewInput              string `json:"newInput,omitempty"`
 	Clear                 bool   `json:"clear,omitempty"`
 	OpenModelSelector     bool   `json:"openModelSelector,omitempty"`
 	OpenMcpSelector       bool   `json:"openMcpSelector,omitempty"`
@@ -37,14 +39,12 @@ type SlashCommandResult struct {
 	OpenSubagentsSelector bool   `json:"openSubagentsSelector,omitempty"`
 	OpenTreeSelector      bool   `json:"openTreeSelector,omitempty"`
 	OpenTeamTasksSelector bool   `json:"openTeamTasksSelector,omitempty"`
-	LoadSessionID         string `json:"loadSessionId,omitempty"`
 	OpenJobsSelector      bool   `json:"openJobsSelector,omitempty"`
 	OpenTaskBoard         bool   `json:"openTaskBoard,omitempty"`
 	OpenExportSelector    bool   `json:"openExportSelector,omitempty"`
 	OpenThemeSelector     bool   `json:"openThemeSelector,omitempty"`
 	OpenConfigSelector    bool   `json:"openConfigSelector,omitempty"`
 	Compact               bool   `json:"compact,omitempty"`
-	DiffContent           string `json:"diffContent,omitempty"`
 }
 
 // CommandHandler 是进程内斜杠命令处理器的签名（对应 TS CommandHandler）。

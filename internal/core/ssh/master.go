@@ -414,24 +414,23 @@ type SshChannelOptions struct {
 
 // SshMaster 管理一个目标的 ControlMaster 连接。
 type SshMaster struct {
+	env             map[string]string
+	ensuring        *ensureCall
 	Destination     string
-	ControlMaster   bool
 	SocketPath      string
 	SSHBinary       string
 	socketDir       string
 	platform        string
-	env             map[string]string
-	inheritEnv      bool
-	uid             int
+	strictHostKey   string
 	localForwards   []string
 	remoteForwards  []string
+	uid             int
 	controlPersist  int
 	connectTimeout  int
 	ensureTimeoutMs int
-	strictHostKey   string
-
-	ensureMu sync.Mutex
-	ensuring *ensureCall
+	ensureMu        sync.Mutex
+	ControlMaster   bool
+	inheritEnv      bool
 }
 
 // ensureCall 让并发 Ensure 共享同一次启动尝试与它的结果。

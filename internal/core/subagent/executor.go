@@ -225,15 +225,15 @@ type AgentTurnCallbacks struct {
 
 // AgentTurnOverrides 是传给引擎的覆盖项。
 type AgentTurnOverrides struct {
-	SystemMessage string
-	IsHeadless    bool
-	Permissions   permissions.ToolPermissions
+	MaxSteps      *int
 	Advertise     permissions.AdvertiseBasis
+	SystemMessage string
 	PrefixScope   string
 	AgentType     string
 	SessionID     string
+	Permissions   permissions.ToolPermissions
+	IsHeadless    bool
 	CanDelegate   bool
-	MaxSteps      *int
 }
 
 // AgentTurnRequest 是一次子 agent 轮次的请求。
@@ -337,16 +337,16 @@ func EmitUserEscape() {
 
 // SubAgentResult 是一次子 agent 执行的结果。
 type SubAgentResult struct {
-	Success  bool
-	Response string
-	Error    string
-	Usage    *SubagentUsageReport
-	Verdict  *SubAgentVerdict
+	Usage   *SubagentUsageReport
+	Verdict *SubAgentVerdict
 	// Structured 是给了 outputSchema 时的校验结果；没有 schema 时为 nil。
-	Structured *StructuredOutput
+	Structured     *StructuredOutput
+	Response       string
+	Error          string
+	ChildSessionID string
+	Success        bool
 	// FalseCompletion 报告子代理自称完成但被宿主证据账本拒绝。
 	FalseCompletion bool
-	ChildSessionID  string
 }
 
 // ForkRequest 是 fork 子代理时继承父上下文的输入。

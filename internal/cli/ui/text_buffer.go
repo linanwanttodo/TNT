@@ -128,9 +128,9 @@ func isTerminalResponseSequence(input string) bool {
 
 type filteredInput struct {
 	flush   string
-	hasFl   bool
 	kind    string // "text" | "drop" | "hold"
 	text    string
+	hasFl   bool
 	hasText bool
 }
 

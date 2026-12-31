@@ -27,17 +27,16 @@ type interactionData struct {
 
 // LLMLogFormatter 订阅 LLMLogger 并把日志项格式化为可读文本。
 type LLMLogFormatter struct {
+	output            io.Writer
 	interactions      map[string]*interactionData
 	lastItem          *core.LLMInteractionItem
 	lastLineStartItem *core.LLMInteractionItem
-	openLine          bool
-	openLineChars     int
+	logger            *LLMLogger
 	lastFreedPrefix   string
+	openLineChars     int
+	wrapWidth         int
+	openLine          bool
 	hasLastFreed      bool
-
-	logger    *LLMLogger
-	output    io.Writer
-	wrapWidth int
 }
 
 // NewLLMLogFormatter 创建格式化器并订阅 logger。

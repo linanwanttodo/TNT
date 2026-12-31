@@ -49,12 +49,12 @@ func terminalAcceleratesWheel() bool {
 // WheelScrollAccelerator 按事件间隔与方向把滚轮事件换算成行数。
 type WheelScrollAccelerator struct {
 	lines         WheelScrollLines
-	accelerate    bool
 	lastTime      float64
 	lastDirection int
-	hasAverageGap bool
 	averageGap    float64
 	carry         float64
+	accelerate    bool
+	hasAverageGap bool
 }
 
 // NewWheelScrollAccelerator 创建加速器；lines 省略时为 auto，

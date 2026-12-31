@@ -16,13 +16,13 @@ import (
 )
 
 type fakeMCPClient struct {
-	connectCalled bool
 	connectErr    error
-	connectDelay  time.Duration
 	capabilities  *MCPServerCapabilities
 	resources     []core.MCPResource
 	tools         []core.MCPTool
 	prompts       []core.MCPPrompt
+	connectDelay  time.Duration
+	connectCalled bool
 	closed        bool
 }
 

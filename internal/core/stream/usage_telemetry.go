@@ -575,22 +575,22 @@ type CachePrefixComparison struct {
 // RecordRoundAccountingOptions 是一轮请求记账的入参。
 type RecordRoundAccountingOptions struct {
 	Ctx                   context.Context
-	RequestStartTime      int64
-	ResponseEndTime       int64
-	InputTokens           int
-	OutputTokens          int
 	Model                 any
-	Tools                 []any
 	FullUsage             any
-	IsCompacting          bool
 	PromptCacheKey        *string
 	CachePrefixVerdict    *cache.CachePrefixVerdict
 	CachePrefixComparison *CachePrefixComparison
 	AgentType             *string
 	SessionID             *string
-	SystemPromptRewritten bool
 	ContentSections       *ContentSections
 	FirstTokenTime        *int64
+	Tools                 []any
+	RequestStartTime      int64
+	ResponseEndTime       int64
+	InputTokens           int
+	OutputTokens          int
+	IsCompacting          bool
+	SystemPromptRewritten bool
 }
 
 // RecordRoundAccountingResult 是记账结果。

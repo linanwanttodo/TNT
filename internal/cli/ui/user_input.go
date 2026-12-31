@@ -351,11 +351,11 @@ func activeFileSearchAtIndex(beforeCursor string) int {
 // ---- 斜杠命令解析（对应 slashCommandParser.ts） ----
 
 type slashParse struct {
-	active        bool
-	level         []SlashCommand
-	filter        string
-	path          []string
 	leaf          *SlashCommand
+	filter        string
+	level         []SlashCommand
+	path          []string
+	active        bool
 	trailingSpace bool
 }
 

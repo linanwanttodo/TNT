@@ -37,26 +37,26 @@ type Turn struct {
 
 // Session 表示一个会话：包含基础信息、消息轮次以及父子会话关系。
 type Session struct {
-	ID           string `json:"id"`
-	ParentChatID string `json:"parentChatId,omitempty"`
-	Title        string `json:"title"`
-	Repo         string `json:"repo"`
-	Status       string `json:"status"`
-	Agent        string `json:"agent"`
-	Model        string `json:"model"`
-	IsArchived   bool   `json:"isArchived,omitempty"`
-	// IsRead 记录会话是否已读，对应 AHP 的 session/isReadChanged 事件。
-	IsRead bool `json:"isRead,omitempty"`
 	// Preference 保存会话级提示词偏好（模型 / 模式 / 强度等），对应 setPreference 动作。
-	Preference map[string]any `json:"preference,omitempty"`
-	// DraftPlan 保存会话级的草稿计划开关状态，对应 setDraftPlan 动作。
-	DraftPlan bool `json:"draftPlan,omitempty"`
-	// PendingMessages 保存排队/引导中的消息列表。
-	PendingMessages []map[string]any `json:"pendingMessages,omitempty"`
+	Preference   map[string]any `json:"preference,omitempty"`
+	ID           string         `json:"id"`
+	ParentChatID string         `json:"parentChatId,omitempty"`
+	Title        string         `json:"title"`
+	Repo         string         `json:"repo"`
+	Status       string         `json:"status"`
+	Agent        string         `json:"agent"`
+	Model        string         `json:"model"`
 	// DefaultChat 记录会话的默认聊天 ID。
 	DefaultChat string `json:"defaultChat,omitempty"`
-	UpdatedAt   int64  `json:"updatedAt"`
-	Turns       []Turn `json:"turns"`
+	// PendingMessages 保存排队/引导中的消息列表。
+	PendingMessages []map[string]any `json:"pendingMessages,omitempty"`
+	Turns           []Turn           `json:"turns"`
+	UpdatedAt       int64            `json:"updatedAt"`
+	IsArchived      bool             `json:"isArchived,omitempty"`
+	// IsRead 记录会话是否已读，对应 AHP 的 session/isReadChanged 事件。
+	IsRead bool `json:"isRead,omitempty"`
+	// DraftPlan 保存会话级的草稿计划开关状态，对应 setDraftPlan 动作。
+	DraftPlan bool `json:"draftPlan,omitempty"`
 	// AgentExplicit 标记创建会话时是否显式指定了智能体。
 	// 仅显式选择时，缺失的提供方二进制才会上报创建失败；未指定时保留模拟回复。
 	AgentExplicit bool `json:"-"`

@@ -24,20 +24,12 @@ import (
 
 // rootInvocation 是根命令（默认会话）解析后的参数。
 type rootInvocation struct {
-	prompt           string
-	hasPrompt        bool
-	print            bool
-	format           string
-	silent           bool
-	eventsJSONL      bool
-	failOnUnverified bool
-	outputSchema     string
 	requestTimeout   *string
-	resume           bool
 	fork             *string
 	maxSteps         *string
-	acp              bool
-	acpWorker        bool
+	prompt           string
+	format           string
+	outputSchema     string
 	sessionID        string
 	sessionCwd       string
 	config           string
@@ -52,6 +44,14 @@ type rootInvocation struct {
 	allow            []string
 	ask              []string
 	exclude          []string
+	hasPrompt        bool
+	print            bool
+	silent           bool
+	eventsJSONL      bool
+	failOnUnverified bool
+	resume           bool
+	acp              bool
+	acpWorker        bool
 	readonly         bool
 	auto             bool
 	dangerous        bool

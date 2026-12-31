@@ -88,6 +88,9 @@ func (a *anyChunkIterator) Close() {
 func ProcessStreamingResponse(ctx context.Context, options ProcessStreamingResponseOptions) (ProcessStreamingResponseResult, error) {
 	model := options.Model
 	llmAPI := options.LlmAPI
+	if llmAPI == nil {
+		return ProcessStreamingResponseResult{}, errors.New("no LLM API available for streaming response")
+	}
 	abortCtx := options.Abort
 	if abortCtx == nil {
 		abortCtx = ctx

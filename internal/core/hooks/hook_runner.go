@@ -85,11 +85,11 @@ func HookShellCommand(command, platform string) (shell string, args []string, ve
 
 // cappedOutput 记录子进程输出；超出上限时通知调用方终止进程（stdout）或丢弃（stderr）。
 type cappedOutput struct {
-	mu       sync.Mutex
+	onExceed func()
 	builder  strings.Builder
 	limit    int
+	mu       sync.Mutex
 	exceeded bool
-	onExceed func()
 	drop     bool
 }
 

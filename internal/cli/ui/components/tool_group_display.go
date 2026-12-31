@@ -408,10 +408,10 @@ func RenderToolItemDisplay(props ToolItemDisplayProps) []string {
 
 // ToolGroupThinking 是聚合行前导的思考信息。
 type ToolGroupThinking struct {
-	Text            string
-	HasThinking     bool
 	ThinkingMs      *int64
 	ThinkingStartAt *int64
+	Text            string
+	HasThinking     bool
 	ThinkingActive  bool
 }
 

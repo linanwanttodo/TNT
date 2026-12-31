@@ -94,13 +94,13 @@ var t247GatedTools = map[string]string{
 var t247UnexposedReasons = map[string]string{}
 
 type t247RunConfig struct {
+	canDelegate     *bool
 	headless        bool
 	agent           bool
 	betaSubagent    bool
 	betaUpload      bool
 	codeMode        bool
 	imageGeneration bool
-	canDelegate     *bool
 	team            bool
 }
 

@@ -168,9 +168,9 @@ func (h *ServiceHook[T]) Close() {
 
 // ServicesHookState 是 useServices 的聚合状态。
 type ServicesHookState struct {
+	Error    error
 	Services map[string]any
 	Loading  bool
-	Error    error
 	AllReady bool
 }
 

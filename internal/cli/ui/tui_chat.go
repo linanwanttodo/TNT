@@ -26,18 +26,18 @@ type TUIChatProps struct {
 	RemoteURL         string
 	RemoteToken       string
 	InitialPrompt     string
-	Resume            bool
 	SessionID         string
 	Fork              string
-	MaxSteps          int
-	AdditionalRules   []string
-	AdditionalPrompts []string
-	Columns           int
-	Rows              int
-	Verbose           bool
 	Mode              string
 	ModelName         string
 	Directory         string
+	AdditionalRules   []string
+	AdditionalPrompts []string
+	MaxSteps          int
+	Columns           int
+	Rows              int
+	Resume            bool
+	Verbose           bool
 }
 
 // tuiTranscriptLine 是对话区的一行及其可点击动作。

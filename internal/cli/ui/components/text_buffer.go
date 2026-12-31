@@ -1225,19 +1225,20 @@ func pruneOrphanedPastedContent(pastedContent map[string]string, expandedPasteID
 
 // TextBufferAction 是 reducer 的一次动作；字段按 TS 各动作的 payload 展开。
 type TextBufferAction struct {
+	CursorPosition any
+	PushToUndo     *bool
+	PreferredCol   *int
 	Type           string
 	Text           string
-	IsPaste        bool
-	PushToUndo     *bool
-	CursorPosition any
 	ID             string
+	Dir            Direction
+	Movement       string
+	Char           string
 	Row            int
 	Col            int
 	Count          int
-	Dir            Direction
 	CursorRow      int
 	CursorCol      int
-	PreferredCol   *int
 	StartRow       int
 	StartCol       int
 	EndRow         int
@@ -1245,10 +1246,9 @@ type TextBufferAction struct {
 	Offset         int
 	Width          int
 	Height         int
-	Movement       string
-	Char           string
-	Till           bool
 	LineNumber     int
+	IsPaste        bool
+	Till           bool
 }
 
 // TextBufferOptions 是 reducer 的选项。

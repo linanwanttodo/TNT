@@ -30,26 +30,26 @@ type SelectionRows struct {
 
 // MainContentProps 是转录区容器的属性。
 type MainContentProps struct {
-	ShowIntroMessage     bool
-	ChatHistory          []core.ChatHistoryItem
-	QueuedMessages       []stream.QueuedMessage
+	Geometry             any
 	RenderMessage        func(item core.ChatHistoryItem, index int, all []core.ChatHistoryItem) string
+	ResponseStartTime    *int64
+	CompactionStartTime  *int64
+	OnScrollMetrics      func(metrics ScrollViewMetrics)
+	OnContentShift       func(rows int)
+	SelectionRows        *SelectionRows
 	StreamingText        string
 	StreamingReasoning   string
 	TurnSummary          string
+	ChatHistory          []core.ChatHistoryItem
+	QueuedMessages       []stream.QueuedMessage
+	Notices              []SessionNotice
+	ScrollTop            int
+	ShowIntroMessage     bool
 	IsWaitingForResponse bool
-	ResponseStartTime    *int64
 	IsCompacting         bool
-	CompactionStartTime  *int64
 	IsBashToolRunning    bool
 	Verbose              bool
-	ScrollTop            int
-	OnScrollMetrics      func(metrics ScrollViewMetrics)
-	OnContentShift       func(rows int)
 	ShowScrollbar        bool
-	Notices              []SessionNotice
-	Geometry             any
-	SelectionRows        *SelectionRows
 }
 
 // MainContent 是转录区容器模型。

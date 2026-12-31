@@ -31,9 +31,9 @@ func ShouldCheckForUpdates(currentVersion string) bool {
 
 // AutoUpdateDecision 是自动更新决策输入。
 type AutoUpdateDecision struct {
+	Status             string
 	AutoUpdate         bool
 	IsUpdateAvailable  bool
-	Status             string
 	AlreadyAutoUpdated bool
 }
 

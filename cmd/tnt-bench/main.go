@@ -29,19 +29,19 @@ import (
 // config 保存本次压测的全部参数。
 type config struct {
 	url        string
+	token      string
+	metricsURL string
 	clients    int
 	msgProb    float64
-	token      string
-	capFDs     bool
 	reserveFDs int
 	ramp       time.Duration
 	hold       time.Duration
 	timeout    time.Duration
-	metricsURL string
-	noMetrics  bool
 	requested  int
 	actual     int
 	fdCap      uint64
+	capFDs     bool
+	noMetrics  bool
 	fdRaised   bool
 	fdCapped   bool
 }

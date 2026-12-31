@@ -15,16 +15,16 @@ import (
 // ServiceDebuggerProps 是调试面板需要的最少状态。
 // serviceErrors 对应 TS 里各服务对象上可选的 error 字段。
 type ServiceDebuggerProps struct {
+	Error           error
+	ServicesError   error
 	Config          *services.ConfigServiceState
 	Model           *services.ModelServiceState
 	MCP             *services.MCPServiceState
 	APIClient       *services.ApiClientServiceState
 	ServiceErrors   map[string]string
 	Loading         bool
-	Error           error
 	AllReady        bool
 	ServicesLoading bool
-	ServicesError   error
 }
 
 // ServiceDebugger 承载调试面板的渲染逻辑（无内部可变状态）。

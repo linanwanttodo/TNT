@@ -18,9 +18,9 @@ type File struct {
 	Path      string `json:"path"`
 	OldPath   string `json:"oldPath,omitempty"`
 	Status    string `json:"status"`
-	Staged    bool   `json:"staged"`
 	Additions int    `json:"additions"`
 	Deletions int    `json:"deletions"`
+	Staged    bool   `json:"staged"`
 	Untracked bool   `json:"untracked,omitempty"`
 }
 

@@ -64,15 +64,15 @@ type PermissionResponse struct {
 
 // ToolPermissionSelector 是权限选择器的状态。
 type ToolPermissionSelector struct {
-	ToolName                string
 	ToolArgs                map[string]any
+	ToolName                string
 	RequestID               string
 	ToolCallPreview         []coretools.ToolCallPreview
-	HasDynamicEvaluation    bool
+	Options                 []PermissionOption
 	SelectedIndex           int
+	HasDynamicEvaluation    bool
 	DiffExpanded            bool
 	ShowDynamicWarning      bool
-	Options                 []PermissionOption
 	hasInitialDangerousSeen bool
 }
 

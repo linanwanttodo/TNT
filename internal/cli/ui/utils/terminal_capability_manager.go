@@ -166,12 +166,12 @@ func (t *realCapabilityTerminal) Listen(onData func(chunk string)) func() {
 
 // terminalCapabilityManager 是能力探测单例（对应 TS 的非导出类 TerminalCapabilityManager）。
 type terminalCapabilityManager struct {
+	terminalName             string
 	mu                       sync.Mutex
 	detectionComplete        bool
 	kittySupported           bool
 	kittyEnabled             bool
 	modifyOtherKeysSupported bool
-	terminalName             string
 	ambiguousCharactersWide  bool
 }
 

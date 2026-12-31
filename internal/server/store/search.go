@@ -14,13 +14,13 @@ type SearchHit struct {
 	Status     string
 	Agent      string
 	Model      string
-	IsArchived bool
-	UpdatedAt  int64
 	Snippet    string
-	Matches    int
-	TitleMatch bool
 	TurnID     string
 	TurnRole   string
+	UpdatedAt  int64
+	Matches    int
+	IsArchived bool
+	TitleMatch bool
 }
 
 // escapeLike 转义 LIKE 通配符，使查询词按字面量匹配。

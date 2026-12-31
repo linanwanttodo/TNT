@@ -59,11 +59,11 @@ type loadingAnimationTickMsg struct{}
 
 // LoadingAnimationModel 是加载动画的 Bubble Tea 模型，每帧输出一个字符。
 type LoadingAnimationModel struct {
-	visible       bool
 	color         string
-	reducedMotion bool
 	frames        []string
 	index         int
+	visible       bool
+	reducedMotion bool
 }
 
 // NewLoadingAnimationModel 创建默认可见、绿色、按环境决定是否动效的模型。

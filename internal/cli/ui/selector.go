@@ -62,19 +62,19 @@ type SelectorOption struct {
 
 // SelectorProps 是选择器的渲染属性与回调。
 type SelectorProps struct {
-	Title          string
-	Options        []SelectorOption
-	SelectedIndex  int
-	Loading        bool
-	Error          string
-	LoadingMessage string
-	Notice         string
-	CurrentID      string
-	Searchable     bool
 	OnSelect       func(option SelectorOption)
 	OnCancel       func()
 	OnNavigate     func(index int)
 	RenderOption   func(option SelectorOption, selected, current bool) string
+	Title          string
+	Error          string
+	LoadingMessage string
+	Notice         string
+	CurrentID      string
+	Options        []SelectorOption
+	SelectedIndex  int
+	Loading        bool
+	Searchable     bool
 }
 
 // Selector 是可搜索选择器的状态。

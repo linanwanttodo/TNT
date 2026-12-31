@@ -164,19 +164,19 @@ type SessionStoreListOptions struct {
 }
 
 type sessionScalars struct {
-	title                      string
-	mode                       core.MessageModes
 	chatModelTitle             *string
 	usage                      *core.SessionUsage
+	teamModelOverrides         map[string]string
+	goalState                  *core.SessionGoalState
+	title                      string
+	mode                       core.MessageModes
 	goal                       string
 	outputStyle                string
 	promptProfile              string
 	activeTeam                 string
-	teamModelOverrides         map[string]string
 	teamRuns                   []core.TeamRunRecord
 	pendingSubagentMessages    []string
 	hasPendingSubagentMessages bool
-	goalState                  *core.SessionGoalState
 	hasGoalState               bool
 }
 

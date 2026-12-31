@@ -49,16 +49,16 @@ type ChatHistoryService interface {
 
 // TUIChatOptions 是启动 TUI 的参数。
 type TUIChatOptions struct {
+	ToolPermissionOverrides config.PermissionOverrides
+	MaxSteps                *int
 	InitialPrompt           string
-	Resume                  bool
 	SessionID               string
 	Fork                    string
-	MaxSteps                *int
 	Config                  string
 	Org                     string
 	Rule                    []string
 	Prompt                  []string
-	ToolPermissionOverrides config.PermissionOverrides
+	Resume                  bool
 	SkipOnboarding          bool
 	HasPipedInput           bool
 }
@@ -466,13 +466,13 @@ type ProcessMessageOptions struct {
 }
 
 type processMessageResult struct {
-	HasCompactionIndex bool
 	CompactionIndex    *int
 	FinalText          *string
 	BoundedNotice      *string
 	TerminationReason  *loop.TerminationReason
-	SaveFailed         bool
 	Readiness          *loop.FinalReadiness
+	HasCompactionIndex bool
+	SaveFailed         bool
 }
 
 // requestSchemaRepair 为不符合 --output-schema 的答案做一次有界修复调用；

@@ -39,13 +39,13 @@ type QuizPromptProps struct {
 }
 
 type quizQuestionState struct {
-	cursor         int
-	checked        []bool
-	otherText      string
-	editingOther   bool
 	answer         *string
-	answerIsCustom bool
+	otherText      string
+	checked        []bool
 	selected       []string
+	cursor         int
+	editingOther   bool
+	answerIsCustom bool
 	showRequired   bool
 }
 

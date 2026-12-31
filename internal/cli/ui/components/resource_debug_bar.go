@@ -47,8 +47,8 @@ func debugColor(percent float64) string {
 
 // ResourceDebugBarProps 是资源调试条的渲染属性。
 type ResourceDebugBarProps struct {
-	Visible bool
 	Usage   *coreservices.ResourceUsage
+	Visible bool
 	IsError bool
 }
 

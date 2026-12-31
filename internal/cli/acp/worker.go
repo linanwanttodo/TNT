@@ -192,19 +192,19 @@ type acpWorkerHooks struct {
 }
 
 type acpWorkerState struct {
+	hooks              acpWorkerHooks
+	clientCapabilities map[string]any
+	activeCancel       context.CancelFunc
+	updateChain        chan struct{}
 	sessionID          string
 	configPath         string
+	mode               string
+	mu                 sync.Mutex
 	booted             bool
 	prepared           bool
 	mcpInjected        bool
-	mode               string
-	clientCapabilities map[string]any
-	activeCancel       context.CancelFunc
 	promptInFlight     bool
 	pendingCancel      bool
-	updateChain        chan struct{}
-	hooks              acpWorkerHooks
-	mu                 sync.Mutex
 }
 
 func defaultAcpWorkerHooks() acpWorkerHooks {

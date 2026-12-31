@@ -15,26 +15,26 @@ type ServiceResultStub struct {
 
 // ServicesStub 是 useServices 替身返回的聚合形态。
 type ServicesStub struct {
+	Error    error
 	Services map[string]any
 	Loading  bool
-	Error    error
 	AllReady bool
 }
 
 // ChatStub 是 useChat 替身返回的形态。
 type ChatStub struct {
-	Messages             []any
 	SetMessages          func([]any)
-	ChatHistory          []any
 	SetChatHistory       func([]any)
-	IsWaitingForResponse bool
 	ResponseStartTime    *int64
-	InputMode            bool
-	AttachedFiles        []any
 	HandleUserMessage    func(string) error
 	HandleInterrupt      func()
 	HandleFileAttached   func(any)
 	ResetChatHistory     func()
+	Messages             []any
+	ChatHistory          []any
+	AttachedFiles        []any
+	IsWaitingForResponse bool
+	InputMode            bool
 }
 
 // ServiceContainerStub 是服务容器替身（未注册服务返回 error 结果）。
@@ -66,10 +66,10 @@ type UITestContext struct {
 // UITestContextOptions 是 createUITestContext 的入参。
 type UITestContextOptions struct {
 	ServiceValue         any
-	ServiceState         string
 	Services             map[string]any
-	AllServicesReady     bool
+	ServiceState         string
 	ChatMessages         []any
+	AllServicesReady     bool
 	IsWaitingForResponse bool
 }
 

@@ -35,15 +35,15 @@ type AutoCompactionCallbacks struct {
 
 // AutoCompactionOptions 是 HandleAutoCompaction 的选项。
 type AutoCompactionOptions struct {
-	IsHeadless    bool
-	Format        any
+	Format any
+	// Abort 是调用方的中断信号：按 ESC 后摘要不能背后完成并偷偷换掉历史。
+	Abort         context.Context
 	Callbacks     *AutoCompactionCallbacks
 	SystemMessage *string
 	Tools         []utils.ChatCompletionTool
+	IsHeadless    bool
 	// Force 不等阈值直接摘要（provider 因长度拒绝等外部证据）。
 	Force bool
-	// Abort 是调用方的中断信号：按 ESC 后摘要不能背后完成并偷偷换掉历史。
-	Abort context.Context
 }
 
 // AutoCompactionResult 是自动压缩的结果。
@@ -272,6 +272,11 @@ func HandleAutoCompaction(
 ) AutoCompactionResult {
 	if model.Model == "" && model.Name == "" {
 		return AutoCompactionResult{ChatHistory: chatHistory, CompactionIndex: nil}
+	}
+	// 没有可用的 LLM API 就无法摘要：不启动后台准备，也不走同步摘要。
+	if llmAPI == nil {
+		coreutil.SessionLog.Warn("Auto-compaction skipped: no LLM API available")
+		return AutoCompactionResult{ChatHistory: chatHistory, CompactionIndex: compaction.FindCompactionIndex(chatHistory)}
 	}
 	utilsModel := modelConfigToUtils(model)
 	isHeadless := options.IsHeadless

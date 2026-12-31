@@ -82,22 +82,22 @@ func TurnConsumptionLabel(progress *TurnProgress, compact bool, cacheLabel strin
 
 // ActionStatusProps 是状态行渲染的全部输入。
 type ActionStatusProps struct {
-	Visible        bool
-	StartTime      int64
+	TokenCount   *int
+	TurnProgress *TurnProgress
+	// LastOutputAt 是最近一次输出时间（毫秒）；nil 时按开始时间算。
+	LastOutputAt   *int64
 	Message        string
-	ShowSpinner    bool
 	Color          string
 	LoadingColor   string
 	CancelHint     string
 	AdditionalHint string
-	TokenCount     *int
+	StartTime      int64
 	TokenRate      float64
-	TurnProgress   *TurnProgress
+	Columns        int
+	Visible        bool
+	ShowSpinner    bool
 	Verbose        bool
 	HasActiveTools bool
-	// LastOutputAt 是最近一次输出时间（毫秒）；nil 时按开始时间算。
-	LastOutputAt *int64
-	Columns      int
 }
 
 // RenderActionStatus 渲染状态行；不可见时返回空串。
