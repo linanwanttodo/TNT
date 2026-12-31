@@ -96,10 +96,17 @@ func ProjectDocFiles(cwdArgs ...string) (root string, files []string) {
 	if err != nil {
 		absCwd = filepath.Clean(cwd)
 	}
+	// symlink 指向同一文件的只收一次，否则同一份规则会在前缀里出现两遍。
+	seen := make(map[string]struct{})
 	for _, directory := range directoriesRootToCwd(root, absCwd) {
 		for _, name := range agentFileNames {
 			file := filepath.Join(directory, name)
 			if stat, err := os.Stat(file); err == nil && stat.Mode().IsRegular() {
+				real := InstructionRealPath(file)
+				if _, dup := seen[real]; dup {
+					break
+				}
+				seen[real] = struct{}{}
 				files = append(files, file)
 				break
 			}
@@ -145,6 +152,8 @@ func LoadProjectDocs(cwd string, maxCharsArgs ...int) []ProjectDoc {
 			separator = ProjectDocSeparator + "\n\n"
 		}
 		body := LoadInstructionFile(file, cwd)
+		// 已经在提示词里的规则，读文件时不再作为附近指令重复注入。
+		recordLoadedInstruction(file)
 		entry := separator + header + body
 
 		if used+len([]rune(entry)) <= maxChars {

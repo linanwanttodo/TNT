@@ -43,7 +43,7 @@ Options:
   -v, --version          Print the version
 
 Commands:
-  ls, schedule, goals, remote, usage, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice
+  ls, schedule, goals, remote, usage, stats, models, session, debug, auth, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice
 `
 
 var (

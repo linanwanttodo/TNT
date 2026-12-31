@@ -132,6 +132,11 @@ func GetSessionSnapshotPath(sessionID string) string {
 	return resolveWithinOrBest(GetSessionRoot(sessionID), "snapshot.json")
 }
 
+// GetSessionSearchIndexPath 返回本地会话全文检索索引库路径。
+func GetSessionSearchIndexPath() string {
+	return resolveWithinOrBest(sessionsBaseRoot(), "session-search.sqlite")
+}
+
 // GetSessionLeasePath 返回租约锁路径。
 func GetSessionLeasePath(sessionID string) string {
 	return resolveWithinOrBest(GetSessionRoot(sessionID), "lock")

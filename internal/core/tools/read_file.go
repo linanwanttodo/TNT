@@ -273,6 +273,9 @@ Do not read a file back just to confirm an edit landed: the edit would have fail
 	},
 }
 
+// NearbyInstructionsProvider 由提示词包注入：成功读文件后返回附近尚未加载的指令文件文本。
+var NearbyInstructionsProvider func(filePath string) string
+
 func readFileRun(ctx context.Context, args map[string]any, filePath string, runCtx *ToolRunContext) (ToolRunResult, error) {
 	resultCache := CurrentSessionToolResultCache()
 	referencedID := ParseToolResultURI(filePath)
@@ -334,6 +337,12 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 	}
 	realPath := read.RealPath
 	content := read.Content
+	appendNearby := func(text string) string {
+		if NearbyInstructionsProvider == nil {
+			return text
+		}
+		return text + NearbyInstructionsProvider(realPath)
+	}
 
 	if strings.ContainsRune(content, '\u0000') {
 		return nil, util.NewTntError(util.TntErrorReasonUnspecified, FormatToolError(FormatToolErrorOptions{
@@ -392,7 +401,7 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 		})
 		MarkFileRead(realPath, rangeKey)
 		lastShown := start + len(kept) - 1
-		return headerFor(lastShown) + "\n" + NumberLines(kept, start) + suffixFor(lastShown), nil
+		return appendNearby(headerFor(lastShown) + "\n" + NumberLines(kept, start) + suffixFor(lastShown)), nil
 	}
 
 	if charCount > maxChars || lineCount > maxLines {
@@ -439,7 +448,7 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 		return FileUnchangedStub(filePath), nil
 	}
 	MarkFileRead(realPath, rangeKey)
-	return headerFor(len(kept)) + "\n" + NumberLines(kept, 1) + suffixFor(len(kept)), nil
+	return appendNearby(headerFor(len(kept)) + "\n" + NumberLines(kept, 1) + suffixFor(len(kept))), nil
 }
 
 func rangeArgsFromMap(args map[string]any) ReadRangeArgs {

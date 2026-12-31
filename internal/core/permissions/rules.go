@@ -129,7 +129,7 @@ var multiCommandPrograms = map[string]struct{}{
 }
 
 var bareAlwaysTools = map[string]struct{}{
-	"AskQuestion": {}, "CheckBackgroundJob": {}, "Checklist": {}, "CodebaseSearch": {},
+	"AskQuestion": {}, "CheckBackgroundJob": {}, "Checklist": {}, "CodebaseSearch": {}, "SessionSearch": {},
 	"Completion": {}, "Diagnostics": {}, "EnterPlanMode": {}, "Exit": {}, "Glob": {},
 	"ListSubagents": {}, "Skills": {}, "Status": {}, "TaskGet": {}, "TaskList": {},
 	"TaskOutput": {}, "Todo": {}, "ToolSearch": {}, "WebSearch": {},

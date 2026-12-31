@@ -429,6 +429,16 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunConfigCLI(args, stdout, stderr), true
 	case "trust":
 		return commands.RunTrustCLI(args, stdout, stderr), true
+	case "session":
+		return commands.RunSessionCLI(args, stdout, stderr), true
+	case "models":
+		return commands.RunModelsCLI(args, stdout, stderr), true
+	case "stats":
+		return commands.RunUsageCLI(args, stdout, stderr), true
+	case "debug":
+		return commands.RunDebugCLI(args, stdout, stderr), true
+	case "auth":
+		return commands.RunAuthCLI(args, stdout, stderr), true
 	}
 	return 0, false
 }

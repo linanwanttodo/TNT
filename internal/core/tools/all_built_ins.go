@@ -42,6 +42,7 @@ func AllBuiltInTools() []*Tool {
 		&reportFailureTool,
 		&runTerminalCommandTool,
 		&searchCodeTool,
+		SessionSearchTool,
 		statusTool,
 		todoTool,
 	}

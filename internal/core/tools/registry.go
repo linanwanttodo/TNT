@@ -84,6 +84,7 @@ func workspaceTools() []Tool {
 		*todoTool,
 		*viewDiffTool,
 		*CodebaseSearchTool,
+		*SessionSearchTool,
 		*DefinitionTool,
 		*DiagnosticsTool,
 		*DocumentSymbolTool,
@@ -181,7 +182,7 @@ func GetAllAvailableTools(ctx context.Context, isHeadless bool, canDelegate bool
 			"Hover": true, "Completion": true, "References": true,
 			"CallHierarchy": true, "ImportGraph": true, "List": true,
 			"Delete": true, "NotebookEdit": true, "ApplyPatch": true,
-			"Archive": true, "Sqlite": true, "GenerateImage": true,
+			"Archive": true, "Sqlite": true, "GenerateImage": true, "SessionSearch": true,
 		}
 		filtered := make([]Tool, 0, len(tools))
 		for _, tool := range tools {
@@ -224,6 +225,7 @@ func allBuiltInTools() []Tool {
 		*CallHierarchyTool,
 		*CheckBackgroundJobTool,
 		*CodebaseSearchTool,
+		*SessionSearchTool,
 		*CompletionTool,
 		*ComputerTool,
 		*DebugTool,

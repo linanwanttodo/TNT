@@ -278,6 +278,9 @@ type Session struct {
 	GoalState               *SessionGoalState `json:"goalState,omitempty"`
 	ACPKernelID             string            `json:"acpKernelId,omitempty"`
 	ACPSessionID            string            `json:"acpSessionId,omitempty"`
+	// InstructionSourceHashes 记录会话里已注入过的指令源哈希，后续轮次只发增量。
+	InstructionSourceHashes map[string]string `json:"instructionSourceHashes,omitempty"`
+	InstructionSourcesSent  bool              `json:"instructionSourcesSent,omitempty"`
 }
 
 // SessionGoalPlanItem 是目标迭代里的待办项。

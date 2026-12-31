@@ -38,7 +38,7 @@ var defaultClassifierLogger AutoClassifierLogger = consoleClassifierLogger{}
 var AutoSafeTools = map[string]struct{}{
 	"Read": {}, "List": {}, "Glob": {}, "FindSymbol": {}, "References": {},
 	"CallHierarchy": {}, "Definition": {}, "DocumentSymbol": {}, "Hover": {},
-	"ImportGraph": {}, "Diagnostics": {}, "CodebaseSearch": {}, "Diff": {},
+	"ImportGraph": {}, "Diagnostics": {}, "CodebaseSearch": {}, "SessionSearch": {}, "Diff": {},
 	"Status": {}, "Checklist": {}, "Completion": {}, "CheckBackgroundJob": {},
 	"AskQuestion": {}, "EnterPlanMode": {}, "ExitPlanMode": {}, "Exit": {},
 	"ReportFailure": {}, "Skills": {},
