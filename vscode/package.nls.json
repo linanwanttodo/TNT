@@ -1,0 +1,9 @@
+{
+  "description": "ACP agent panel and mobile relay for VS Code",
+  "view.name": "Agent",
+  "command.openPanel": "TNT: Open Agent Panel",
+  "command.newThread": "TNT: New Agent Thread",
+  "command.openSettings": "TNT: Open Settings",
+  "command.openAcpConfig": "TNT: Open acp.json",
+  "command.addToChat": "TNT: Add Selection to Chat"
+}

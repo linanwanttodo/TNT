@@ -1,0 +1,17 @@
+.vscode/**
+.gitignore
+.yarnrc
+esbuild.js
+vite.config.ts
+tsconfig*.json
+components.json
+webview/tsconfig.json
+webview/index.html
+webview/src/**
+shared/**
+scripts/**
+test/**
+node_modules/**
+dist/test/**
+**/*.map
+**/tsconfig*.json
