@@ -52,7 +52,7 @@ func decodeJSON(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
 
 // TestOAuthDeviceFlowHappyPath 验证完整的设备授权流程：申请、轮询、确认、换取令牌并可用令牌访问 /api/me。
 func TestOAuthDeviceFlowHappyPath(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	t.Cleanup(setOAuthPollInterval(0))
 	mux := oauthTestMux()
@@ -146,7 +146,7 @@ func TestOAuthDeviceFlowHappyPath(t *testing.T) {
 
 // TestOAuthDevicePollSlowDown 验证轮询间隔不足时返回 slow_down。
 func TestOAuthDevicePollSlowDown(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	t.Cleanup(setOAuthPollInterval(time.Hour))
 	mux := oauthTestMux()
@@ -173,7 +173,7 @@ func TestOAuthDevicePollSlowDown(t *testing.T) {
 
 // TestOAuthDeviceExpiredAndInvalid 验证过期授权码在审批与轮询时均被拒绝，未知授权码返回错误。
 func TestOAuthDeviceExpiredAndInvalid(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	t.Cleanup(setOAuthPollInterval(0))
 	mux := oauthTestMux()
@@ -222,7 +222,7 @@ func TestOAuthDeviceExpiredAndInvalid(t *testing.T) {
 
 // TestOAuthDeviceValidation 验证未知字段、缺少参数与非法请求方法均被正确拒绝。
 func TestOAuthDeviceValidation(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	mux := oauthTestMux()
 

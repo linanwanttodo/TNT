@@ -180,7 +180,7 @@ func TestValidateDestination(t *testing.T) {
 }
 
 func TestChooseSocketLocation(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("socket path selection skipped on win32")
 	}
 	t.Run("keeps within the sun_path budget and falls back to shorter directories", func(t *testing.T) {
@@ -245,7 +245,7 @@ func TestChooseSocketLocation(t *testing.T) {
 }
 
 func TestPreparePrivateDir(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("private socket directory test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -275,7 +275,7 @@ func TestPreparePrivateDir(t *testing.T) {
 }
 
 func TestChannelArgsForReusedConnection(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("ssh arguments test skipped on win32")
 	}
 	var fake *fakeSshRuntime
@@ -312,7 +312,7 @@ func TestChannelArgsForReusedConnection(t *testing.T) {
 }
 
 func TestPortForwardsOnlyOnMaster(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("ssh arguments test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -349,7 +349,7 @@ func TestPortForwardsOnlyOnMaster(t *testing.T) {
 }
 
 func TestStandaloneConnectionKeepsForwards(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("ssh arguments test skipped on win32")
 	}
 	var fake *fakeSshRuntime
@@ -361,7 +361,7 @@ func TestStandaloneConnectionKeepsForwards(t *testing.T) {
 }
 
 func TestDegradesOnWindows(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("ssh arguments test skipped on win32")
 	}
 	var fake *fakeSshRuntime
@@ -449,7 +449,7 @@ func TestSanitizeSshOutput(t *testing.T) {
 }
 
 func TestMasterLifecycleStartsReusesAndExits(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -501,7 +501,7 @@ func TestMasterLifecycleStartsReusesAndExits(t *testing.T) {
 }
 
 func TestMasterRemovesStaleSocket(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -535,7 +535,7 @@ func TestMasterRemovesStaleSocket(t *testing.T) {
 }
 
 func TestMasterReportsAuthErrorAndRetries(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -561,7 +561,7 @@ func TestMasterReportsAuthErrorAndRetries(t *testing.T) {
 }
 
 func TestMasterTreatsExistingSocketAsAlive(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -589,7 +589,7 @@ func TestMasterTreatsExistingSocketAsAlive(t *testing.T) {
 }
 
 func TestChannelTruncatesUTF8AtByteLimit(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -612,7 +612,7 @@ func TestChannelTruncatesUTF8AtByteLimit(t *testing.T) {
 }
 
 func TestMasterStartupSerializedAcrossInstances(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)
@@ -646,7 +646,7 @@ func TestMasterStartupSerializedAcrossInstances(t *testing.T) {
 }
 
 func TestWindowsSpawnsNothing(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("master lifecycle test skipped on win32")
 	}
 	fake := installFakeSsh(t)

@@ -249,7 +249,7 @@ func TestRedisEnvUnavailableFallsBack(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REDIS_ADDR", "127.0.0.1:1")
-	h := New()
+	h := newTestHubRaw(t)
 	if h.bus != nil {
 		t.Fatalf("bus should stay nil when redis is unreachable")
 	}

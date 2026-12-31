@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -30,18 +31,27 @@ func NewFileSystemIde(workspaceDir, ideType string) *FileSystemIde {
 
 // fileURItoPath 把 file:// URI 转成本地路径；无法解析时返回错误。
 func fileURItoPath(fileURI string) (string, error) {
+	if !strings.HasPrefix(fileURI, "file://") {
+		if strings.Contains(fileURI, "://") {
+			return "", fmt.Errorf("unsupported URI scheme: %s", fileURI)
+		}
+		return filepath.FromSlash(fileURI), nil
+	}
 	parsed, err := url.Parse(fileURI)
 	if err != nil {
 		return "", err
 	}
-	if parsed.Scheme == "" || parsed.Scheme == "file" {
-		p := parsed.Path
-		if p == "" {
-			p = fileURI
-		}
-		return filepath.FromSlash(p), nil
+	if parsed.Scheme != "" && parsed.Scheme != "file" {
+		return "", fmt.Errorf("unsupported URI scheme: %s", parsed.Scheme)
 	}
-	return "", fmt.Errorf("unsupported URI scheme: %s", parsed.Scheme)
+	p, err := fileURLToPath(parsed)
+	if err != nil {
+		return "", err
+	}
+	if p == "" {
+		p = fileURI
+	}
+	return p, nil
 }
 
 func (f *FileSystemIde) ReadSecrets(ctx context.Context, keys []string) (map[string]string, error) {

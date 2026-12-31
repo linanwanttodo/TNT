@@ -68,7 +68,7 @@ func (c *wsTestClient) call(id int64, method string, params map[string]any) wsTe
 func newAttachmentTestServer(t *testing.T) (*hub.Hub, *httptest.Server, *wsTestClient, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
 	prev := activeHub()

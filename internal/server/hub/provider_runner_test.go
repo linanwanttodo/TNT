@@ -80,7 +80,7 @@ func TestProviderRunnerUsesSelectedAgentCommand(t *testing.T) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	events, client := collectHubEvents(t, h)
 
 	// 显式选择 codex 创建会话并发送消息。
@@ -130,7 +130,7 @@ func TestProviderRunnerMissingBinaryFailsFast(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	events, client := collectHubEvents(t, h)
 
 	// 显式选择 gemini 后发送消息，应在短时间内收到失败事件并结束回合。
@@ -169,7 +169,7 @@ func TestProviderRunnerEnvOverrideWins(t *testing.T) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", filepath.Join(dir, "override-acp"))
-	h := New()
+	h := newTestHubRaw(t)
 	events, client := collectHubEvents(t, h)
 
 	// 即使显式选择未安装的 claude-code，也应通过覆盖命令成功运行。

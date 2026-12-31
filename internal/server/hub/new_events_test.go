@@ -16,7 +16,7 @@ func dialEventsHub(t *testing.T) *e2eClient {
 	t.Helper()
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	upgrader := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", func(w http.ResponseWriter, r *http.Request) {

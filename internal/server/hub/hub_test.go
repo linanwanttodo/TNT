@@ -21,7 +21,7 @@ func newTestHub(t *testing.T) *Hub {
 	dir := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	return New()
+	return newTestHubRaw(t)
 }
 
 // call 构造临时客户端直接调用 Hub 处理函数，并读取返回的响应。
@@ -78,7 +78,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 
 	// 创建会话，并依次派发重命名与归档动作。
 	resp := call(t, h, protocol.MethodCreateSession, map[string]any{"prompt": "persist me"})
@@ -107,7 +107,7 @@ func TestPersistenceRoundTrip(t *testing.T) {
 		t.Fatalf("expected persisted state file: %v", err)
 	}
 
-	reloaded := New()
+	reloaded := newTestHubRaw(t)
 	resp = call(t, reloaded, protocol.MethodListSessions, nil)
 	if resp.Error != nil {
 		t.Fatalf("listSessions failed: %+v", resp.Error)
@@ -272,7 +272,7 @@ func TestDeleteSessionCascade(t *testing.T) {
 	}
 
 	// 重新加载后不应恢复已删除会话。
-	reloaded := New()
+	reloaded := newTestHubRaw(t)
 	resp := call(t, reloaded, protocol.MethodListSessions, nil)
 	if resp.Error != nil {
 		t.Fatalf("listSessions failed: %+v", resp.Error)
@@ -330,7 +330,7 @@ func TestACPRunnerStreamsAndCancels(t *testing.T) {
 	script := writeFakeACPScript(t, dir)
 	t.Setenv("BAREZEN_ACP_CMD", script)
 	// 以长时间睡眠命令作为 ACP 进程，并收集广播事件。
-	h := New()
+	h := newTestHubRaw(t)
 	events := make(chan protocol.Event, 128)
 	c := &Client{send: make(chan []byte, 256), subs: map[string]bool{}}
 	h.addClient(c)
@@ -445,7 +445,7 @@ func TestACPCancelKillsProcess(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", `sleep 30`)
-	h := New()
+	h := newTestHubRaw(t)
 	events := make(chan protocol.Event, 128)
 	c := &Client{send: make(chan []byte, 256), subs: map[string]bool{}}
 	h.addClient(c)
@@ -517,4 +517,12 @@ cancelled:
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+}
+
+// newTestHubRaw 创建测试用 Hub 并注册清理，确保 SQLite 句柄在临时目录清理前释放。
+func newTestHubRaw(t *testing.T) *Hub {
+	t.Helper()
+	h := New()
+	t.Cleanup(h.Close)
+	return h
 }

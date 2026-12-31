@@ -192,7 +192,8 @@ func TestWorktreeIsolationAndMerge(t *testing.T) {
 			t.Fatalf("ApplyMerge: %v", err)
 		}
 		data, err := os.ReadFile(filepath.Join(repo, "alice.txt"))
-		if err != nil || string(data) != "alice work\n" {
+		// Windows 上 git 合并可能写入 CRLF 换行。
+		if err != nil || strings.ReplaceAll(string(data), "\r\n", "\n") != "alice work\n" {
 			t.Fatalf("merged content = %q, err=%v", data, err)
 		}
 		if err := manager.Remove(ctx, "alice", false); err != nil {

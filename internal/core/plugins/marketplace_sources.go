@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -127,6 +128,12 @@ func nearestRealPath(target string) string {
 func resolvePath(base, relative string) string {
 	var target string
 	if filepath.IsAbs(relative) {
+		target = filepath.Clean(relative)
+	} else if runtime.GOOS == "windows" && (strings.HasPrefix(relative, "/") || strings.HasPrefix(relative, `\`)) {
+		// Windows 上 "/srv/..." 没有盘符、IsAbs 为 false，但应解析为当前盘根路径而不是拼到 base 下。
+		if absolute, err := filepath.Abs(filepath.Clean(relative)); err == nil {
+			return absolute
+		}
 		target = filepath.Clean(relative)
 	} else {
 		target = filepath.Join(base, relative)

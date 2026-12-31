@@ -179,7 +179,15 @@ func TestMemorySections(t *testing.T) {
 			if strings.HasPrefix(source.ID, "userRules:memory:recall:") {
 				recalls++
 			}
-			limit := memory.MaxRecallBodyChars + 700
+			// 召回块会两次展示记忆文件的绝对路径（截断提示与 file 行）；macOS 临时目录路径很长，
+			// 这里按路径长度折算固定开销，正文 1500 字上限不变。
+			// 实现返回的是文件解析符号链接后的真实路径（Windows 下 8.3 短路径会展开）。
+			samplePath := filepath.Join(project, ".tnt", "memory", "memory-000.md")
+			if resolved, err := filepath.EvalSymlinks(samplePath); err == nil {
+				samplePath = resolved
+			}
+			pathOverhead := 2 * len(samplePath)
+			limit := memory.MaxRecallBodyChars + 500 + pathOverhead
 			if strings.HasSuffix(source.ID, ":index") {
 				limit = memory.MaxIndexChars
 			}

@@ -76,10 +76,14 @@ func fileURLToPath(raw string) (string, error) {
 	}
 	pathValue := parsed.Path
 	if runtime.GOOS == "windows" {
-		if len(pathValue) >= 3 && pathValue[0] == '/' && pathValue[2] == ':' {
-			pathValue = pathValue[1:]
+		// 兼容 file://C:/... 这种把盘符写进 host 的 URI。
+		if len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+			pathValue = parsed.Host + pathValue
 		}
-		pathValue = strings.ReplaceAll(pathValue, "/", "\\")
+		if len(pathValue) >= 3 && pathValue[0] == '/' && pathValue[2] == ':' {
+			pathValue = strings.ReplaceAll(pathValue[1:], "/", "\\")
+		}
+		// 无盘符的 POSIX 路径保持原样，不把 /home/... 变成 \home\...。
 	}
 	return pathValue, nil
 }
@@ -319,16 +323,7 @@ func runTerminalCommandStreaming(
 	exitCh := make(chan int, 1)
 	go func() {
 		waitErr := cmd.Wait()
-		code := 0
-		if waitErr != nil {
-			var exitErr *exec.ExitError
-			if errors.As(waitErr, &exitErr) {
-				code = exitErr.ExitCode()
-			} else {
-				code = -1
-			}
-		}
-		exitCh <- code
+		exitCh <- terminalExitCode(waitErr)
 		close(handle.done)
 		handle.markExited()
 	}()
@@ -462,6 +457,24 @@ func runTerminalCommandStreaming(
 	return []core.ContextItem{terminalItem(currentOutput(), fmt.Sprintf("Command failed with exit code %d", code))}, nil
 }
 
+// terminalExitCode 把退出错误转成 shell 约定退出码：被信号终止时补 128+signal，
+// 避免把 SIGTERM 等信号退出报成 -1。
+func terminalExitCode(waitErr error) int {
+	if waitErr == nil {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if !errors.As(waitErr, &exitErr) {
+		return -1
+	}
+	if exitErr.ProcessState != nil {
+		if status, ok := exitErr.ProcessState.Sys().(syscall.WaitStatus); ok && status.Signaled() {
+			return 128 + int(status.Signal())
+		}
+	}
+	return exitErr.ExitCode()
+}
+
 func cleanupTracking(toolCallID string) {
 	if toolCallID == "" {
 		return
@@ -531,16 +544,7 @@ func runTerminalCommandNonStreaming(
 	exitCh := make(chan int, 1)
 	go func() {
 		waitErr := cmd.Wait()
-		code := 0
-		if waitErr != nil {
-			var exitErr *exec.ExitError
-			if errors.As(waitErr, &exitErr) {
-				code = exitErr.ExitCode()
-			} else {
-				code = -1
-			}
-		}
-		exitCh <- code
+		exitCh <- terminalExitCode(waitErr)
 		close(handle.done)
 		handle.markExited()
 	}()

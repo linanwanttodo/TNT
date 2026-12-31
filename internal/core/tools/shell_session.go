@@ -323,7 +323,7 @@ func (s *ShellSession) ensureChild() *exec.Cmd {
 	args := shellArguments(shell)
 	cwd := s.cwd
 	var env []string
-	detached := runtime.GOOS != "win32"
+	detached := runtime.GOOS != "windows"
 	var notice *string
 	if s.transport != nil {
 		spec := s.transport.Spawn(cwd)
@@ -381,9 +381,15 @@ func (s *ShellSession) ensureChild() *exec.Cmd {
 	child := cmd
 	s.mu.Unlock()
 
-	go s.readOutput(child, stdout)
+	readDone := make(chan struct{})
+	go func() {
+		s.readOutput(child, stdout)
+		close(readDone)
+	}()
 	go func() {
 		err := cmd.Wait()
+		// 先等读循环排空管道，避免连接中断时丢掉已输出的最后一段内容。
+		<-readDone
 		s.mu.Lock()
 		if s.child == child {
 			s.child = nil
@@ -1236,7 +1242,7 @@ func ShouldUseShellSession() bool {
 	if provider := currentShellSessionProvider(); provider != nil && provider() != nil {
 		return true
 	}
-	return runtime.GOOS != "win32"
+	return runtime.GOOS != "windows"
 }
 
 // DisposeShellSessions 关闭所有会话 shell。

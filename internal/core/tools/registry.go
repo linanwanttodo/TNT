@@ -100,9 +100,8 @@ func workspaceTools() []Tool {
 func GetAllAvailableTools(ctx context.Context, isHeadless bool, canDelegate bool) ([]Tool, error) {
 	tools := append(append([]Tool{}, baseBuiltinTools()...), workspaceTools()...)
 
-	if CheckIfRipgrepIsInstalled() {
-		tools = append(tools, builtinSearchTools()...)
-	}
+	// 原生 Search/Glob 实现已就绪，不再依赖外部 ripgrep 才暴露搜索工具。
+	tools = append(tools, builtinSearchTools()...)
 
 	if getAgentIDFromArgs() != "" {
 		tools = append(tools, reportFailureTool, *statusTool)

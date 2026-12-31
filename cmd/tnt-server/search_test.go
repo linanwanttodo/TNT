@@ -15,7 +15,7 @@ import (
 // newSearchTestMux 创建带种子会话 Hub 与搜索路由的测试复用器。
 func newSearchTestMux(t *testing.T) *http.ServeMux {
 	t.Helper()
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
 	prev := activeHub()

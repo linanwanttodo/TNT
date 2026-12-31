@@ -1078,8 +1078,9 @@ func (c *MCPConnection) ResolveCommandForPlatform(ctx context.Context, originalC
 }
 
 func resolveCommandForPlatformFor(goos, remoteName, originalCommand string, originalArgs []string) (string, []string) {
-	isWindowsHostWithWslRemote := goos == "win32" && remoteName == "wsl"
-	if goos != "win32" || isWindowsHostWithWslRemote {
+	isWindows := goos == "windows" || goos == "win32"
+	isWindowsHostWithWslRemote := isWindows && remoteName == "wsl"
+	if !isWindows || isWindowsHostWithWslRemote {
 		return originalCommand, originalArgs
 	}
 	isBatch := false
@@ -1166,7 +1167,7 @@ func (c *MCPConnection) constructStdioTransport(ctx context.Context) (MCPTranspo
 				remoteName = info.RemoteName
 			}
 		}
-		if runtime.GOOS != "win32" || remoteName == "wsl" {
+		if runtime.GOOS != "windows" || remoteName == "wsl" {
 			if shellPath := util.GetEnvPathFromUserShell(remoteName); shellPath != nil && *shellPath != "" && *shellPath != pathValue {
 				env["PATH"] = *shellPath
 			}

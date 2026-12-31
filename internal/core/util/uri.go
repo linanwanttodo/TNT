@@ -51,6 +51,10 @@ func decodeURIComponent(s string) string {
 }
 
 func parseURI(raw string) (scheme, uriPath string, err error) {
+	// Windows 本地路径（C:\... 或 C:/...）按 file URI 处理，避免被解析成 scheme "c"。
+	if len(raw) >= 2 && raw[1] == ':' && (len(raw) == 2 || raw[2] == '\\' || raw[2] == '/') {
+		return "file", "/" + strings.ReplaceAll(raw, "\\", "/"), nil
+	}
 	parsed, parseErr := url.Parse(raw)
 	if parseErr != nil {
 		return "", "", parseErr

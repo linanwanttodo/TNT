@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/retrieval"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -54,6 +55,8 @@ func TestHandleIndex(t *testing.T) {
 	t.Setenv("USERPROFILE", globalDir)
 	previousLocale := i18n.GetLocale()
 	t.Cleanup(func() { i18n.SetLocale(previousLocale) })
+	// 关闭索引 SQLite 连接，避免 Windows 上临时目录删除时文件仍被占用。
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 
 	workspace := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(workspace, "src"), 0o755); err != nil {

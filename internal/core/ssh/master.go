@@ -60,7 +60,7 @@ var (
 
 // SupportsControlMaster 报告该平台能否复用 SSH 连接（Windows 不支持）。
 func SupportsControlMaster(platform string) bool {
-	return platform != "win32"
+	return platform != "win32" && platform != "windows"
 }
 
 // ValidateDestination 校验 ssh 目标：任何看起来像选项或能夹带控制字符的值
@@ -114,6 +114,10 @@ func SocketDirCandidates(env map[string]string, uid int) []string {
 	}
 	dirs = append(dirs, filepath.Join(tntHome, "run", "ssh"))
 	dirs = append(dirs, filepath.Join(os.TempDir(), "tnt-ssh-"+strconv.Itoa(uid)))
+	// macOS 的 TMPDIR 很长，常常超出 sun_path 预算；/tmp 是系统提供的短路径兜底。
+	if runtime.GOOS != "windows" {
+		dirs = append(dirs, filepath.Join("/tmp", "tnt-ssh-"+strconv.Itoa(uid)))
+	}
 	return dirs
 }
 

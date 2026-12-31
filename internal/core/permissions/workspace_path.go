@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -38,6 +39,12 @@ func resolveWithin(root, candidate string) (string, error) {
 func resolvePathFrom(base, target string) string {
 	if filepath.IsAbs(target) {
 		return filepath.Clean(target)
+	}
+	// Windows 上以 / 或 \ 开头的路径没有盘符、IsAbs 为 false，但语义是当前盘根路径。
+	if runtime.GOOS == "windows" && (strings.HasPrefix(target, "/") || strings.HasPrefix(target, `\`)) {
+		if abs, err := filepath.Abs(filepath.Clean(target)); err == nil {
+			return abs
+		}
 	}
 	return filepath.Clean(filepath.Join(base, target))
 }
@@ -159,7 +166,15 @@ func (b *WorkspaceBoundary) IsWithin(filePath any, root string) bool {
 		roots = b.Roots()
 	}
 	for _, candidate := range roots {
-		if resolved == candidate || strings.HasPrefix(resolved, candidate+string(filepath.Separator)) {
+		// 根目录也要解析到真实路径，否则 Windows 8.3 短路径（RUNNER~1）与解析后的长路径对不上。
+		candidate = resolveExistingPrefix(candidate, 0)
+		within := resolved == candidate || strings.HasPrefix(resolved, candidate+string(filepath.Separator))
+		if !within && runtime.GOOS == "windows" {
+			lowerResolved := strings.ToLower(resolved)
+			lowerCandidate := strings.ToLower(candidate)
+			within = lowerResolved == lowerCandidate || strings.HasPrefix(lowerResolved, lowerCandidate+string(filepath.Separator))
+		}
+		if within {
 			return true
 		}
 	}

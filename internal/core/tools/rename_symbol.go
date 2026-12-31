@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"unicode/utf16"
@@ -226,6 +227,10 @@ func renameFileURItoPath(uri string) (string, error) {
 		return "", fmt.Errorf("unsupported URI scheme %q", parsed.Scheme)
 	}
 	if parsed.Host != "" && parsed.Host != "localhost" {
+		// file://C:/... 的 host 是盘符，需要拼回路径。
+		if runtime.GOOS == "windows" && len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+			return filepath.FromSlash(parsed.Host + parsed.Path), nil
+		}
 		return "", fmt.Errorf("file URI points at host %q", parsed.Host)
 	}
 	return filepath.FromSlash(parsed.Path), nil

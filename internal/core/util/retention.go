@@ -17,7 +17,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -338,15 +337,7 @@ func parseTimeMs(value any) (int64, bool) {
 }
 
 func pidAlive(pid int) bool {
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	if err == nil {
-		return true
-	}
-	return errors.Is(err, syscall.EPERM) || strings.Contains(strings.ToLower(err.Error()), "operation not permitted")
+	return pidAlivePlatform(pid)
 }
 
 func leaseHeld(sessionDir string, now, activeWindowMs int64) bool {

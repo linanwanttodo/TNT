@@ -5,6 +5,7 @@ package fetch
 
 import (
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/packages/config_types"
@@ -63,6 +64,11 @@ func TestGetProxyFromEnv(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			// Windows 环境变量名大小写不敏感，HTTPS_PROXY 与 https_proxy 会相互覆盖，
+			// 无法构造“大小写同时存在”的场景。
+			if runtime.GOOS == "windows" && len(tc.env) > 1 {
+				t.Skip("Windows 环境变量大小写不敏感，跳过同名变量优先级用例")
+			}
 			for _, k := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy"} {
 				os.Unsetenv(k)
 			}
@@ -127,13 +133,19 @@ func TestShouldBypassProxy(t *testing.T) {
 	}
 
 	os.Setenv("NO_PROXY", "")
-	os.Setenv("no_proxy", "example.com")
+	if runtime.GOOS != "windows" {
+		os.Setenv("no_proxy", "example.com")
+	} else {
+		os.Setenv("NO_PROXY", "example.com")
+	}
 	if !ShouldBypassProxy("example.com", nil) {
 		t.Error("lowercase no_proxy not honored")
 	}
 
 	os.Setenv("NO_PROXY", "*.example.com")
-	os.Setenv("no_proxy", "")
+	if runtime.GOOS != "windows" {
+		os.Setenv("no_proxy", "")
+	}
 	if !ShouldBypassProxy("sub.example.com", nil) || ShouldBypassProxy("example.com", nil) || ShouldBypassProxy("different.com", nil) {
 		t.Error("wildcard matching failed")
 	}

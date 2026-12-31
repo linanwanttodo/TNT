@@ -181,15 +181,12 @@ func TestT247ComposedToolSurface(t *testing.T) {
 
 	t.Run("accounts for every built-in name under some shipped configuration", func(t *testing.T) {
 		union := t247OfferedByConfigs(t, shippedConfigs)
-		ripgrep := tools.CheckIfRipgrepIsInstalled()
 		expected := []string{}
 		for _, name := range allNames {
 			if _, absent := t247UnexposedReasons[name]; absent {
 				continue
 			}
-			if !ripgrep && (name == "Search" || name == "Glob" || name == "AstSearch") {
-				continue
-			}
+			// Search/Glob/AstSearch 走原生后端，任何机器上都应暴露。
 			expected = append(expected, name)
 		}
 		if len(allNames) < 30 {

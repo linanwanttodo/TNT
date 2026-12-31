@@ -6,7 +6,6 @@ package util
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -81,22 +80,14 @@ func ToMarkDown(history []core.ChatMessage, timeArg ...time.Time) string {
 }
 
 func fileURLToLocalPath(fileURL string) (string, error) {
-	parsed, err := url.Parse(fileURL)
-	if err != nil {
-		return "", err
-	}
-	if parsed.Scheme == "" {
+	if !strings.HasPrefix(fileURL, "file://") {
 		return fileURL, nil
 	}
-	return filepath.FromSlash(parsed.Path), nil
+	return LocalPathOrUriToPath(fileURL), nil
 }
 
 func localPathToFileURL(localPath string) string {
-	absolute, err := filepath.Abs(localPath)
-	if err != nil {
-		absolute = localPath
-	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
+	return LocalPathToUri(localPath)
 }
 
 // ShareSession 把历史写入 <outputDir>/<时间戳>_session.md 并通过 IDE 打开；返回文件 URL。

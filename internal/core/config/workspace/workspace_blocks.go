@@ -10,7 +10,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -302,11 +301,7 @@ func localPathToURI(path string) string {
 	if strings.HasPrefix(path, "file://") {
 		return path
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		abs = path
-	}
-	return "file://" + filepath.ToSlash(abs)
+	return util.LocalPathToUri(path)
 }
 
 // parseConfigYamlBlock 与 getBlockType 是测试用到的 config-yaml 帮助函数的最小实现。

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 type skillsMockIDE struct {
@@ -19,20 +20,20 @@ type skillsMockIDE struct {
 }
 
 func (m *skillsMockIDE) GetWorkspaceDirs(ctx context.Context) ([]string, error) {
-	return []string{"file://" + m.root}, nil
+	return []string{util.LocalPathToUri(m.root)}, nil
 }
 
 func (m *skillsMockIDE) FileExists(ctx context.Context, uri string) (bool, error) {
-	return strings.HasPrefix(uri, "file://"+m.root), nil
+	return strings.HasPrefix(uri, util.LocalPathToUri(m.root)), nil
 }
 
 func (m *skillsMockIDE) ReadFile(ctx context.Context, uri string) (string, error) {
-	data, err := os.ReadFile(strings.TrimPrefix(uri, "file://"))
+	data, err := os.ReadFile(util.LocalPathOrUriToPath(uri))
 	return string(data), err
 }
 
 func (m *skillsMockIDE) ListDir(ctx context.Context, dirURI string) ([][2]any, error) {
-	dir := strings.TrimPrefix(dirURI, "file://")
+	dir := util.LocalPathOrUriToPath(dirURI)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err

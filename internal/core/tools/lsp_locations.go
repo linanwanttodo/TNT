@@ -43,11 +43,14 @@ func DescribeLSPURI(uri string) string {
 // lspFileURIToRelPath 把 file:// URI 转成相对当前工作区的路径；不在工作区内或
 // 无法转换时返回空串。
 func lspFileURIToRelPath(uri string) string {
-	parsed, err := url.Parse(uri)
-	if err != nil || parsed.Host != "" && parsed.Host != "localhost" {
+	local := util.LocalPathOrUriToPath(uri)
+	if local == "" || local == uri {
 		return ""
 	}
-	local := filepath.FromSlash(parsed.Path)
+	// 工作区根已解析符号链接；URI 里的路径也要解析后再比较（macOS /var → /private/var）。
+	if resolved, resolveErr := filepath.EvalSymlinks(local); resolveErr == nil {
+		local = resolved
+	}
 	relative, err := filepath.Rel(workspaceRoot(), local)
 	if err != nil || relative == "" || strings.HasPrefix(relative, "..") {
 		return ""

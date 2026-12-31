@@ -49,7 +49,7 @@ func TestPlanQuotaLimits(t *testing.T) {
 // TestQuotaEndpointAndAdminPlan 验证 /api/quota 返回当日用量与上限，管理员接口可切换套餐并同步配额。
 func TestQuotaEndpointAndAdminPlan(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	email := "quota-endpoint@example.com"
 	u := seedTestUser(email, "password123")
 	defer dropTestUser(email)
@@ -126,7 +126,7 @@ func TestQuotaEndpointAndAdminPlan(t *testing.T) {
 // TestHubQuotaEnforcement 验证 createSession 与 sendMessage 在配额超限时返回明确的 JSON-RPC 错误。
 func TestHubQuotaEnforcement(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	email := "quota-ws@example.com"
 	u := seedTestUser(email, "password123")

@@ -32,7 +32,7 @@ func testRequest(t *testing.T, handler http.Handler, method, path, body, bearer 
 // TestTelemetryBatchHandler 验证遥测批次的白名单过滤、非法方法拒绝与关闭开关。
 func TestTelemetryBatchHandler(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 
 	body := `{
 		"installationId": "inst-1",
@@ -110,7 +110,7 @@ func TestTelemetryBatchHandler(t *testing.T) {
 // TestAdminRoutesSmoke 验证管理后台登录、鉴权、用户列表、页面、遥测开关与版本接口可用。
 func TestAdminRoutesSmoke(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_ADMIN_TOKEN", "test-admin-token")
 
 	mux := http.NewServeMux()

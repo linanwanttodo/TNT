@@ -76,7 +76,7 @@ func TestPasswordHashing(t *testing.T) {
 // TestResetTokenExpiry 验证过期重置令牌被拒绝、有效令牌可修改密码且一次性失效。
 func TestResetTokenExpiry(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	email := "reset-expiry@example.com"
 	seedTestUser(email, "oldpass123")
 	defer dropTestUser(email)
@@ -148,7 +148,7 @@ func TestResetTokenExpiry(t *testing.T) {
 // TestVerifyEmailFlow 验证邮箱验证令牌的签发、使用、防重放以及 /api/me 返回已认证状态。
 func TestVerifyEmailFlow(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	email := "verify@example.com"
 	seedTestUser(email, "pass1234")
 	defer dropTestUser(email)
@@ -201,7 +201,7 @@ func TestVerifyEmailFlow(t *testing.T) {
 // TestUsageFromTelemetry 验证从遥测记录聚合 token 用量、按日统计、模型排行与费用计算。
 func TestUsageFromTelemetry(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	// 写入两条遥测记录：仅统计指定安装标识的条目。
 	lines := strings.Join([]string{
 		`{"installationId":"inst-a","entries":[{"modelId":"m1","tokensIn":600000,"tokensOut":400000,"day":"2026-12-25"},{"modelId":"m2","tokensIn":100000,"tokensOut":50000,"day":"2026-12-26"}]}`,
@@ -234,7 +234,7 @@ func TestUsageFromTelemetry(t *testing.T) {
 // TestAccountRoutesIntegration 串联测试注册、忘记密码、重置、登录以及旧会话失效的完整账号流程。
 func TestAccountRoutesIntegration(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	email := "integration@example.com"
 	defer dropTestUser(email)
 

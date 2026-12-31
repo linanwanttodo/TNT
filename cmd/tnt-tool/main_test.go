@@ -90,11 +90,12 @@ func TestBackupRestore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("打开恢复后的数据库失败: %v", err)
 	}
-	defer db.Close()
 	users, err := db.ListUsers()
 	if err != nil {
 		t.Fatalf("读取恢复后的用户失败: %v", err)
 	}
+	// Windows 上必须先关闭 SQLite 句柄，后面 -force 恢复才能重命名旧数据目录。
+	_ = db.Close()
 	if len(users) != 2 || users[0].Email != "alice@example.com" || users[1].Email != "bob@example.com" {
 		t.Fatalf("恢复后的用户不符合预期: %+v", users)
 	}

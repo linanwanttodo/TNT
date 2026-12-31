@@ -48,7 +48,7 @@ func TestOnboardingConfigFlagHandling(t *testing.T) {
 		if err == nil {
 			t.Fatal("expected an error for a missing config file")
 		}
-		pattern := regexp.MustCompile(`Failed to load config from ".*non-existent\.yaml": .*(ENOENT|no such file)`)
+		pattern := regexp.MustCompile(`Failed to load config from ".*non-existent\.yaml": .*(ENOENT|no such file|The system cannot find the file)`)
 		if !pattern.MatchString(err.Error()) {
 			t.Fatalf("error %q does not match expected message", err.Error())
 		}

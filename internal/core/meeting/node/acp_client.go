@@ -160,7 +160,7 @@ func (c *AcpClient) Connect() (map[string]any, error) {
 	command := c.options.Command
 	args := c.options.Args
 	cwd := c.options.Cwd
-	if runtime.GOOS == "win32" && (strings.HasSuffix(strings.ToLower(command), ".cmd") || strings.HasSuffix(strings.ToLower(command), ".bat")) {
+	if runtime.GOOS == "windows" && (strings.HasSuffix(strings.ToLower(command), ".cmd") || strings.HasSuffix(strings.ToLower(command), ".bat")) {
 		// 安全地启动批处理 shim 需要本客户端未实现的 cmd.exe 引号规则；宁可显式失败。
 		return nil, fmt.Errorf("Kernel command %q is a Windows batch shim, which meeting members do not launch. Point the kernel at the real executable.", command)
 	}

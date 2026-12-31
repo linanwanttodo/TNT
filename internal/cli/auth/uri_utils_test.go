@@ -53,8 +53,9 @@ func TestURIToPath(t *testing.T) {
 		exact    string
 	}{
 		{"unix file URI", "file:///home/user/documents/file.txt", runtime.GOOS == "windows", []string{"file.txt"}, "/home/user/documents/file.txt"},
-		{"encoded spaces", "file:///home/user/my%20documents/file%20with%20spaces.txt", false, []string{"my documents", "file with spaces.txt"}, ""},
-		{"unicode", "file:///home/user/%E6%96%87%E6%A1%A3/%E6%96%87%E4%BB%B6.txt", false, []string{"文档", "文件.txt"}, ""},
+		// Windows 的 fileURLToPath 拒绝无盘符的 Unix 路径，与原 TS 测试“结果为 nil 时跳过断言”一致。
+		{"encoded spaces", "file:///home/user/my%20documents/file%20with%20spaces.txt", runtime.GOOS == "windows", []string{"my documents", "file with spaces.txt"}, ""},
+		{"unicode", "file:///home/user/%E6%96%87%E6%A1%A3/%E6%96%87%E4%BB%B6.txt", runtime.GOOS == "windows", []string{"文档", "文件.txt"}, ""},
 		{"non-file URI", "http://example.com/file.txt", true, nil, ""},
 		{"empty URI", "", true, nil, ""},
 		{"root URI", "file:///", runtime.GOOS == "windows", nil, "/"},

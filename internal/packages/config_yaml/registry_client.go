@@ -104,7 +104,12 @@ func fileURLToPath(fileURL string) (string, error) {
 	}
 	path := parsed.Path
 	if parsed.Host != "" && parsed.Host != "localhost" {
-		path = "//" + parsed.Host + path
+		// file://C:/... 的 host 是盘符，需要拼回路径。
+		if runtime.GOOS == "windows" && len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+			path = parsed.Host + path
+		} else {
+			path = "//" + parsed.Host + path
+		}
 	}
 	if runtime.GOOS == "windows" && len(path) >= 3 && path[0] == '/' && path[2] == ':' {
 		path = path[1:]

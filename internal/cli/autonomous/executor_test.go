@@ -164,10 +164,22 @@ process.stdout.write(JSON.stringify({
 		if !host.Start() {
 			t.Fatal("host.Start() = false")
 		}
-		time.Sleep(400 * time.Millisecond)
+		ranFile := filepath.Join(workspace, "ran.txt")
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			recorded := goalStore.GetGoal(goal.ID)
+			if _, statErr := os.Stat(ranFile); statErr == nil && recorded != nil &&
+				recorded.Spent.Runs == 1 && len(goalStore.ListReports(goal.ID)) == 1 {
+				break
+			}
+			if time.Now().After(deadline) {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
 		host.Stop()
 
-		content, err := os.ReadFile(filepath.Join(workspace, "ran.txt"))
+		content, err := os.ReadFile(ranFile)
 		if err != nil || string(content) != goal.ID {
 			t.Fatalf("ran.txt = %q err=%v", content, err)
 		}

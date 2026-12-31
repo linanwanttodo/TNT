@@ -42,7 +42,7 @@ func setupShellSession(t *testing.T, remoteCwd string) (*tools.ShellSession, *Ss
 }
 
 func TestSSHPersistentShellKeepsCwd(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SSH persistent shell tests skipped on win32")
 	}
 	session, master, fake, remoteCwd := setupShellSession(t, "")
@@ -81,7 +81,7 @@ func TestSSHPersistentShellKeepsCwd(t *testing.T) {
 }
 
 func TestSSHPersistentShellReportsLostConnectionAndRestoresCwd(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SSH persistent shell tests skipped on win32")
 	}
 	session, _, fake, remoteCwd := setupShellSession(t, "")
@@ -129,7 +129,7 @@ func TestSSHPersistentShellReportsLostConnectionAndRestoresCwd(t *testing.T) {
 }
 
 func TestSSHPersistentShellSurfacesFailedReconnect(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SSH persistent shell tests skipped on win32")
 	}
 	session, master, _, _ := setupShellSession(t, "")

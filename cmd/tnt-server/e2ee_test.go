@@ -10,7 +10,7 @@ import (
 
 // TestE2eeHandshakeDemoEndpoint 验证握手演示接口返回的回声、公钥、字节统计与错误处理。
 func TestE2eeHandshakeDemoEndpoint(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	mux := http.NewServeMux()
 	registerE2eeRoutes(mux)
 
@@ -78,7 +78,7 @@ func TestE2eeHandshakeDemoEndpoint(t *testing.T) {
 
 // TestPairingKeyExchange 验证配对码申请、设备认领、设备列表与配对状态查询中的密钥交换信息。
 func TestPairingKeyExchange(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	mux := http.NewServeMux()
 	registerPairingRoutes(mux)
 

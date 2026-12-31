@@ -94,7 +94,7 @@ func NoRecorderError(platform string) error {
 	case platform == "linux":
 		return errors.New("No audio recorder found. Install one to use voice input: parecord (pulseaudio-utils), arecord (alsa-utils), sox, or ffmpeg.")
 	case platform == "darwin":
-		return NoRecorderError(runtime.GOOS)
+		return errors.New("No audio recorder found. Install one to use voice input: sox or ffmpeg (brew install sox ffmpeg).")
 	default:
 		return errors.New("No audio recorder found. Install ffmpeg to use voice input.")
 	}

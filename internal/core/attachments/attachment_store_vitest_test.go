@@ -22,6 +22,10 @@ import (
 func setupAttachmentRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
+	// macOS 临时目录经 /var 符号链接，模块返回解析后的真实路径；测试 fixture 也用真实路径比较。
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
 	t.Setenv("TNT_ATTACHMENTS_DIR", root)
 	SetAttachmentWorkspaceRoots(nil)
 	return root
@@ -233,6 +237,10 @@ func TestAttachmentStoreRefForPath(t *testing.T) {
 	filePath := filepath.Join(root, "notes.md")
 	if err := os.WriteFile(filePath, []byte("# hi"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	// 实现会解析符号链接/Windows 短路径，fixture 也取真实路径比较。
+	if real, err := filepath.EvalSymlinks(filePath); err == nil {
+		filePath = real
 	}
 	before := len(storedFiles(root))
 

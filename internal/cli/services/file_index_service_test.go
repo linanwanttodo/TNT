@@ -40,7 +40,8 @@ func filePaths(items []coreservices.FileItem) []string {
 
 func containsPath(paths []string, want string) bool {
 	for _, path := range paths {
-		if path == want {
+		// 展示路径统一用正斜杠；Windows 上 filepath.Join 生成的是反斜杠。
+		if path == want || filepath.ToSlash(path) == filepath.ToSlash(want) {
 			return true
 		}
 	}

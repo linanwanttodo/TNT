@@ -38,6 +38,8 @@ func TestPromptLogicInvariants(t *testing.T) {
 		"---\nalwaysApply: true\n---\nMARKDOWN-RULE-BODY\n")
 
 	t.Setenv("HOME", home)
+	// Windows 上 os.UserHomeDir 读取 USERPROFILE。
+	t.Setenv("USERPROFILE", home)
 	t.Setenv("TNT_GLOBAL_DIR", home)
 	t.Chdir(tmp)
 	utils.SetMemoryEnabled(false)

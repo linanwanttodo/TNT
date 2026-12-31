@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/packages/config_types"
@@ -156,7 +157,8 @@ func TestSSLCertificateHandling(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(opts.CA) == 0 {
+		// Windows 没有可读的 PEM 系统证书包文件，只在类 Unix 断言系统证书列表非空。
+		if runtime.GOOS != "windows" && len(opts.CA) == 0 {
 			t.Error("should still contain system certs")
 		}
 

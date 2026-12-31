@@ -10,12 +10,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	_ "github.com/linanwanttodo/TNT/internal/core/indexing/chunk"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // fakeLanceTable 是内存向量表，按欧氏距离返回最近的行。
@@ -162,7 +162,7 @@ func TestLanceDbIndexNearestChunk(t *testing.T) {
 	t.Cleanup(func() { indexing.RegisterLanceDBBackend(nil) })
 
 	idx, err := indexing.CreateLanceDbIndex(fakeProvider{}, func(filepath string) (string, error) {
-		data, err := os.ReadFile(strings.TrimPrefix(filepath, "file://"))
+		data, err := os.ReadFile(util.LocalPathOrUriToPath(filepath))
 		return string(data), err
 	})
 	if err != nil {
@@ -172,12 +172,12 @@ func TestLanceDbIndexNearestChunk(t *testing.T) {
 		t.Fatal("expected non-nil index")
 	}
 	tag := core.IndexTag{
-		BranchAndDir: core.BranchAndDir{Branch: "main", Directory: "file://" + workspace},
+		BranchAndDir: core.BranchAndDir{Branch: "main", Directory: util.LocalPathToUri(workspace)},
 		ArtifactID:   idx.ArtifactID(),
 	}
 	items := []indexing.PathAndCacheKey{
-		{Path: "file://" + alphaFile, CacheKey: "cache-alpha.ts"},
-		{Path: "file://" + betaFile, CacheKey: "cache-beta.ts"},
+		{Path: util.LocalPathToUri(alphaFile), CacheKey: "cache-alpha.ts"},
+		{Path: util.LocalPathToUri(betaFile), CacheKey: "cache-beta.ts"},
 	}
 	ctx := context.Background()
 	for update := range idx.Update(ctx, tag, indexing.RefreshIndexResults{Compute: items}, func(context.Context, []indexing.PathAndCacheKey, indexing.IndexResultType) error { return nil }, nil) {
@@ -196,14 +196,14 @@ func TestLanceDbIndexNearestChunk(t *testing.T) {
 	if err != nil {
 		t.Fatalf("retrieve alpha: %v", err)
 	}
-	if len(alphaHits) == 0 || alphaHits[0].Filepath != "file://"+alphaFile {
+	if len(alphaHits) == 0 || alphaHits[0].Filepath != util.LocalPathToUri(alphaFile) {
 		t.Fatalf("alpha hits: %+v", alphaHits)
 	}
 	betaHits, err := idx.Retrieve(ctx, "betaTopic", 1, []core.BranchAndDir{tag.BranchAndDir}, "")
 	if err != nil {
 		t.Fatalf("retrieve beta: %v", err)
 	}
-	if len(betaHits) == 0 || betaHits[0].Filepath != "file://"+betaFile {
+	if len(betaHits) == 0 || betaHits[0].Filepath != util.LocalPathToUri(betaFile) {
 		t.Fatalf("beta hits: %+v", betaHits)
 	}
 }

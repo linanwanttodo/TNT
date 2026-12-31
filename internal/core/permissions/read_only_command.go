@@ -750,7 +750,8 @@ func IsReadOnlyCommand(command any) bool {
 	}
 	programToken := tokens[index]
 	if strings.Contains(programToken, "/") {
-		if _, ok := trustedProgramDirs[filepath.Dir(programToken)]; !ok {
+		// Windows 上 filepath.Dir 会把分隔符归一成反斜杠，用 ToSlash 对齐白名单。
+		if _, ok := trustedProgramDirs[filepath.ToSlash(filepath.Dir(programToken))]; !ok {
 			return false
 		}
 	}

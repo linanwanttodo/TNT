@@ -12,6 +12,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/indexing/chunk"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 type hybridProvider struct{}
@@ -58,9 +59,9 @@ func seedHybridCorpus(t *testing.T) hybridCorpus {
 	if err := os.WriteFile(betaFile, []byte(betaContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	alphaURI := "file://" + alphaFile
-	betaURI := "file://" + betaFile
-	dirURI := "file://" + workspace
+	alphaURI := util.LocalPathToUri(alphaFile)
+	betaURI := util.LocalPathToUri(betaFile)
+	dirURI := util.LocalPathToUri(workspace)
 
 	db, err := indexing.SqliteDb.Get(ctx)
 	if err != nil {
@@ -121,7 +122,7 @@ func seedHybridCorpus(t *testing.T) hybridCorpus {
 	}
 
 	vector, err := indexing.CreateLanceDbIndex(hybridProvider{}, func(filepath string) (string, error) {
-		data, err := os.ReadFile(strings.TrimPrefix(filepath, "file://"))
+		data, err := os.ReadFile(util.LocalPathOrUriToPath(filepath))
 		return string(data), err
 	})
 	if err != nil {
@@ -288,9 +289,9 @@ func TestIncrementalRefreshRechunksStaleFile(t *testing.T) {
 	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 
 	file := filepath.Join(workspace, "stale.ts")
-	uri := "file://" + file
+	uri := util.LocalPathToUri(file)
 	readFile := func(p string) (string, error) {
-		data, err := os.ReadFile(strings.TrimPrefix(p, "file://"))
+		data, err := os.ReadFile(util.LocalPathOrUriToPath(p))
 		return string(data), err
 	}
 	if err := os.WriteFile(file, []byte("export const staleMarker = 1;\n"), 0o644); err != nil {
@@ -298,7 +299,7 @@ func TestIncrementalRefreshRechunksStaleFile(t *testing.T) {
 	}
 	chunkIndex := chunk.NewChunkCodebaseIndex(readFile, 500)
 	tag := core.IndexTag{
-		BranchAndDir: core.BranchAndDir{Directory: "file://" + workspace, Branch: "main"},
+		BranchAndDir: core.BranchAndDir{Directory: util.LocalPathToUri(workspace), Branch: "main"},
 		ArtifactID:   chunkIndex.ArtifactID(),
 	}
 

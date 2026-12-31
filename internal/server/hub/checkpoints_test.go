@@ -88,7 +88,7 @@ func TestCheckpointRewindRestoresGitWorkspace(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", dataDir)
 	t.Setenv("BAREZEN_WORKSPACE_DIR", ws)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 
 	// 记录广播事件，用于断言 chat/turnRewound。
 	var events []protocol.Event
@@ -175,7 +175,7 @@ func TestCheckpointRewindWithoutGit(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", dataDir)
 	t.Setenv("BAREZEN_WORKSPACE_DIR", ws)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 
 	s := h.createSessionRecord("no git", ws, "", "", "")
 	h.finishTurnDuration(s.ID, "turn-1", "reply", 0)
@@ -208,7 +208,7 @@ func TestCheckpointsHTTPEndpoint(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_WORKSPACE_DIR", ws)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 
 	s := h.createSessionRecord("http", ws, "", "", "")
 	h.finishTurnDuration(s.ID, "turn-1", "reply", 0)

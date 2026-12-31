@@ -186,7 +186,8 @@ func (h *aeHarness) pendingOf(sessionID string) []string {
 
 func aeWaitFor(t *testing.T, check func() bool, label string) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	// 工作区隔离要起 git worktree，慢速 CI（尤其 macOS）上留足时间。
+	deadline := time.Now().Add(10 * time.Second)
 	for !check() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", label)
@@ -497,13 +498,18 @@ func TestAsyncSubagentRuntime(t *testing.T) {
 
 	t.Run("resumes the same persisted child session with a follow-up", func(t *testing.T) {
 		h := newAEHarness(t)
-		var secondHistory []string
+		secondHistoryCh := make(chan []string, 1)
 		h.setTurn(func(ctx context.Context, request subagent.AgentTurnRequest) error {
 			if h.turnCount() == 2 {
+				history := []string{}
 				for _, item := range request.ChatHistory.GetHistory() {
 					if text, ok := item.Message.Content.(string); ok {
-						secondHistory = append(secondHistory, item.Message.Role+":"+text)
+						history = append(history, item.Message.Role+":"+text)
 					}
+				}
+				select {
+				case secondHistoryCh <- history:
+				default:
 				}
 			}
 			request.ChatHistory.AddAssistantMessage("done", nil, nil, "")
@@ -526,7 +532,12 @@ func TestAsyncSubagentRuntime(t *testing.T) {
 		}); resumed == nil {
 			t.Fatal("resume = nil")
 		}
-		aeWaitFor(t, func() bool { return h.turnCount() >= 2 }, "second turn")
+		var secondHistory []string
+		select {
+		case secondHistory = <-secondHistoryCh:
+		case <-time.After(5 * time.Second):
+			t.Fatal("timed out waiting for second turn history")
+		}
 		want := []string{"user:inspect the repo", "assistant:done", "user:check the tests too"}
 		if strings.Join(secondHistory, "|") != strings.Join(want, "|") {
 			t.Fatalf("second history = %v, want %v", secondHistory, want)

@@ -29,7 +29,7 @@ func resetShuttingDown(t *testing.T) {
 
 // TestShutdownRejectsNewWebSocket 验证进入关闭流程后 /ws 直接返回 503 且拒绝升级。
 func TestShutdownRejectsNewWebSocket(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_REQUIRE_AUTH", "")
 	resetShuttingDown(t)
 
@@ -66,7 +66,7 @@ func newTestServer(t *testing.T) *http.Server {
 
 // TestShutdownGracefullyDrainsActiveTurns 验证优雅退出会等待进行中的回合自然结束并关闭存储。
 func TestShutdownGracefullyDrainsActiveTurns(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	resetShuttingDown(t)
 
@@ -98,7 +98,7 @@ func TestShutdownGracefullyDrainsActiveTurns(t *testing.T) {
 
 // TestShutdownGracefullyCancelsAfterTimeout 验证排空超时会强制取消进行中的回合。
 func TestShutdownGracefullyCancelsAfterTimeout(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	resetShuttingDown(t)
 

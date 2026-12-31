@@ -60,7 +60,9 @@ func expectDeterministicFixture(t *testing.T, file string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	parts := strings.Split(string(raw), "\n---\n")
+	// Windows 检出可能把夹具转成 CRLF，这里先统一换行再按分隔符拆分。
+	normalized := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	parts := strings.Split(normalized, "\n---\n")
 	if len(parts) < 3 {
 		t.Fatalf("bad fixture %s", file)
 	}

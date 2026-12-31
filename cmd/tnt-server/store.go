@@ -47,6 +47,11 @@ func appDB() tntstore.Repository {
 	if appStoreDB != nil && appStoreDir == dir {
 		return appStoreDB
 	}
+	// 切换数据目录时先关闭旧连接，避免 Windows 上句柄泄漏占用数据库文件。
+	if appStoreDB != nil {
+		_ = appStoreDB.Close()
+		appStoreDB = nil
+	}
 	db, err := tntstore.Open(dir)
 	if err != nil {
 		log.Printf("server: open store: %v", err)

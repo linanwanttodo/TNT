@@ -18,6 +18,9 @@ import (
 func setupMaterializeRoot(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(root); err == nil {
+		root = resolved
+	}
 	t.Setenv("TNT_ATTACHMENTS_DIR", root)
 	return root
 }
@@ -107,7 +110,7 @@ func TestMaterializeMessagesReferencesImageByPathByDefault(t *testing.T) {
 	if parts[1].Type != "text" {
 		t.Fatalf("parts[1].Type = %q", parts[1].Type)
 	}
-	prefix := "^\\[Image: " + regexp.QuoteMeta(root) + "/"
+	prefix := "^\\[Image: " + regexp.QuoteMeta(root) + `[/\\]`
 	if !regexp.MustCompile(prefix).MatchString(parts[1].Text) {
 		t.Fatalf("parts[1].Text = %q", parts[1].Text)
 	}
@@ -155,6 +158,10 @@ func TestMaterializeMessagesFileAttachmentPathRef(t *testing.T) {
 	filePath := filepath.Join(root, "report.pdf")
 	if err := os.WriteFile(filePath, make([]byte, 2048), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	// 实现会解析符号链接/Windows 短路径，fixture 也取真实路径比较。
+	if real, err := filepath.EvalSymlinks(filePath); err == nil {
+		filePath = real
 	}
 	ref, err := AttachmentRefForPath(filePath)
 	if err != nil {

@@ -130,8 +130,15 @@ func TestResolveInputPath(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		wantURI := "file:///etc/passwd"
+		if runtime.GOOS == "windows" {
+			// Windows 上 "/etc/passwd" 会解析到当前盘根路径（如 D:/etc/passwd）。
+			if abs, absErr := filepath.Abs(filepath.FromSlash("/etc/passwd")); absErr == nil {
+				wantURI = LocalPathToUri(abs)
+			}
+		}
 		want := &ResolvedPath{
-			URI:               "file:///etc/passwd",
+			URI:               wantURI,
 			DisplayPath:       "/etc/passwd",
 			IsAbsolute:        true,
 			IsWithinWorkspace: false,

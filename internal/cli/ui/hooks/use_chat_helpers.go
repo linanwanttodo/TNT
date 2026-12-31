@@ -230,7 +230,7 @@ func FormatMessageWithFiles(options FormatMessageWithFilesOptions) core.ChatHist
 				Content:     file.Content,
 				Name:        filepath.Base(file.Path),
 				Description: coreutil.GetLastNPathParts(file.Path, 2),
-				URI:         &core.ContextItemUri{Type: "file", Value: "file://" + file.Path},
+				URI:         &core.ContextItemUri{Type: "file", Value: coreutil.LocalPathToUri(file.Path)},
 			},
 			ID: core.ContextItemID{ProviderTitle: "file", ItemID: uuid.NewString()},
 		})
@@ -248,7 +248,7 @@ func FormatMessageWithFiles(options FormatMessageWithFilesOptions) core.ChatHist
 			ContextItem: core.ContextItem{
 				Content: "",
 				Name:    filepath.Base(file.Path),
-				URI:     &core.ContextItemUri{Type: "file", Value: "file://" + file.Path},
+				URI:     &core.ContextItemUri{Type: "file", Value: coreutil.LocalPathToUri(file.Path)},
 			},
 			ID: core.ContextItemID{ProviderTitle: "file", ItemID: file.Path},
 		})

@@ -3,7 +3,11 @@
 // 来源：core/utils/skillsState.ts
 package utils
 
-import "path/filepath"
+import (
+	"path/filepath"
+	"runtime"
+	"strings"
+)
 
 const maxDisabledSkillEntries = 1000
 
@@ -26,14 +30,31 @@ func readDisabledSkills() []string {
 	return disabled
 }
 
-// IsSkillEnabled 判断绝对路径对应的技能是否启用。
-func IsSkillEnabled(absoluteSkillFile string) bool {
+// skillStateKey 把技能路径归一成可比较的键（绝对路径 + 解析符号链接/Windows 短路径）。
+func skillStateKey(absoluteSkillFile string) string {
 	key := absoluteSkillFile
 	if resolved, err := filepath.Abs(absoluteSkillFile); err == nil {
 		key = resolved
 	}
+	if resolved, err := filepath.EvalSymlinks(key); err == nil {
+		key = resolved
+	}
+	return key
+}
+
+// sameSkillPath 比较两个归一后的路径；Windows 上文件名大小写不敏感。
+func sameSkillPath(a, b string) bool {
+	if a == b {
+		return true
+	}
+	return runtime.GOOS == "windows" && strings.EqualFold(a, b)
+}
+
+// IsSkillEnabled 判断绝对路径对应的技能是否启用。
+func IsSkillEnabled(absoluteSkillFile string) bool {
+	key := skillStateKey(absoluteSkillFile)
 	for _, disabled := range readDisabledSkills() {
-		if disabled == key {
+		if sameSkillPath(disabled, key) || sameSkillPath(skillStateKey(disabled), key) {
 			return false
 		}
 	}
@@ -42,10 +63,7 @@ func IsSkillEnabled(absoluteSkillFile string) bool {
 
 // SetSkillEnabled 启用或禁用某个技能（按解析后的绝对路径记录）。
 func SetSkillEnabled(absoluteSkillFile string, enabled bool) {
-	key := absoluteSkillFile
-	if resolved, err := filepath.Abs(absoluteSkillFile); err == nil {
-		key = resolved
-	}
+	key := skillStateKey(absoluteSkillFile)
 	disabled := readDisabledSkills()
 	seen := map[string]bool{}
 	next := make([]string, 0, len(disabled)+1)
@@ -54,8 +72,12 @@ func SetSkillEnabled(absoluteSkillFile string, enabled bool) {
 			continue
 		}
 		seen[entry] = true
-		if enabled && entry == key {
-			continue
+		if sameSkillPath(entry, key) || sameSkillPath(skillStateKey(entry), key) {
+			if enabled {
+				continue
+			}
+			// 已存在同义路径的禁用项时保留原值，避免重复写入。
+			seen[key] = true
 		}
 		next = append(next, entry)
 	}

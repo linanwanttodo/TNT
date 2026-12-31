@@ -71,7 +71,7 @@ func TestHTTPServerReusesConnections(t *testing.T) {
 
 // TestWSEndpointRejectsWhenBudgetExhausted 验证连接预算耗尽时返回 503 与 Retry-After，连接关闭后名额归还。
 func TestWSEndpointRejectsWhenBudgetExhausted(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REQUIRE_AUTH", "")
 	useHighLimit(t)

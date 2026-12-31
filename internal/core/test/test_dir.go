@@ -3,10 +3,11 @@
 package test
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // TestDirPath 返回测试工作目录的本地路径，放在系统临时目录下以免污染仓库。
@@ -16,25 +17,11 @@ var TestDirPath = filepath.Join(os.TempDir(), "testWorkspaceDir")
 var TestDirURI = localPathToURI(TestDirPath)
 
 func localPathToURI(path string) string {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		abs = path
-	}
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(abs)}).String()
+	return util.LocalPathToUri(path)
 }
 
 func localPathOrURI(pathOrURI string) string {
-	if !strings.HasPrefix(pathOrURI, "file://") {
-		return pathOrURI
-	}
-	parsed, err := url.Parse(pathOrURI)
-	if err != nil {
-		return pathOrURI
-	}
-	if decoded, err := url.PathUnescape(parsed.Path); err == nil {
-		return filepath.FromSlash(decoded)
-	}
-	return filepath.FromSlash(parsed.Path)
+	return util.LocalPathOrUriToPath(pathOrURI)
 }
 
 // TestDirEntry 描述要写入测试目录的条目：Path 以 "/" 结尾的建目录，

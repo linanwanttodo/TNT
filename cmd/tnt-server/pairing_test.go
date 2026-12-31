@@ -28,7 +28,7 @@ func newFakeClock() *fakeClock {
 func newTestPairingService(t *testing.T, clock *fakeClock) (*pairingService, string) {
 	t.Helper()
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	if clock == nil {
 		clock = newFakeClock()
 	}
@@ -208,7 +208,7 @@ func doJSON(t *testing.T, mux *http.ServeMux, method, path string, body any) (*h
 
 // TestPairingHTTPFlow 验证配对创建、扫码、认领、设备列表、连接请求与撤销的 HTTP 流程。
 func TestPairingHTTPFlow(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	mux := http.NewServeMux()
 	registerPairingRoutes(mux)
 

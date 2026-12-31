@@ -6,6 +6,7 @@ package fetch
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -37,18 +38,21 @@ func TestGetAgentOptions(t *testing.T) {
 		if !opts.KeepAlive {
 			t.Error("keepAlive should be true")
 		}
-		if len(opts.CA) == 0 {
-			t.Fatal("expected CA certs")
-		}
-		found := false
-		for _, cert := range opts.CA {
-			if strings.Contains(cert, "CERTIFICATE") {
-				found = true
-				break
+		// Windows 没有可读的 PEM 系统证书包文件，CA 列表为空；TLS 仍使用 x509.SystemCertPool。
+		if runtime.GOOS != "windows" {
+			if len(opts.CA) == 0 {
+				t.Fatal("expected CA certs")
 			}
-		}
-		if !found {
-			t.Error("expected at least one PEM certificate")
+			found := false
+			for _, cert := range opts.CA {
+				if strings.Contains(cert, "CERTIFICATE") {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Error("expected at least one PEM certificate")
+			}
 		}
 	})
 

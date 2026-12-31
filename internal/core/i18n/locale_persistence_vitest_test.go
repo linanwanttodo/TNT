@@ -5,6 +5,7 @@ package i18n
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -85,7 +86,8 @@ func TestKeepsPreviousSettingsWhenWriteFails(t *testing.T) {
 	// 模拟写到一半失败：临时文件无法创建，目标文件必须保持原样。
 	// shortcut: 非 root 环境用只读目录模拟；root 下跳过该断言。
 	dir := filepath.Dir(settingsFile(t))
-	if os.Geteuid() != 0 {
+	// Windows 没有 POSIX 目录权限，只读目录仍可写入，跳过该断言。
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
 		if err := os.Chmod(dir, 0o555); err != nil {
 			t.Fatal(err)
 		}

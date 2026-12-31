@@ -6,7 +6,6 @@ package services
 
 import (
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,11 +76,7 @@ func (s *AgentFileService) GetAgentFile(agentPath string) (*markdown.AgentFile, 
 	}
 	resolvedPath := agentPath
 	if strings.HasPrefix(agentPath, "file:") {
-		parsed, err := url.Parse(agentPath)
-		if err != nil {
-			return nil, fail(err)
-		}
-		resolvedPath = parsed.Path
+		resolvedPath = util.LocalPathOrUriToPath(agentPath)
 	} else {
 		abs, err := filepath.Abs(agentPath)
 		if err != nil {

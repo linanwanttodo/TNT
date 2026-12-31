@@ -13,7 +13,7 @@ import (
 // newExportTestMux 创建带种子会话的 Hub 与会话导出路由的测试复用器。
 func newExportTestMux(t *testing.T) (*http.ServeMux, *hub.Hub) {
 	t.Helper()
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
 	prev := activeHub()

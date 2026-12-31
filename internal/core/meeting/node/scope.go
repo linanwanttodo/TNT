@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -33,6 +34,11 @@ func isInside(root, candidate string) bool {
 
 // AssertPathInScope 解析 target（绝对路径，或相对 root）并返回应使用的绝对路径；
 // 越界时返回 *ScopeViolation。写入时逐段检查父链，防止符号链接目录把写操作偷运出去。
+// isDriveRootedPath 判断 Windows 风格的无盘符根路径（以 / 或 \ 开头）。
+func isDriveRootedPath(target string) bool {
+	return runtime.GOOS == "windows" && (strings.HasPrefix(target, "/") || strings.HasPrefix(target, `\`))
+}
+
 func AssertPathInScope(root, target string, options ScopeOptions) (string, error) {
 	if target == "" || strings.Contains(target, "\x00") {
 		return "", &ScopeViolation{Message: "Empty or invalid path."}
@@ -42,8 +48,13 @@ func AssertPathInScope(root, target string, options ScopeOptions) (string, error
 		return "", err
 	}
 	var absolute string
-	if filepath.IsAbs(target) {
-		absolute = filepath.Clean(target)
+	if filepath.IsAbs(target) || isDriveRootedPath(target) {
+		// Windows 上 "/tmp/x" 没有盘符，IsAbs 为 false，但意图是当前盘根路径。
+		absolute = target
+		if abs, err := filepath.Abs(absolute); err == nil {
+			absolute = abs
+		}
+		absolute = filepath.Clean(absolute)
 	} else {
 		absolute = filepath.Clean(filepath.Join(realRoot, target))
 	}

@@ -639,6 +639,7 @@ func migrateProfileFile(ctx *migrationContext, report *MigrationReport, globalDi
 	if err != nil {
 		label = file
 	}
+	label = filepath.ToSlash(label)
 	if parsed == nil {
 		report.Warnings = append(report.Warnings, label+": could not parse, skipped")
 		return

@@ -166,7 +166,7 @@ func TestProtectedEndpointsRateLimited(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+			setTestDataDir(t, t.TempDir())
 			if tc.setup != nil {
 				tc.setup(t)
 			}
@@ -195,7 +195,7 @@ func TestProtectedEndpointsRateLimited(t *testing.T) {
 
 // TestAuthRejectsUnknownFields 验证鉴权接口拒绝包含未知字段的请求且不创建用户。
 func TestAuthRejectsUnknownFields(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	mux := http.NewServeMux()
 	registerAPIRoutes(mux)
@@ -230,7 +230,7 @@ func TestAuthRejectsUnknownFields(t *testing.T) {
 
 // TestAuthEmailAndPasswordValidation 验证邮箱格式与密码长度在注册、重置和登录中的校验。
 func TestAuthEmailAndPasswordValidation(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	mux := http.NewServeMux()
 	registerAPIRoutes(mux)
@@ -270,7 +270,7 @@ func TestAuthEmailAndPasswordValidation(t *testing.T) {
 
 // TestAuthBodySizeLimit 验证普通 JSON 请求体超限时返回 413。
 func TestAuthBodySizeLimit(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 	mux := http.NewServeMux()
 	registerAPIRoutes(mux)
@@ -286,7 +286,7 @@ func TestAuthBodySizeLimit(t *testing.T) {
 
 // TestTelemetryBodySizeLimit 验证遥测请求在 8MB 上限内可接受、超限返回 413。
 func TestTelemetryBodySizeLimit(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	useHighLimit(t)
 
 	// 2MB 请求体处于遥测 8MB 上限内，应被接受（未知字段仍被丢弃）。

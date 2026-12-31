@@ -10,6 +10,8 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -553,7 +555,7 @@ func (s *BackgroundJobService) GetJobForSession(jobID, sessionID string) *Backgr
 	return cloneJob(job)
 }
 
-// GetJobsForSession 返回会话启动的任务列表。
+// GetJobsForSession 返回会话启动的任务列表，按创建顺序排列（对应 TS 对象的插入顺序）。
 func (s *BackgroundJobService) GetJobsForSession(sessionID string) []BackgroundJob {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -563,7 +565,23 @@ func (s *BackgroundJobService) GetJobsForSession(sessionID string) []BackgroundJ
 			result = append(result, *cloneJob(job))
 		}
 	}
+	sort.Slice(result, func(i, j int) bool {
+		if !result[i].StartTime.Equal(result[j].StartTime) {
+			return result[i].StartTime.Before(result[j].StartTime)
+		}
+		return jobCounterFromID(result[i].ID) < jobCounterFromID(result[j].ID)
+	})
 	return result
+}
+
+// jobCounterFromID 提取 bg-<n>-<ms> 里的创建序号，用于同一时间戳下的稳定排序。
+func jobCounterFromID(id string) int {
+	parts := strings.Split(id, "-")
+	if len(parts) < 2 {
+		return 0
+	}
+	n, _ := strconv.Atoi(parts[1])
+	return n
 }
 
 // GetRunningJobs 返回 running/pending 任务。

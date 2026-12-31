@@ -42,6 +42,11 @@ func initCheckpointRepo(t *testing.T, tempRoot string) string {
 	return dir
 }
 
+// normalizeCheckpointText 统一换行：Windows 上 git checkout 可能按 core.autocrlf 写出 CRLF。
+func normalizeCheckpointText(text string) string {
+	return strings.ReplaceAll(text, "\r\n", "\n")
+}
+
 func TestWorkspaceCheckpoints(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
@@ -78,7 +83,7 @@ func TestWorkspaceCheckpoints(t *testing.T) {
 		}
 		read := func(name string) string {
 			data, _ := os.ReadFile(filepath.Join(repo, name))
-			return string(data)
+			return normalizeCheckpointText(string(data))
 		}
 		if read("tracked.txt") != "modified before checkpoint\n" {
 			t.Errorf("tracked.txt = %q", read("tracked.txt"))
@@ -126,7 +131,7 @@ func TestWorkspaceCheckpoints(t *testing.T) {
 			t.Errorf("staged diff changed")
 		}
 		data, _ := os.ReadFile(filepath.Join(repo, "tracked.txt"))
-		if string(data) != "v1\n" {
+		if normalizeCheckpointText(string(data)) != "v1\n" {
 			t.Errorf("tracked.txt = %q", string(data))
 		}
 		if runTestGit(t, repo, "show", ":tracked.txt") != "staged change" {
@@ -150,14 +155,14 @@ func TestWorkspaceCheckpoints(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, _ := os.ReadFile(filepath.Join(repo, "tracked.txt"))
-		if string(data) != "B\n" {
+		if normalizeCheckpointText(string(data)) != "B\n" {
 			t.Errorf("tracked.txt = %q", string(data))
 		}
 		if _, err := RestoreWorkspaceCheckpoint(RestoreWorkspaceCheckpointOptions{SessionID: checkpointTestSessionID, WorkspaceDir: repo, CheckpointID: second.ID}); err != nil {
 			t.Fatal(err)
 		}
 		data, _ = os.ReadFile(filepath.Join(repo, "tracked.txt"))
-		if string(data) != "C\n" {
+		if normalizeCheckpointText(string(data)) != "C\n" {
 			t.Errorf("tracked.txt = %q", string(data))
 		}
 		listed := ListWorkspaceCheckpoints(checkpointTestSessionID)
@@ -192,10 +197,10 @@ func TestWorkspaceCheckpoints(t *testing.T) {
 		}
 		tracked, _ := os.ReadFile(filepath.Join(repo, "tracked.txt"))
 		extra, _ := os.ReadFile(filepath.Join(repo, "extra.txt"))
-		if string(tracked) != "keep me\n" {
+		if normalizeCheckpointText(string(tracked)) != "keep me\n" {
 			t.Errorf("tracked.txt = %q", string(tracked))
 		}
-		if string(extra) != "also keep me\n" {
+		if normalizeCheckpointText(string(extra)) != "also keep me\n" {
 			t.Errorf("extra.txt = %q", string(extra))
 		}
 		if strings.Contains(runTestGit(t, repo, "for-each-ref", "--format=%(refname)", "refs/tnt/checkpoints"), "tx-") {

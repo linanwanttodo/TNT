@@ -18,7 +18,7 @@ import (
 // TestDeviceRegisterStoresToken 验证设备注册会持久化令牌，重复注册会更新记录，缺少令牌则报错。
 func TestDeviceRegisterStoresToken(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 
 	// 注册设备并检查写入 push-devices.json 的内容。
 	body := `{"deviceId":"phone-1","platform":"android","token":"fcm-token-123","lastSeen":1700000000}`
@@ -64,7 +64,7 @@ func TestDeviceRegisterStoresToken(t *testing.T) {
 // TestHubPushHookEnqueuesAndDispatch 验证关注事件会入队且无关事件被忽略，并校验队列查询与派发。
 func TestHubPushHookEnqueuesAndDispatch(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 
 	// 发送三类关注事件与一个无关事件，预期只入队三条记录。
 	handleHubPushEvent(protocol.EventMessage("chat/turnComplete", map[string]any{"chat": "s-1", "turnId": "turn-1"}))
@@ -143,7 +143,7 @@ func TestHubPushHookEnqueuesAndDispatch(t *testing.T) {
 // TestHubEventHookWiredToBroadcast 验证 Hub 广播事件会通过事件钩子写入推送队列。
 func TestHubEventHookWiredToBroadcast(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_WORKSPACE_DIR", filepath.Join(dir, "workspace"))
 
 	h := hub.New()
@@ -171,7 +171,7 @@ func TestHubEventHookWiredToBroadcast(t *testing.T) {
 // TestAdminMetrics 验证管理指标接口的各项计数与运行时长字段。
 func TestAdminMetrics(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_WORKSPACE_DIR", filepath.Join(dir, "workspace"))
 
 	// 准备测试用户、遥测数据、会话与推送记录。
@@ -227,7 +227,7 @@ func TestAdminMetrics(t *testing.T) {
 // TestAdminTelemetryTimeseries 覆盖图表数据接口：按日序列、Top 排行、OS 分布与会话字段。
 func TestAdminTelemetryTimeseries(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_ADMIN_TOKEN", "test-admin-token")
 
 	lines := strings.Join([]string{
@@ -301,7 +301,7 @@ func TestAdminTelemetryTimeseries(t *testing.T) {
 // TestAdminVersionChannel 验证版本表单的 channel 与 notes 会被持久化并回读。
 func TestAdminVersionChannel(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 
 	// 保存版本信息后回读，确认各字段一致。
 	rec := testRequest(t, http.HandlerFunc(handleAdminVersion), http.MethodPost, "/api/admin/version",

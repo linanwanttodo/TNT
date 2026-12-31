@@ -10,6 +10,7 @@ import (
 	"math"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -28,6 +29,7 @@ type tokenEncoding interface {
 // shortcut: TS 用 llama.cpp / js-tiktoken 的真 BPE 分词器；Go 侧暂用该近似替换，
 // 如需与 TS token 数逐一对齐，接入真正 BPE 库后替换本类型。
 type wordEncoding struct {
+	mu     sync.Mutex
 	vocab  map[string]int
 	tokens []string
 }
@@ -39,6 +41,8 @@ func newWordEncoding() *wordEncoding {
 }
 
 func (e *wordEncoding) encode(text string) []int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	rawPieces := wordPattern.FindAllString(text, -1)
 	pieces := make([]string, 0, len(rawPieces))
 	for _, piece := range rawPieces {
@@ -67,6 +71,8 @@ func (e *wordEncoding) encode(text string) []int {
 }
 
 func (e *wordEncoding) decode(tokens []int) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
 	var sb strings.Builder
 	for _, token := range tokens {
 		if token >= 0 && token < len(e.tokens) {

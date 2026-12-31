@@ -7,7 +7,6 @@
 package tools_test
 
 import (
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,7 +39,8 @@ func TestT247LSPLocations(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		uri := (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
+		// Windows 上需要标准 file:///C:/... 形式，否则 url.URL 会把盘符当成 host。
+		uri := util.LocalPathToUri(absolute)
 		if got := tools.DescribeLSPURI(uri); got != "package.json" {
 			t.Fatalf("got %q, want %q", got, "package.json")
 		}

@@ -18,7 +18,7 @@ func isExecutableFile(file, platform string) bool {
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	if platform == "win32" {
+	if platform == "win32" || platform == "windows" {
 		return true
 	}
 	// 用权限位代替 access(X_OK)，避免 unix/windows 平台分支。
@@ -49,7 +49,7 @@ func FindExecutable(command, pathEnv, platform string) *string {
 	}
 
 	var suffixes []string
-	if platform == "win32" {
+	if platform == "win32" || platform == "windows" {
 		if filepath.Ext(command) != "" {
 			suffixes = []string{""}
 		} else {

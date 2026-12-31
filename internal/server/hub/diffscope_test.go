@@ -32,7 +32,7 @@ func TestTurnSnapshotDiffAndRevert(t *testing.T) {
 	workspace := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dataDir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	h.SetWorkspaceDir(workspace)
 
 	// 准备回合前的初始文件：一个保持不变，一个将被修改，一个将被删除。
@@ -126,7 +126,7 @@ func TestTurnCompleteIncludesChanges(t *testing.T) {
 	workspace := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dataDir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	h.SetWorkspaceDir(workspace)
 
 	// 注册测试客户端以捕获广播事件。

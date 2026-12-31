@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -61,11 +62,17 @@ func TestT247ToolPreprocess(t *testing.T) {
 			t.Fatalf("dirpath = %#v, want %q", empty.Args["dirpath"], cwd)
 		}
 
-		_, err := list.Preprocess(map[string]any{"dirpath": "/no/such/directory"})
+		// Windows 上 "/no/such/directory" 是当前盘根路径、会被规范成 D:/no/such/directory，
+		// 这里改用临时目录下确定不存在的路径来断言缺失错误。
+		missing := "/no/such/directory"
+		if runtime.GOOS == "windows" {
+			missing = filepath.Join(t.TempDir(), "no-such-directory")
+		}
+		_, err := list.Preprocess(map[string]any{"dirpath": missing})
 		if err == nil {
 			t.Fatal("expected an error for a missing directory")
 		}
-		wantMissing := "Directory does not exist: " + util.ToDisplayPath(filepath.Clean("/no/such/directory"))
+		wantMissing := "Directory does not exist: " + util.ToDisplayPath(filepath.Clean(missing))
 		if !strings.Contains(err.Error(), wantMissing) {
 			t.Fatalf("error = %q, want it to contain %q", err.Error(), wantMissing)
 		}

@@ -159,7 +159,7 @@ func waitForMail(t *testing.T, srv *fakeSMTPServer, n int) []fakeMailRecord {
 // TestRegisterSendsVerificationEmail 验证注册接口会向新用户发送包含验证令牌的链接。
 func TestRegisterSendsVerificationEmail(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_PUBLIC_URL", "https://link.example.com")
 	srv := useFakeSMTP(t)
 	email := "register-mail@example.com"
@@ -194,7 +194,7 @@ func TestRegisterSendsVerificationEmail(t *testing.T) {
 // TestForgotSendsResetEmail 验证找回密码接口会向已注册用户发送重置链接。
 func TestForgotSendsResetEmail(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_PUBLIC_URL", "https://link.example.com")
 	srv := useFakeSMTP(t)
 	email := "forgot-mail@example.com"

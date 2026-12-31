@@ -2,6 +2,7 @@
 package ui
 
 import (
+	"runtime"
 	"strings"
 	"testing"
 
@@ -111,7 +112,12 @@ func TestTUIChatVoiceNoRecorderError(t *testing.T) {
 	if !strings.Contains(frame, "No audio recorder found") {
 		t.Fatalf("frame missing recorder error:\n%s", frame)
 	}
-	if !strings.Contains(frame, "parecord") {
+	// 安装提示按平台给出：类 Unix 提示 parecord，Windows 提示 ffmpeg。
+	hint := "parecord"
+	if runtime.GOOS == "windows" {
+		hint = "ffmpeg"
+	}
+	if !strings.Contains(frame, hint) {
 		t.Fatalf("frame missing install hint:\n%s", frame)
 	}
 	if chat.Voice.Phase() != "idle" {

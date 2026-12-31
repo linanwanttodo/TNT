@@ -55,7 +55,7 @@ func PrimaryConfigFilePath() string {
 
 // SetConfigFilePermissions 把配置文件权限收紧为 0600（Windows 跳过）。
 func SetConfigFilePermissions(filePath string) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		return
 	}
 	if err := os.Chmod(filePath, 0o600); err != nil {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -106,8 +107,11 @@ func TestWriteFileAtomically(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if mode := info.Mode().Perm(); mode != 0o600 {
-			t.Errorf("mode = %04o, want 0600", mode)
+		// Windows 没有 POSIX 权限位，只校验 Unix 上的模式保留。
+		if runtime.GOOS != "windows" {
+			if mode := info.Mode().Perm(); mode != 0o600 {
+				t.Errorf("mode = %04o, want 0600", mode)
+			}
 		}
 	})
 

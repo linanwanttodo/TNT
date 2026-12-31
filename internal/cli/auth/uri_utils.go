@@ -5,6 +5,7 @@ package auth
 import (
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -18,8 +19,13 @@ func PathToURI(path string) string {
 	abs = filepath.ToSlash(abs)
 	if strings.HasPrefix(abs, "//") {
 		// UNC 路径 //server/share/file -> file://server/share/file
-		u := url.URL{Scheme: "file", Path: abs[1:]}
+		host, rest, _ := strings.Cut(strings.TrimPrefix(abs, "//"), "/")
+		u := url.URL{Scheme: "file", Host: host, Path: "/" + rest}
 		return u.String()
+	}
+	// Windows 盘符路径需要前置斜杠，才能生成 file:///C:/... 形式。
+	if len(abs) >= 2 && abs[1] == ':' {
+		abs = "/" + abs
 	}
 	u := url.URL{Scheme: "file", Path: abs}
 	return u.String()
@@ -41,7 +47,16 @@ func URIToPath(uri string) *string {
 	}
 	// Node 的 fileURLToPath 在 Unix 上拒绝带 host 的 file URI（UNC 仅 Windows 有效）。
 	if u.Host != "" && u.Host != "localhost" {
-		return nil
+		if runtime.GOOS != "windows" {
+			return nil
+		}
+		// Windows 上把 host 视为 UNC 服务器名。
+		p := "/" + u.Host + u.Path
+		if decoded, err := url.PathUnescape(p); err == nil {
+			p = decoded
+		}
+		out := filepath.FromSlash(p)
+		return &out
 	}
 	p := u.Path
 	if p == "" {
@@ -49,6 +64,14 @@ func URIToPath(uri string) *string {
 	}
 	if decoded, err := url.PathUnescape(p); err == nil {
 		p = decoded
+	}
+	if runtime.GOOS == "windows" {
+		// Windows 上只接受 /C:/... 形式，缺少盘符的路径与 Node 一样视为非法。
+		if len(p) >= 4 && p[0] == '/' && p[2] == ':' && p[3] == '/' {
+			p = p[1:]
+		} else {
+			return nil
+		}
 	}
 	p = filepath.FromSlash(p)
 	return &p

@@ -13,7 +13,7 @@ import (
 // TestFeedbackHandler 验证合法反馈会被写入 JSONL，空白反馈与非法方法会被拒绝。
 func TestFeedbackHandler(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 
 	// 提交带首尾空白的反馈，接口应成功并去除空白后存储。
 	body := `{"comment":"  Love the new viewer  ","email":"a@b.c","name":"Ada","appVersion":"1.0","os":"Android 16"}`

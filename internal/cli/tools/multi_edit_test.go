@@ -17,12 +17,28 @@ import (
 func t247MultiEditFixture(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	path := filepath.Join(dir, "test-multi-edit-file.txt")
 	if err := os.WriteFile(path, []byte("Hello world\nThis is a test file\nGoodbye world"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// 与实现一致地取真实路径（Windows 8.3 短路径会被 EvalSymlinks 展开成长路径）。
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
 	t.Cleanup(tools.ForgetSeenFiles)
 	return dir, path
+}
+
+// canonicalPath 解析符号链接与 Windows 8.3 短路径，让断言与实现的真实路径一致。
+func canonicalPath(t *testing.T, p string) string {
+	t.Helper()
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return resolved
+	}
+	return p
 }
 
 func TestT247MultiEditPreprocess(t *testing.T) {
@@ -72,7 +88,7 @@ func TestT247MultiEditPreprocess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(result.Preview) != 2 || result.Preview[0].Type != "text" || result.Preview[0].Content != "Will apply 1 edit to "+path+":" || result.Preview[1].Type != "diff" {
+		if len(result.Preview) != 2 || result.Preview[0].Type != "text" || result.Preview[0].Content != "Will apply 1 edit to "+canonicalPath(t, path)+":" || result.Preview[1].Type != "diff" {
 			t.Fatalf("preview = %#v", result.Preview)
 		}
 	})
@@ -101,6 +117,9 @@ func TestT247MultiEditPreprocess(t *testing.T) {
 	t.Run("should convert relative paths to absolute paths", func(t *testing.T) {
 		const originalContent = "Hello world\nThis is a test file\nGoodbye world"
 		dir := t.TempDir()
+		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = resolved
+		}
 		t.Chdir(dir)
 		relativePath := "test-file.txt"
 		absolutePath := filepath.Join(dir, relativePath)
@@ -115,8 +134,8 @@ func TestT247MultiEditPreprocess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if result.Args["file_path"] != absolutePath {
-			t.Fatalf("file_path = %#v, want %q", result.Args["file_path"], absolutePath)
+		if result.Args["file_path"] != canonicalPath(t, absolutePath) {
+			t.Fatalf("file_path = %#v, want %q", result.Args["file_path"], canonicalPath(t, absolutePath))
 		}
 		if result.Args["newContent"] != "Hi there\nThis is a test file\nGoodbye world" {
 			t.Fatalf("newContent = %#v", result.Args["newContent"])

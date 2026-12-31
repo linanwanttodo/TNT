@@ -50,7 +50,7 @@ func setupRemoteIde(t *testing.T) *remoteIdeFixture {
 }
 
 func TestSshIdeReadsWritesStatsAndLists(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -105,7 +105,7 @@ func TestSshIdeReadsWritesStatsAndLists(t *testing.T) {
 }
 
 func TestSshIdeQuotesPathsWithSpacesAndQuotes(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -119,7 +119,7 @@ func TestSshIdeQuotesPathsWithSpacesAndQuotes(t *testing.T) {
 }
 
 func TestSshIdeReplacesAtomicallyAndKeepsPermissions(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -153,7 +153,7 @@ func TestSshIdeReplacesAtomicallyAndKeepsPermissions(t *testing.T) {
 }
 
 func TestSshIdeRejectsOversizedReadsAndCleansUpFailedWrites(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -190,7 +190,7 @@ func TestSshIdeRejectsOversizedReadsAndCleansUpFailedWrites(t *testing.T) {
 }
 
 func TestSshIdeGivesNewRemoteFilesNormalPermissions(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -208,7 +208,7 @@ func TestSshIdeGivesNewRemoteFilesNormalPermissions(t *testing.T) {
 }
 
 func TestSshIdeRefusesPathsOutsideWorkspaceRoot(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)
@@ -225,7 +225,7 @@ func TestSshIdeRefusesPathsOutsideWorkspaceRoot(t *testing.T) {
 }
 
 func TestSshIdeGlobsFilesAndSearchesContents(t *testing.T) {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		t.Skip("SshIde tests skipped on win32")
 	}
 	fixture := setupRemoteIde(t)

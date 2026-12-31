@@ -27,9 +27,16 @@ func t247TntError(t *testing.T, err error) *util.TntError {
 func t247EditFixture(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	path := filepath.Join(dir, "test-edit-file.txt")
 	if err := os.WriteFile(path, []byte("Hello world\nThis is a test file\nGoodbye world"), 0o644); err != nil {
 		t.Fatal(err)
+	}
+	// 与实现一致地取真实路径（Windows 8.3 短路径会被 EvalSymlinks 展开成长路径）。
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
 	}
 	t.Cleanup(tools.ForgetSeenFiles)
 	return dir, path

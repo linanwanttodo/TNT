@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
@@ -709,12 +708,7 @@ func processAlive(pid int) bool {
 	if pid <= 0 {
 		return false
 	}
-	proc, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	// POSIX 上 signal 0 只探测进程是否存在；Windows 上不支持，返回错误即视为不存活。
-	return proc.Signal(syscall.Signal(0)) == nil
+	return processAlivePlatform(pid)
 }
 
 // TryAcquire 尝试获取锁；已有锁且未过期时返回 false。

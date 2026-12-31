@@ -31,6 +31,9 @@ func t247TrashEntries(t *testing.T, trashHome string) []string {
 
 func TestT247AssertDeletablePath(t *testing.T) {
 	workspace := t.TempDir()
+	if resolved, err := filepath.EvalSymlinks(workspace); err == nil {
+		workspace = resolved
+	}
 	if err := os.MkdirAll(filepath.Join(workspace, ".git"), 0o755); err != nil {
 		t.Fatal(err)
 	}

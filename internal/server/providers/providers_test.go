@@ -4,6 +4,7 @@ package providers
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,10 @@ import (
 // 返回写入路径，供 PATH 解析与命令拼接测试使用。
 func writeFakeBinary(t *testing.T, dir, name string) string {
 	t.Helper()
-	// 创建带执行权限的占位脚本。
+	// 创建带执行权限的占位脚本；Windows 上可执行文件必须带 .exe 后缀才能被 LookPath 找到。
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	path := filepath.Join(dir, name)
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
 		t.Fatalf("write fake binary: %v", err)
@@ -49,7 +53,7 @@ func TestListContainsAllProviders(t *testing.T) {
 func TestResolveChecksPath(t *testing.T) {
 	// 使用仅包含临时目录的 PATH，确保只有假二进制可见。
 	dir := t.TempDir()
-	writeFakeBinary(t, dir, "codex-acp")
+	wantPath := writeFakeBinary(t, dir, "codex-acp")
 	t.Setenv("PATH", dir)
 
 	// codex 对应的二进制存在，应报告可用并带上解析路径。
@@ -60,8 +64,8 @@ func TestResolveChecksPath(t *testing.T) {
 	if !codex.Available || codex.Path == "" {
 		t.Fatalf("codex should be available, got %+v", codex)
 	}
-	if want := filepath.Join(dir, "codex-acp"); codex.Path != want {
-		t.Fatalf("codex path = %q, want %q", codex.Path, want)
+	if codex.Path != wantPath {
+		t.Fatalf("codex path = %q, want %q", codex.Path, wantPath)
 	}
 
 	// 未写入假二进制的提供方应报告不可用。
@@ -86,7 +90,7 @@ func TestCommandLineQuotesPathAndArgs(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	writeFakeBinary(t, dir, "gemini")
+	geminiPath := writeFakeBinary(t, dir, "gemini")
 	t.Setenv("PATH", dir)
 
 	// gemini 默认参数为 --experimental-acp，命令应被完整转义。
@@ -95,7 +99,7 @@ func TestCommandLineQuotesPathAndArgs(t *testing.T) {
 		t.Fatalf("gemini should be available: %+v ok=%v", p, ok)
 	}
 	cmd := p.CommandLine()
-	if !strings.Contains(cmd, "'"+filepath.Join(dir, "gemini")+"'") {
+	if !strings.Contains(cmd, "'"+geminiPath+"'") {
 		t.Fatalf("command lacks quoted binary path: %s", cmd)
 	}
 	if !strings.Contains(cmd, "'--experimental-acp'") {
@@ -108,7 +112,7 @@ func TestCommandLineQuotesPathAndArgs(t *testing.T) {
 func TestResolvePrefersCandidatePath(t *testing.T) {
 	// PATH 中放置同名假二进制，候选路径放置另一个假二进制。
 	dir := t.TempDir()
-	writeFakeBinary(t, dir, "devin")
+	pathDevin := writeFakeBinary(t, dir, "devin")
 	candidateDir := filepath.Join(t.TempDir(), "bin")
 	if err := os.MkdirAll(candidateDir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -124,7 +128,7 @@ func TestResolvePrefersCandidatePath(t *testing.T) {
 
 	// 候选路径不存在时回退到 PATH 解析结果。
 	fallback := resolveOne(Provider{Binary: "devin", Candidates: []string{filepath.Join(candidateDir, "missing")}})
-	if !fallback.Available || fallback.Path != filepath.Join(dir, "devin") {
+	if !fallback.Available || fallback.Path != pathDevin {
 		t.Fatalf("fallback to PATH failed: %+v", fallback)
 	}
 }

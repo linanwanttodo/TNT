@@ -16,7 +16,7 @@ import (
 // TestRepoConnectionsEncryptAndList 验证连接可保存、令牌加密落盘、列表不回传令牌、删除生效。
 func TestRepoConnectionsEncryptAndList(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_SECRET_KEY", "test-secret-key")
 	t.Setenv("BAREZEN_GITHUB_API", "http://127.0.0.1:1")
 	mux := newVCSMux()
@@ -91,7 +91,7 @@ func TestRepoConnectionsEncryptAndList(t *testing.T) {
 
 // TestRepoConnectRequiresSecretKey 验证带令牌连接在缺少密钥时会被拒绝。
 func TestRepoConnectRequiresSecretKey(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_SECRET_KEY", "")
 	mux := newVCSMux()
 	rec := testRequest(t, mux, http.MethodPost, "/api/repos/connect",
@@ -103,7 +103,7 @@ func TestRepoConnectRequiresSecretKey(t *testing.T) {
 
 // TestReviewGitHubFake 使用 httptest 假 GitHub 服务验证 PR 与检查运行拉取。
 func TestReviewGitHubFake(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_SECRET_KEY", "test-secret-key")
 	t.Setenv("BAREZEN_REVIEW_PRS", "")
 	t.Setenv("BAREZEN_PRS", "")
@@ -218,7 +218,7 @@ func TestReviewGitHubFake(t *testing.T) {
 
 // TestReviewWithoutTokenFlags 验证未配置令牌时返回空列表并附带原因标记。
 func TestReviewWithoutTokenFlags(t *testing.T) {
-	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
+	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_SECRET_KEY", "")
 	t.Setenv("BAREZEN_REVIEW_PRS", "")
 	t.Setenv("BAREZEN_PRS", "")

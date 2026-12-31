@@ -57,7 +57,7 @@ type ShellCommand struct {
 // 信任模型：command 就是模型/用户要执行的终端命令，以固定 shell 二进制的数组形式传入，
 // shell 只会看到这一条命令。
 func GetShellCommand(command string) ShellCommand {
-	if runtime.GOOS == "win32" {
+	if runtime.GOOS == "windows" {
 		return ShellCommand{
 			Shell: "powershell.exe",
 			Args: []string{

@@ -807,7 +807,7 @@ func stripJSONComments(input string) string {
 
 // GetPlatformUndoBindings 返回平台默认的撤销绑定。
 func GetPlatformUndoBindings(platform string) []KeyBinding {
-	if platform == "win32" {
+	if platform == "win32" || platform == "windows" {
 		return []KeyBinding{mustKeyBinding("ctrl+z"), mustKeyBinding("alt+z")}
 	}
 	if platform == "darwin" {

@@ -95,7 +95,7 @@ func (c *pushFlowWSClient) waitEvent(method, chatID string) map[string]any {
 // 启动服务 -> 连接 WebSocket -> 注册设备 -> 触发回合完成 -> 推送入队 -> 管理端派发标记。
 func TestPushQueueEndToEnd(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_WORKSPACE_DIR", filepath.Join(dir, "workspace"))
 	// 禁用真实 ACP 命令，让回合走内置模拟回复并正常发出 chat/turnComplete。
 	t.Setenv("BAREZEN_ACP_CMD", "")

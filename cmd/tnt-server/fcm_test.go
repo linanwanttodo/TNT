@@ -192,7 +192,7 @@ func (h *fakeFCMHost) handleSend(w http.ResponseWriter, r *http.Request) {
 // TestFCMDispatchSendsToRegisteredDevices 验证配置凭据后会向所有匹配设备发送 FCM 消息并记录结果。
 func TestFCMDispatchSendsToRegisteredDevices(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	host, pemKey := newFakeFCMHost(t, "test-project", "sender@test.iam.gserviceaccount.com")
 	t.Setenv("BAREZEN_FCM_API", host.server.URL)
 	t.Setenv("BAREZEN_FCM_CREDENTIALS", host.serviceAccountJSON(pemKey))
@@ -279,7 +279,7 @@ func TestFCMDispatchSendsToRegisteredDevices(t *testing.T) {
 // 并在下次派发成功后才标记为已派发。
 func TestFCMDispatchFailureKeepsQueuedAndRetries(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("BAREZEN_DATA_DIR", dir)
+	setTestDataDir(t, dir)
 	host, pemKey := newFakeFCMHost(t, "test-project", "retry@test.iam.gserviceaccount.com")
 	t.Setenv("BAREZEN_FCM_API", host.server.URL)
 	t.Setenv("BAREZEN_FCM_CREDENTIALS", host.serviceAccountJSON(pemKey))

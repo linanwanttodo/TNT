@@ -4,6 +4,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,9 @@ func readServerTermUntil(t *testing.T, conn *websocket.Conn, wants ...string) st
 
 // TestServerTerminalPTY 覆盖 init 握手、命令输出、resize 与 shell 退出。
 func TestServerTerminalPTY(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("终端用例依赖 POSIX shell 命令（stty/$(())），Windows 上跳过")
+	}
 	t.Setenv("SHELL", "/bin/sh")
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws/terminal", func(w http.ResponseWriter, r *http.Request) { handleServerTerminal(w, r, nil) })

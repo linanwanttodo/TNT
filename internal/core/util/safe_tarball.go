@@ -170,7 +170,10 @@ func SafeExtractTarball(archive, destination string, limits ExtractionLimits) er
 		current = filepath.Join(current, segment)
 		info, statErr := os.Lstat(current)
 		if statErr == nil && info.Mode()&os.ModeSymlink != 0 {
-			return errors.New("Archive destination contains a symbolic link")
+			// 根目录下的系统别名（macOS 的 /var、/tmp、/etc）由系统维护，不是用户可控路径。
+			if filepath.Dir(current) != string(filepath.Separator) {
+				return errors.New("Archive destination contains a symbolic link")
+			}
 		}
 	}
 	if err := os.MkdirAll(absolute, 0o755); err != nil {

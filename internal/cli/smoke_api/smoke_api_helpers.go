@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +63,9 @@ func ensureCLIBinary() (string, error) {
 			return
 		}
 		out := filepath.Join(dir, "tnt")
+		if runtime.GOOS == "windows" {
+			out += ".exe"
+		}
 		cmd := exec.Command("go", "build", "-o", out, "./cmd/tnt")
 		cmd.Dir = root
 		if output, err := cmd.CombinedOutput(); err != nil {

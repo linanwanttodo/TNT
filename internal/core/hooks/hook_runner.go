@@ -162,8 +162,12 @@ func executeCommandHook(ctx context.Context, handler HookHandler, input HookInpu
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	shell, args, _ := HookShellCommand(handler.Command, runtime.GOOS)
+	shell, args, verbatim := HookShellCommand(handler.Command, runtime.GOOS)
 	cmd := exec.Command(shell, args...)
+	// cmd.exe 需要参数向量原样到达进程，否则内嵌引号会被转义成 \"。
+	if verbatim {
+		setVerbatimCommandLine(cmd, shell, args)
+	}
 	cmd.Dir = cwd
 	cmd.Env = hookEnv(cwd)
 	inputJSON, _ := json.Marshal(input)

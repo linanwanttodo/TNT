@@ -20,6 +20,10 @@ func changedFile(t *testing.T, dir, name, content string) string {
 	if err := os.WriteFile(target, []byte(content), 0o644); err != nil {
 		t.Fatalf("write fixture: %v", err)
 	}
+	// 实现按 EvalSymlinks 后的真实路径记录，Windows 8.3 短路径需与之一致。
+	if real, err := filepath.EvalSymlinks(target); err == nil {
+		target = real
+	}
 	return target
 }
 

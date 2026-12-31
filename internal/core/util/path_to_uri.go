@@ -49,6 +49,10 @@ func LocalPathOrUriToPath(localPathOrUri string) string {
 	if !strings.HasPrefix(localPathOrUri, "file://") {
 		return localPathOrUri
 	}
+	// 部分调用方用 Windows 反斜杠拼 URI（file://C:\...），先换成斜杠再解析。
+	if strings.Contains(localPathOrUri, "\\") {
+		localPathOrUri = strings.ReplaceAll(localPathOrUri, "\\", "/")
+	}
 	parsed, err := url.Parse(localPathOrUri)
 	if err != nil {
 		return localPathOrUri
@@ -74,6 +78,10 @@ func fileURLToPath(parsed *url.URL) (string, error) {
 	}
 	if parsed.Host != "" && parsed.Host != "localhost" {
 		if runtime.GOOS == "windows" {
+			// 部分调用方用 url.URL{Path: "C:/..."} 生成 file://C:/...，此时 host 其实是盘符。
+			if len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+				return filepath.FromSlash(parsed.Host + path), nil
+			}
 			return `\\` + parsed.Host + strings.ReplaceAll(path, "/", `\`), nil
 		}
 		return "", fmt.Errorf("unsupported file host: %s", parsed.Host)

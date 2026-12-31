@@ -458,8 +458,14 @@ func (c *Client) Request(ctx context.Context, method string, params any, result 
 		closed := c.closed
 		c.mu.Unlock()
 		// 进程已退出时改用带标准错误的退出错误，便于定位智能体启动失败的原因。
+		// 子进程可能刚退出而写管道先报 broken pipe，等一小会退出信号再决定是否返回原始写错误。
 		if closed {
 			return c.exitError()
+		}
+		select {
+		case <-c.done:
+			return c.exitError()
+		case <-time.After(200 * time.Millisecond):
 		}
 		return err
 	}

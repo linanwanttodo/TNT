@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -141,7 +142,7 @@ type e2eeResponse struct {
 func TestHubE2EENoiseHandshakeAndEncryptedTransport(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	srv := e2eeWSServer(t, h)
 	conn := e2eeDial(t, srv)
 
@@ -178,7 +179,7 @@ func TestHubE2EESettingsPersistPerMachine(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	pub := h.HostPublicKey()
 	if pub == (e2ee.PublicKey{}) {
 		t.Fatal("未生成主机 Noise 公钥")
@@ -198,11 +199,14 @@ func TestHubE2EESettingsPersistPerMachine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stat e2ee settings: %v", err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
-		t.Fatalf("e2ee.json 权限 = %o, 期望 600", perm)
+	// Windows 没有 POSIX 权限位，只在类 Unix 平台校验 0600。
+	if runtime.GOOS != "windows" {
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Fatalf("e2ee.json 权限 = %o, 期望 600", perm)
+		}
 	}
 
-	h2 := New()
+	h2 := newTestHubRaw(t)
 	if h2.HostPublicKey() != pub {
 		t.Fatalf("重启后主机公钥变化: got %s, want %s", h2.HostPublicKey(), pub)
 	}
@@ -252,7 +256,7 @@ func assertPlaintextRejected(t *testing.T, srv *httptest.Server) {
 func TestHubRequireEncryptionRejectsPlaintext(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
-	h := New()
+	h := newTestHubRaw(t)
 	if err := h.SetRequireEncryption(true); err != nil {
 		t.Fatalf("SetRequireEncryption: %v", err)
 	}
@@ -270,7 +274,7 @@ func TestHubRequireEncryptionEnvForcesPlaintextRejection(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REQUIRE_ENCRYPTION", "1")
-	h := New()
+	h := newTestHubRaw(t)
 	if !h.RequireEncryption() || !h.E2EEStatus().RequireEncryption {
 		t.Fatal("BAREZEN_REQUIRE_ENCRYPTION=1 应强制开启加密")
 	}
@@ -308,7 +312,7 @@ func TestHubRequireEncryptionEnvParsing(t *testing.T) {
 			t.Setenv("BAREZEN_DATA_DIR", t.TempDir())
 			t.Setenv("BAREZEN_ACP_CMD", "")
 			t.Setenv("BAREZEN_REQUIRE_ENCRYPTION", tc.value)
-			h := New()
+			h := newTestHubRaw(t)
 			if h.RequireEncryption() != tc.want {
 				t.Fatalf("RequireEncryption() = %v, 期望 %v", h.RequireEncryption(), tc.want)
 			}
@@ -326,7 +330,7 @@ func TestHubRequireEncryptionEnvNotPersisted(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REQUIRE_ENCRYPTION", "true")
-	h := New()
+	h := newTestHubRaw(t)
 	if !h.RequireEncryption() {
 		t.Fatal("环境变量应强制开启加密")
 	}
@@ -346,7 +350,7 @@ func TestHubRequireEncryptionEnvNotPersisted(t *testing.T) {
 	}
 
 	t.Setenv("BAREZEN_REQUIRE_ENCRYPTION", "")
-	h2 := New()
+	h2 := newTestHubRaw(t)
 	if h2.RequireEncryption() {
 		t.Fatal("移除环境变量后应恢复为持久化的关闭状态")
 	}
@@ -359,7 +363,7 @@ func TestHubE2EEKeyStorageFormat(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	t.Setenv("BAREZEN_REQUIRE_ENCRYPTION", "")
-	h := New()
+	h := newTestHubRaw(t)
 	data, err := os.ReadFile(filepath.Join(dir, e2eeStoreFile))
 	if err != nil {
 		t.Fatalf("read e2ee.json: %v", err)
