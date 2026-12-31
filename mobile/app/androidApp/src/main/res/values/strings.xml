@@ -640,10 +640,6 @@
     <string name="gallery_user_card">User Card</string>
     <string name="gallery_warning_banner">Warning Banner</string>
     <string name="gallery_warning_button">Warning Button</string>
-    <string name="gcm_defaultSenderId">1765387806</string>
-    <string name="google_api_key"></string>
-    <string name="google_app_id">1:1765387806:android:5bd47ab7dc04f0da16480f</string>
-    <string name="google_storage_bucket">air-mobile-19288.firebasestorage.app</string>
     <string name="ij_air_agent_out_of_date">%1$s is out of date</string>
     <string name="ij_air_agent_unavailable">Agent unavailable</string>
     <string name="ij_air_agent_update_in_ide">Open Air in the IDE and update %1$s</string>
@@ -980,7 +976,6 @@
     <string name="progress_ring_lab_settled_states">Settled states</string>
     <string name="progress_ring_lab_settled_states_description">the kit\'s own preview</string>
     <string name="progress_ring_lab_spin">Spin</string>
-    <string name="project_id">air-mobile-19288</string>
     <string name="provider_connection_account">Account</string>
     <string name="provider_connection_disconnect">Disconnect</string>
     <string name="provider_connection_disconnect_cancel">Cancel</string>
