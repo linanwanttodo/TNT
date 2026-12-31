@@ -291,7 +291,10 @@ func TestWorkflowsCommandShowsAgentDetailFromRealEvents(t *testing.T) {
 	})
 	waitForCondition(t, func() bool {
 		current := coreworkflow.GetWorkflowRun(record.RunID)
-		return current != nil && current.AgentsFinished == 1 && len(current.Agents) == 2
+		if current == nil || current.AgentsFinished != 1 || len(current.Agents) != 2 {
+			return false
+		}
+		return current.Agents[1].Model == "model-b"
 	})
 	output := HandleWorkflowsCommand(WorkflowCommandDeps{
 		Dirs:    &dirs,

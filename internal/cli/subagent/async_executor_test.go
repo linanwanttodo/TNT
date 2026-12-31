@@ -186,8 +186,8 @@ func (h *aeHarness) pendingOf(sessionID string) []string {
 
 func aeWaitFor(t *testing.T, check func() bool, label string) {
 	t.Helper()
-	// 工作区隔离要起 git worktree，慢速 CI（尤其 macOS）上留足时间。
-	deadline := time.Now().Add(10 * time.Second)
+	// 工作区隔离要起 git worktree，慢速 CI（尤其 macOS 与 Windows）上留足时间。
+	deadline := time.Now().Add(30 * time.Second)
 	for !check() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", label)

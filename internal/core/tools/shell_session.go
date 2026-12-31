@@ -365,16 +365,22 @@ func (s *ShellSession) ensureChild() *exec.Cmd {
 		s.mu.Unlock()
 		return nil
 	}
-	stdout, err := cmd.StdoutPipe()
+	// 自己建管道：StdoutPipe 的读端会在 Wait 返回时被关闭，进程刚退出时
+	// 仍留在管道里的输出会被一起丢掉。
+	stdoutRead, stdoutWrite, err := os.Pipe()
 	if err != nil {
 		s.mu.Unlock()
 		return nil
 	}
-	cmd.Stderr = cmd.Stdout
+	cmd.Stdout = stdoutWrite
+	cmd.Stderr = stdoutWrite
 	if err := cmd.Start(); err != nil {
+		_ = stdoutRead.Close()
+		_ = stdoutWrite.Close()
 		s.mu.Unlock()
 		return nil
 	}
+	_ = stdoutWrite.Close()
 	s.child = cmd
 	s.stdin = stdin
 	s.exited = false
@@ -383,7 +389,8 @@ func (s *ShellSession) ensureChild() *exec.Cmd {
 
 	readDone := make(chan struct{})
 	go func() {
-		s.readOutput(child, stdout)
+		s.readOutput(child, stdoutRead)
+		_ = stdoutRead.Close()
 		close(readDone)
 	}()
 	go func() {

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/retrieval"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -63,6 +64,7 @@ func t247WaitFor(check func() bool, timeout time.Duration) bool {
 
 func TestT247CodebaseSearchTool(t *testing.T) {
 	workspace, _, symbolFile := t247CodebaseSearchWorkspace(t)
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 	tool := tools.CodebaseSearchTool
 	ctx := context.Background()
 

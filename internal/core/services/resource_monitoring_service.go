@@ -74,6 +74,10 @@ type ResourceSummary struct {
 	} `json:"average"`
 }
 
+// monitorProcessStart 在包初始化时记下进程起点，避免同一次时钟跳动内
+// 构造服务后立刻采样得到 0 秒 uptime。
+var monitorProcessStart = time.Now()
+
 // ResourceMonitoringService 采集资源使用。
 type ResourceMonitoringService struct {
 	mu                sync.Mutex
@@ -101,7 +105,7 @@ func NewResourceMonitoringService() *ResourceMonitoringService {
 		lastTimestamp:     now,
 		lastFdCheckTime:   now,
 		fdCheckIntervalMs: 5000,
-		processStart:      time.Now(),
+		processStart:      monitorProcessStart,
 	}
 }
 
