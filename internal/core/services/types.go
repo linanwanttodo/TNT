@@ -77,6 +77,7 @@ type MCPServerConfig struct {
 	Type           string             `json:"type,omitempty"`
 	APIKey         string             `json:"apiKey,omitempty"`
 	SourceSlug     string             `json:"sourceSlug,omitempty"`
+	Concurrency    string             `json:"concurrency,omitempty"`
 	RequestOptions *MCPRequestOptions `json:"requestOptions,omitempty"`
 }
 

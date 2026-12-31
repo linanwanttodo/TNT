@@ -208,6 +208,8 @@ type CodebaseIndexer struct {
 
 	refreshMu  sync.Mutex
 	refreshing bool
+	// refreshRunMu 串行化完整刷新：新构建等旧构建收尾，不能在中途取消正在被调用方等待的构建。
+	refreshRunMu sync.Mutex
 }
 
 // editAbortController 是本包使用的最小取消控制器（避免依赖 edit 包）。
@@ -933,6 +935,8 @@ func (c *CodebaseIndexer) IsRefreshing() bool {
 
 // RefreshCodebaseIndex 执行完整索刷新。
 func (c *CodebaseIndexer) RefreshCodebaseIndex(ctx context.Context, paths []string, maxFiles *int) {
+	c.refreshRunMu.Lock()
+	defer c.refreshRunMu.Unlock()
 	c.refreshMu.Lock()
 	c.refreshing = true
 	c.refreshMu.Unlock()

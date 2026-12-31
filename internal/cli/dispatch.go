@@ -404,10 +404,18 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunUninstallCLI(args, stdout, stderr), true
 	case "plugin":
 		return commands.RunPluginCommand(args), true
+	case "mcp":
+		return commands.RunMcpCommand(args, stdout, stderr), true
 	case "voice":
 		return commands.RunVoiceCLI(args, stdout, stderr), true
 	case "graph":
 		return commands.RunGraphCLI(args, stdout, stderr), true
+	case "subagent":
+		return commands.RunSubagentCLI(args, stdout, stderr), true
+	case "config":
+		return commands.RunConfigCLI(args, stdout, stderr), true
+	case "trust":
+		return commands.RunTrustCLI(args, stdout, stderr), true
 	}
 	return 0, false
 }

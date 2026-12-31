@@ -1,0 +1,205 @@
+// subagent 子命令：查看、读取与取消子 agent 运行。
+// 用法：tnt subagent list [--json] [--parent SESSION] [--status STATUS]
+//
+//	tnt subagent read <ref> [--offset N] [--limit N] [--json]
+//	tnt subagent cancel <ref> [--json]
+package commands
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/linanwanttodo/TNT/internal/core/subagent"
+)
+
+const subagentUsageText = `usage:
+  tnt subagent list [--json] [--parent SESSION] [--status running|done|failed|cancelled]
+  tnt subagent read <ref> [--offset N] [--limit N] [--json]
+  tnt subagent cancel <ref> [--json]
+`
+
+type subagentCLIOptions struct {
+	action  string
+	ref     string
+	parent  string
+	status  string
+	offset  int
+	limit   int
+	jsonOut bool
+	help    bool
+}
+
+func subagentCLIError(format string, args ...any) error {
+	return fmt.Errorf("%s", fmt.Sprintf(format, args...))
+}
+
+func parseSubagentCLIArgs(args []string) (subagentCLIOptions, error) {
+	opts := subagentCLIOptions{}
+	positional := []string{}
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--json":
+			opts.jsonOut = true
+		case arg == "--help" || arg == "-h":
+			opts.help = true
+		case arg == "--parent" && i+1 < len(args):
+			i++
+			opts.parent = args[i]
+		case strings.HasPrefix(arg, "--parent="):
+			opts.parent = strings.TrimPrefix(arg, "--parent=")
+		case arg == "--status" && i+1 < len(args):
+			i++
+			opts.status = args[i]
+		case strings.HasPrefix(arg, "--status="):
+			opts.status = strings.TrimPrefix(arg, "--status=")
+		case arg == "--offset" && i+1 < len(args):
+			i++
+			value, err := strconv.Atoi(args[i])
+			if err != nil || value < 0 {
+				return opts, subagentCLIError("invalid --offset %q", args[i])
+			}
+			opts.offset = value
+		case strings.HasPrefix(arg, "--offset="):
+			value, err := strconv.Atoi(strings.TrimPrefix(arg, "--offset="))
+			if err != nil || value < 0 {
+				return opts, subagentCLIError("invalid --offset %q", strings.TrimPrefix(arg, "--offset="))
+			}
+			opts.offset = value
+		case arg == "--limit" && i+1 < len(args):
+			i++
+			value, err := strconv.Atoi(args[i])
+			if err != nil || value < 1 {
+				return opts, subagentCLIError("invalid --limit %q", args[i])
+			}
+			opts.limit = value
+		case strings.HasPrefix(arg, "--limit="):
+			value, err := strconv.Atoi(strings.TrimPrefix(arg, "--limit="))
+			if err != nil || value < 1 {
+				return opts, subagentCLIError("invalid --limit %q", strings.TrimPrefix(arg, "--limit="))
+			}
+			opts.limit = value
+		case strings.HasPrefix(arg, "-"):
+			return opts, subagentCLIError("unknown option %q", arg)
+		default:
+			positional = append(positional, arg)
+		}
+	}
+	if len(positional) > 0 {
+		opts.action = strings.ToLower(positional[0])
+		if len(positional) > 1 {
+			opts.ref = positional[1]
+		}
+		if len(positional) > 2 {
+			return opts, subagentCLIError("unexpected argument %q", positional[2])
+		}
+	} else {
+		opts.action = "list"
+	}
+	return opts, nil
+}
+
+// RunSubagentCLI 是 `tnt subagent` 的入口处理器。
+func RunSubagentCLI(args []string, stdout, stderr io.Writer) int {
+	opts, err := parseSubagentCLIArgs(args)
+	if err != nil {
+		fmt.Fprintln(stderr, "subagent:", err.Error())
+		fmt.Fprint(stderr, subagentUsageText)
+		return 2
+	}
+	if opts.help {
+		fmt.Fprint(stdout, subagentUsageText)
+		return 0
+	}
+	switch opts.action {
+	case "list", "ls":
+		return subagentListCommand(opts, stdout, stderr)
+	case "read", "show":
+		return subagentReadCommand(opts, stdout, stderr)
+	case "cancel", "stop":
+		return subagentCancelCommand(opts, stdout, stderr)
+	default:
+		fmt.Fprintf(stderr, "unknown subagent command %q\n\n%s", opts.action, subagentUsageText)
+		return 2
+	}
+}
+
+func subagentListCommand(opts subagentCLIOptions, stdout, stderr io.Writer) int {
+	records := subagent.ListSubagentResults(opts.parent, opts.status)
+	if opts.jsonOut {
+		data, err := json.MarshalIndent(records, "", "  ")
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+	if len(records) == 0 {
+		fmt.Fprintln(stdout, "no subagent runs found")
+		return 0
+	}
+	fmt.Fprintf(stdout, "%-36s %-14s %-18s %-20s %8s\n", "RUN ID", "STATUS", "AGENT", "UPDATED", "BYTES")
+	for _, record := range records {
+		fmt.Fprintf(stdout, "%-36s %-14s %-18s %-20s %8d\n",
+			record.Ref, record.Status, record.AgentType,
+			time.UnixMilli(record.UpdatedAt).Format(time.RFC3339), record.Bytes)
+	}
+	return 0
+}
+
+func subagentReadCommand(opts subagentCLIOptions, stdout, stderr io.Writer) int {
+	if strings.TrimSpace(opts.ref) == "" {
+		fmt.Fprintln(stderr, "subagent read: ref is required")
+		return 2
+	}
+	page, record, err := subagent.ReadSubagentResult(opts.ref, opts.offset, opts.limit)
+	if err != nil {
+		fmt.Fprintln(stderr, "subagent read:", err.Error())
+		return 1
+	}
+	if opts.jsonOut {
+		payload := map[string]any{"record": record, "result": page}
+		data, err := json.MarshalIndent(payload, "", "  ")
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+	fmt.Fprintln(stdout, page)
+	return 0
+}
+
+func subagentCancelCommand(opts subagentCLIOptions, stdout, stderr io.Writer) int {
+	if strings.TrimSpace(opts.ref) == "" {
+		fmt.Fprintln(stderr, "subagent cancel: ref is required")
+		return 2
+	}
+	changed, err := subagent.CancelSubagentRun(opts.ref)
+	if err != nil {
+		fmt.Fprintln(stderr, "subagent cancel:", err.Error())
+		return 1
+	}
+	if opts.jsonOut {
+		payload := map[string]any{"ref": opts.ref, "cancelled": changed}
+		data, err := json.MarshalIndent(payload, "", "  ")
+		if err != nil {
+			fmt.Fprintln(stderr, err.Error())
+			return 1
+		}
+		fmt.Fprintln(stdout, string(data))
+		return 0
+	}
+	if changed {
+		fmt.Fprintf(stdout, "cancelled subagent run %s\n", opts.ref)
+	} else {
+		fmt.Fprintf(stdout, "subagent run %s is already settled\n", opts.ref)
+	}
+	return 0
+}

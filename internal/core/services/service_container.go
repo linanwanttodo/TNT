@@ -277,10 +277,19 @@ func (c *ServiceContainer) Load(serviceName string) (any, error) {
 			deps = scopedDeps
 		}
 	}
+	// 状态检查与置 Loading 在同一临界区：并发 Load 只有一个会执行工厂，其余等待结果。
+	if realmID == realm.RootRealm {
+		now := nowTime()
+		c.services[serviceName] = ServiceResult[any]{Value: nil, State: ServiceStateLoading, LastUpdated: &now}
+	}
 	c.mu.Unlock()
 
 	util.GetLogger().Debug("Loading service: " + serviceName)
-	c.setServiceState(serviceName, ServiceStateLoading)
+	if realmID == realm.RootRealm {
+		c.emit(serviceName + ":loading")
+	} else {
+		c.setServiceState(serviceName, ServiceStateLoading)
+	}
 	for _, dep := range deps {
 		if _, err := c.Load(dep); err != nil {
 			c.setServiceError(serviceName, err)

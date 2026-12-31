@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -192,6 +193,63 @@ func editMcpServer(name, cwd string, edit func(servers map[string]any)) (McpServ
 		written = append(written, plan)
 	}
 	return McpServerEditResult{Status: "done", Path: declaring[len(declaring)-1]}, nil
+}
+
+// AddMcpServer 把新服务器写入用户 mcp.json；同名服务器已存在时返回 status "exists"。
+func AddMcpServer(name string, config map[string]any, cwd string) (McpServerEditResult, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return McpServerEditResult{}, fmt.Errorf("MCP server name is required")
+	}
+	cwd = defaultMcpCwd(cwd)
+	file := McpJSONPaths(cwd)[0]
+	for _, existing := range LoadMcpJSONServers(cwd, true) {
+		if existingName, _ := existing["name"].(string); existingName == name {
+			return McpServerEditResult{Status: "exists", Path: file}, nil
+		}
+	}
+	document := map[string]any{}
+	if data, err := os.ReadFile(file); err == nil {
+		parsed, parseErr := util.ParseJSONWithLimits[any](string(data), util.JsonParseLimits{})
+		if parseErr != nil {
+			return McpServerEditResult{}, fmt.Errorf("failed to parse %s: %w", file, parseErr)
+		}
+		parsedMap, ok := parsed.(map[string]any)
+		if !ok || parsedMap == nil {
+			return McpServerEditResult{}, fmt.Errorf("%s is not a JSON object", file)
+		}
+		document = parsedMap
+	}
+	servers, _ := document["mcpServers"].(map[string]any)
+	if servers == nil {
+		servers = map[string]any{}
+	} else {
+		copied := make(map[string]any, len(servers)+1)
+		for key, value := range servers {
+			copied[key] = value
+		}
+		servers = copied
+	}
+	entry := make(map[string]any, len(config))
+	for key, value := range config {
+		if key == "name" {
+			continue
+		}
+		entry[key] = value
+	}
+	servers[name] = entry
+	document["mcpServers"] = servers
+	encoded, err := json.MarshalIndent(document, "", "  ")
+	if err != nil {
+		return McpServerEditResult{}, err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return McpServerEditResult{}, err
+	}
+	if err := util.WriteFileAtomically(file, string(encoded)+"\n"); err != nil {
+		return McpServerEditResult{}, fmt.Errorf("failed to write %s: %w", file, err)
+	}
+	return McpServerEditResult{Status: "done", Path: file}, nil
 }
 
 // RemoveMcpServer 从声明该服务器的可写 mcp.json 中移除它。

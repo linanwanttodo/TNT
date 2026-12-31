@@ -58,6 +58,7 @@ func mcpServerConfigFromMap(config map[string]any) MCPServerConfig {
 	server.Type = stringField(config, "type")
 	server.APIKey = stringField(config, "apiKey")
 	server.SourceSlug = stringField(config, "sourceSlug")
+	server.Concurrency = stringField(config, "concurrency")
 	if rawArgs, ok := config["args"].([]any); ok {
 		for _, item := range rawArgs {
 			if text, ok := item.(string); ok {

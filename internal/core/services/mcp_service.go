@@ -228,6 +228,8 @@ type MCPService struct {
 	apiKeyCache       map[string]string
 	reclaimer         *IdleReclaimer
 	connectionIndex   map[*ReclaimableConnection]*serverConnection
+	serverGatesMu     sync.Mutex
+	serverGates       map[string]chan struct{}
 }
 
 // NewMCPService 创建 MCP 服务。
@@ -483,9 +485,30 @@ func (s *MCPService) runWithTokenRefresh(serverName string, operation func() (an
 	return operation()
 }
 
+// serverGate 返回串行服务器的互斥闸；并行服务器返回 nil，不引入额外开销。
+func (s *MCPService) serverGate(name, concurrency string) chan struct{} {
+	if !mcp.ServerIsSerial(name, concurrency) {
+		return nil
+	}
+	s.serverGatesMu.Lock()
+	defer s.serverGatesMu.Unlock()
+	if s.serverGates == nil {
+		s.serverGates = map[string]chan struct{}{}
+	}
+	gate, ok := s.serverGates[name]
+	if !ok {
+		gate = make(chan struct{}, 1)
+		s.serverGates[name] = gate
+	}
+	return gate
+}
+
 // RunTool 按名称调用工具；serverName 指明所属服务器。
 func (s *MCPService) RunTool(name string, args map[string]any, serverName string, ctx context.Context) (any, error) {
-	if ctx != nil && ctx.Err() != nil {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	s.mu.Lock()
@@ -529,7 +552,16 @@ func (s *MCPService) RunTool(name string, args map[string]any, serverName string
 			live.reclaimable.LastUsedAt = nowUnixMilli()
 		}
 		s.mu.Unlock()
+		gate := s.serverGate(owner, connection.Config.Concurrency)
 		result, err := s.runWithTokenRefresh(owner, func() (any, error) {
+			if gate != nil {
+				select {
+				case gate <- struct{}{}:
+					defer func() { <-gate }()
+				case <-ctx.Done():
+					return nil, fmt.Errorf("waiting for exclusive access to MCP server %q: %w", owner, ctx.Err())
+				}
+			}
 			s.mu.Lock()
 			current := s.connections[owner]
 			s.mu.Unlock()
