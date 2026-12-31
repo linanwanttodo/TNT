@@ -1,9 +1,9 @@
 package permissions
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core/sandbox"
@@ -97,8 +97,17 @@ func TestEngineExpandsWritableRootFromWriteRuleAndAudits(t *testing.T) {
 	entries := ReadPermissionAudit(PermissionAuditQuery{SessionID: "session-roots"})
 	found := false
 	for _, entry := range entries {
-		if entry.Event == EventWritableRoot && strings.Contains(entry.Arguments, wantOut) {
-			found = true
+		if entry.Event != EventWritableRoot {
+			continue
+		}
+		var args []string
+		if json.Unmarshal([]byte(entry.Arguments), &args) != nil {
+			continue
+		}
+		for _, arg := range args {
+			if arg == wantOut {
+				found = true
+			}
 		}
 	}
 	if !found {

@@ -60,6 +60,7 @@ type StorageSyncService struct {
 	options           *StorageSyncStartOptions
 	refreshTimer      *time.Timer
 	isRefreshing      bool
+	refreshWG         sync.WaitGroup
 }
 
 // NewStorageSyncService 创建存储同步服务。
@@ -219,6 +220,8 @@ func (s *StorageSyncService) Stop() {
 	if done != nil {
 		<-done
 	}
+	// 等待 403 触发的后台刷新收尾，避免 Stop 返回后仍有请求打到下一次测试的客户端。
+	s.refreshWG.Wait()
 	if wasEnabled {
 		s.setState(StorageSyncServiceState{IsEnabled: false, StorageID: storageID, LastError: nil, LastUploadAt: lastUpload})
 	}
@@ -337,7 +340,9 @@ func (s *StorageSyncService) uploadToPresignedURL(rawURL, body, contentType stri
 		responseBody, _ := io.ReadAll(response.Body)
 		if response.StatusCode == 403 {
 			util.GetLogger().Warn("Storage URL expired (403), triggering refresh...")
+			s.refreshWG.Add(1)
 			go func() {
+				defer s.refreshWG.Done()
 				if _, err := s.refreshStorageTargets(); err != nil {
 					util.GetLogger().Debug("Background URL refresh failed: " + utils.FormatError(err))
 				}

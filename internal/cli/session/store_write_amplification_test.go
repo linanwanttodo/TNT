@@ -512,9 +512,19 @@ func TestSyncCoalescing(t *testing.T) {
 		store.EnsureSession(session, coresession.EnsureSessionOptions{PersistEmpty: true})
 		metaPath := filepath.Join(coresession.GetSessionRoot(session.SessionID), "meta.json")
 		readMeta := func() map[string]any {
-			raw, err := os.ReadFile(metaPath)
-			if err != nil {
-				t.Fatal(err)
+			// Windows 上后台定时落盘重命名 meta.json 时，读取可能短暂拿到共享冲突，轮询重试。
+			deadline := time.Now().Add(2 * time.Second)
+			var raw []byte
+			for {
+				var err error
+				raw, err = os.ReadFile(metaPath)
+				if err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal(err)
+				}
+				waitMs(5)
 			}
 			var parsed map[string]any
 			_ = json.Unmarshal(raw, &parsed)

@@ -31,8 +31,9 @@ func TestWritableRootRegistry(t *testing.T) {
 		t.Fatal("broader root should replace the narrower one")
 	}
 	roots := DynamicWritableRoots(workspace)
-	if len(roots) != 1 || roots[0] != outside {
-		t.Fatalf("roots = %v, want [%s]", roots, outside)
+	wantOutside := canonicalPath(outside)
+	if len(roots) != 1 || roots[0] != wantOutside {
+		t.Fatalf("roots = %v, want [%s]", roots, wantOutside)
 	}
 }
 
@@ -64,7 +65,8 @@ func TestSandboxPolicyFromEnvReadsRegisteredRoots(t *testing.T) {
 	AddWritableRoot(workspace, outside)
 	ctx := util.RunInWorkspaceScope(context.Background(), workspace, func(ctx context.Context) context.Context { return ctx })
 	policy := SandboxPolicyFromEnv(ctx)
-	if len(policy.WritableRoots) != 1 || policy.WritableRoots[0] != outside {
-		t.Fatalf("WritableRoots = %v, want [%s]", policy.WritableRoots, outside)
+	wantOutside := canonicalPath(outside)
+	if len(policy.WritableRoots) != 1 || policy.WritableRoots[0] != wantOutside {
+		t.Fatalf("WritableRoots = %v, want [%s]", policy.WritableRoots, wantOutside)
 	}
 }

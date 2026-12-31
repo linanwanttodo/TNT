@@ -20,10 +20,22 @@ func canonicalPath(path string) string {
 	if err == nil {
 		path = abs
 	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return filepath.Clean(real)
+	path = filepath.Clean(path)
+	tail := ""
+	for current := path; ; {
+		if real, err := filepath.EvalSymlinks(current); err == nil {
+			if tail != "" {
+				return filepath.Join(real, tail)
+			}
+			return filepath.Clean(real)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return path
+		}
+		tail = filepath.Join(filepath.Base(current), tail)
+		current = parent
 	}
-	return filepath.Clean(path)
 }
 
 // AddWritableRoot 登记一个工作区外的可写根；已覆盖或工作区内时返回 false。

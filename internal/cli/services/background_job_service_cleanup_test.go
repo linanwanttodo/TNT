@@ -84,8 +84,8 @@ func readParentChildPIDs(t *testing.T, path string) (int, int) {
 func waitForPIDFile(t *testing.T, path string) {
 	t.Helper()
 	waitUntil(t, 5*time.Second, func() bool {
-		_, err := os.Stat(path)
-		return err == nil
+		data, err := os.ReadFile(path)
+		return err == nil && strings.TrimSpace(string(data)) != ""
 	})
 }
 
