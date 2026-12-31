@@ -397,17 +397,24 @@ func (h *Hub) failTurn(chatID, turnID, message string) {
 		s.UpdatedAt = now
 		snap = h.snapshotLocked()
 	}
-	// 在广播 turnComplete 前移除运行标记，允许客户端收到事件后立即发送下一条消息。
-	if run := h.runs[chatID]; run != nil && run.turnID == turnID {
-		delete(h.runs, chatID)
-	}
 	child := h.snapshotSessionLocked(chatID)
 	h.mu.Unlock()
 	if snap.version > 0 {
 		h.persist(snap)
 	}
 	h.notifySubagent(child, true)
+	// 在广播 turnComplete 前移除运行标记，允许客户端收到事件后立即发送下一条消息。
+	h.releaseRun(chatID, turnID)
 	h.broadcast(protocol.EventMessage("chat/turnComplete", map[string]any{"chat": chatID, "turnId": turnID, "duration": now}))
+}
+
+// releaseRun 移除指定回合的运行标记。
+func (h *Hub) releaseRun(chatID, turnID string) {
+	h.mu.Lock()
+	if run := h.runs[chatID]; run != nil && run.turnID == turnID {
+		delete(h.runs, chatID)
+	}
+	h.mu.Unlock()
 }
 
 // finishTurn 以零耗时正常结束回合。
@@ -430,10 +437,6 @@ func (h *Hub) finishTurnDuration(chatID, turnID, reply string, duration time.Dur
 		s.UpdatedAt = now
 		snap = h.snapshotLocked()
 	}
-	// 在广播 turnComplete 前移除运行标记，避免客户端紧接着发送下一条消息时收到 turn already in progress。
-	if run := h.runs[chatID]; run != nil && run.turnID == turnID {
-		delete(h.runs, chatID)
-	}
 	child := h.snapshotSessionLocked(chatID)
 	h.mu.Unlock()
 	if snap.version > 0 {
@@ -444,6 +447,8 @@ func (h *Hub) finishTurnDuration(chatID, turnID, reply string, duration time.Dur
 	if assistantTurnID != "" {
 		h.recordCheckpoint(chatID, assistantTurnID, turnID)
 	}
+	// 收尾（含检查点快照）完成后才移除运行标记，避免排空等待提前返回时与快照写盘竞争。
+	h.releaseRun(chatID, turnID)
 	params := map[string]any{"chat": chatID, "turnId": turnID, "turn": assistantTurnID, "duration": duration.Milliseconds()}
 	// 从回复文本中提取文件链接与 issue 链接，供客户端渲染可点击引用。
 	if links := ExtractFileLinks(reply); len(links) > 0 {

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -34,6 +35,7 @@ type AutonomousGoalStoreOptions struct {
 
 // AutonomousGoalStore 是文件后端的目标队列。
 type AutonomousGoalStore struct {
+	mu              sync.Mutex
 	dir             string
 	now             func() int64
 	intervalMinutes *float64
@@ -224,6 +226,8 @@ func sortGoalsForDisplay(goals []AutonomousGoal) {
 
 // ListGoals 按优先级降序、创建时间升序返回全部目标。
 func (s *AutonomousGoalStore) ListGoals() []AutonomousGoal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	sortGoalsForDisplay(goals)
 	return goals
@@ -231,6 +235,8 @@ func (s *AutonomousGoalStore) ListGoals() []AutonomousGoal {
 
 // GetGoal 返回单个目标；不存在返回 nil。
 func (s *AutonomousGoalStore) GetGoal(id string) *AutonomousGoal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	for i := range goals {
 		if goals[i].ID == id {
@@ -243,8 +249,12 @@ func (s *AutonomousGoalStore) GetGoal(id string) *AutonomousGoal {
 
 // PendingConfirmations 返回等待用户确认的排队提议。
 func (s *AutonomousGoalStore) PendingConfirmations() []AutonomousGoal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	out := []AutonomousGoal{}
-	for _, goal := range s.ListGoals() {
+	goals := s.loadGoals()
+	sortGoalsForDisplay(goals)
+	for _, goal := range goals {
 		if goal.Status == GoalStatusQueued && goal.RequiresConfirmation {
 			out = append(out, goal)
 		}
@@ -254,6 +264,8 @@ func (s *AutonomousGoalStore) PendingConfirmations() []AutonomousGoal {
 
 // AddGoal 新增目标并按规则决定是否立即激活。
 func (s *AutonomousGoalStore) AddGoal(input AddAutonomousGoalInput) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	title := strings.TrimSpace(input.Title)
 	detail := strings.TrimSpace(input.Detail)
 	workspace := strings.TrimSpace(input.Workspace)
@@ -326,6 +338,8 @@ func (s *AutonomousGoalStore) AddGoal(input AddAutonomousGoalInput) (*Autonomous
 
 // ApproveGoal 批准排队中的提议，或把已批准的排队目标提升为 active。
 func (s *AutonomousGoalStore) ApproveGoal(id string) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -349,6 +363,8 @@ func (s *AutonomousGoalStore) ApproveGoal(id string) (*AutonomousGoal, error) {
 
 // PromoteQueued 在无需确认的排队目标所在工作区空闲时把它们提升为 active。
 func (s *AutonomousGoalStore) PromoteQueued(nowMs ...int64) ([]AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var now int64
 	if len(nowMs) > 0 {
 		now = nowMs[0]
@@ -388,6 +404,8 @@ func (s *AutonomousGoalStore) PromoteQueued(nowMs ...int64) ([]AutonomousGoal, e
 
 // PauseGoal 暂停一个可运行的目标。
 func (s *AutonomousGoalStore) PauseGoal(id string) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -405,6 +423,8 @@ func (s *AutonomousGoalStore) PauseGoal(id string) (*AutonomousGoal, error) {
 
 // ResumeGoal 恢复暂停或被阻塞的目标。
 func (s *AutonomousGoalStore) ResumeGoal(id string) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -430,6 +450,8 @@ func (s *AutonomousGoalStore) ResumeGoal(id string) (*AutonomousGoal, error) {
 
 // StopAll 紧急停止：立即暂停每个可运行的目标。
 func (s *AutonomousGoalStore) StopAll() ([]AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	nowIso := FormatISO(s.now())
 	stopped := make([]AutonomousGoal, 0, len(goals))
@@ -448,6 +470,8 @@ func (s *AutonomousGoalStore) StopAll() ([]AutonomousGoal, error) {
 
 // RedirectGoal 用补丁修改目标标题、细节、优先级、预算或下次运行时间。
 func (s *AutonomousGoalStore) RedirectGoal(id string, patch RedirectAutonomousGoalInput) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -511,6 +535,8 @@ type ClaimRunOptions struct {
 
 // ClaimRun 标记活动目标的心跳开始；强制校验到期时间与预算。
 func (s *AutonomousGoalStore) ClaimRun(id string, options ...ClaimRunOptions) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var opts ClaimRunOptions
 	if len(options) > 0 {
 		opts = options[0]
@@ -551,6 +577,8 @@ func (s *AutonomousGoalStore) ClaimRun(id string, options ...ClaimRunOptions) (*
 
 // RecordReport 记录一次心跳报告并结算目标状态。
 func (s *AutonomousGoalStore) RecordReport(id string, input RecordReportInput) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -700,6 +728,8 @@ type RecordFailureOptions struct {
 
 // RecordFailure 记录一次心跳失败并退避调度。
 func (s *AutonomousGoalStore) RecordFailure(id string, options RecordFailureOptions) (*AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	goal, err := requireGoal(goals, id)
 	if err != nil {
@@ -748,6 +778,8 @@ func (s *AutonomousGoalStore) RecordFailure(id string, options RecordFailureOpti
 
 // DueGoals 返回 nowMs 时应被唤醒的目标（有效、可运行、未阻塞）。
 func (s *AutonomousGoalStore) DueGoals(nowMs ...int64) []AutonomousGoal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var now int64
 	if len(nowMs) > 0 {
 		now = nowMs[0]
@@ -755,7 +787,9 @@ func (s *AutonomousGoalStore) DueGoals(nowMs ...int64) []AutonomousGoal {
 		now = s.now()
 	}
 	out := []AutonomousGoal{}
-	for _, goal := range s.ListGoals() {
+	goals := s.loadGoals()
+	sortGoalsForDisplay(goals)
+	for _, goal := range goals {
 		if IsGoalDue(&goal, now) {
 			out = append(out, goal)
 		}
@@ -766,6 +800,8 @@ func (s *AutonomousGoalStore) DueGoals(nowMs ...int64) []AutonomousGoal {
 // RecoverInterrupted 启动恢复：清除被杀死进程留下的运行中标记，
 // 并在报告日志里记录一次中断。
 func (s *AutonomousGoalStore) RecoverInterrupted(nowMs ...int64) ([]AutonomousGoal, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	var now int64
 	if len(nowMs) > 0 {
 		now = nowMs[0]
@@ -814,6 +850,12 @@ func (s *AutonomousGoalStore) RecoverInterrupted(nowMs ...int64) ([]AutonomousGo
 
 // ListReports 返回目标的报告，最新在末尾；limit<=0 表示全部。
 func (s *AutonomousGoalStore) ListReports(id string, limit ...int) []AutonomousReport {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.listReports(id, limit...)
+}
+
+func (s *AutonomousGoalStore) listReports(id string, limit ...int) []AutonomousReport {
 	maxReports := MAX_STORED_REPORTS
 	if len(limit) > 0 {
 		maxReports = limit[0]
@@ -841,7 +883,7 @@ func (s *AutonomousGoalStore) ListReports(id string, limit ...int) []AutonomousR
 }
 
 func (s *AutonomousGoalStore) appendReport(goalID string, report AutonomousReport) {
-	existing := s.ListReports(goalID, 0)
+	existing := s.listReports(goalID, 0)
 	existing = append(existing, report)
 	if len(existing) > MAX_STORED_REPORTS {
 		existing = existing[len(existing)-MAX_STORED_REPORTS:]
@@ -859,6 +901,8 @@ func (s *AutonomousGoalStore) appendReport(goalID string, report AutonomousRepor
 
 // DropGoal 删除目标记录及其报告日志。
 func (s *AutonomousGoalStore) DropGoal(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	goals := s.loadGoals()
 	index := -1
 	for i := range goals {
