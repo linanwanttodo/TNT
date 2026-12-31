@@ -36,7 +36,7 @@ func GetDefaultToolPolicies() []ToolPermissionPolicy {
 		{Tool: "Search", Permission: PermissionAllow},
 		{Tool: "Glob", Permission: PermissionAllow},
 		{Tool: "CodebaseSearch", Permission: PermissionAllow},
-	{Tool: "SessionSearch", Permission: PermissionAllow},
+		{Tool: "SessionSearch", Permission: PermissionAllow},
 		{Tool: "AstSearch", Permission: PermissionAllow},
 		{Tool: "Completion", Permission: PermissionAllow},
 		{Tool: "Diagnostics", Permission: PermissionAllow},
