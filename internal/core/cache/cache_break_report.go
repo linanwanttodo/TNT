@@ -6,7 +6,9 @@ package cache
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -474,13 +476,33 @@ func WriteCacheBreakReport(options WriteCacheBreakReportOptions) *string {
 		return nil
 	}
 	stamp := safeFileName(regexp.MustCompile(`[:.]`).ReplaceAllString(at, "-"))
-	file := filepath.Join(dir, fmt.Sprintf("%s-%d.json", stamp, int64(math.Floor(math.Mod(float64(time.Now().UnixNano()), 1e6)))))
-	if err := os.WriteFile(file, encoded, 0o644); err != nil {
-		coreutil.SessionLog.Warn("Could not write the cache break report", map[string]any{"error": err.Error()})
-		return nil
+	micros := int64(math.Floor(math.Mod(float64(time.Now().UnixNano()), 1e6)))
+	// 同一毫秒内的第二次写入会撞名（Windows 时钟粒度更粗），改用独占创建，撞上就换带序号的备用名。
+	for seq := 0; ; seq++ {
+		name := fmt.Sprintf("%s-%d.json", stamp, micros)
+		if seq > 0 {
+			name = fmt.Sprintf("%s-%d-%d.json", stamp, micros, seq)
+		}
+		file := filepath.Join(dir, name)
+		handle, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			coreutil.SessionLog.Warn("Could not write the cache break report", map[string]any{"error": err.Error()})
+			return nil
+		}
+		_, err = handle.Write(encoded)
+		if closeErr := handle.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			coreutil.SessionLog.Warn("Could not write the cache break report", map[string]any{"error": err.Error()})
+			return nil
+		}
+		utils.PruneOldest(dir, maxStoredPerSession, nil)
+		return &file
 	}
-	utils.PruneOldest(dir, maxStoredPerSession, nil)
-	return &file
 }
 
 func roundTo(value float64, digits int) float64 {

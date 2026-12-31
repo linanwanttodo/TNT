@@ -725,15 +725,16 @@ func (s *ShellSession) StopDetached(token any) bool {
 	pending.detachedBuffer = ""
 	child := pending.detachedChild
 	s.mu.Unlock()
-	if child != nil && child.Process != nil {
-		_ = child.Process.Kill()
-	}
+	// 先结账再杀进程：否则 watchDetached 看到子进程退出会抢先报「会话已退出」的中性结果。
 	s.finishDetached(pending, ShellRunResult{
 		Output:   output + "\n\n[Command stopped: the background job was cancelled.]",
 		Cwd:      s.CurrentCwd(),
 		ExitCode: nil,
 		Aborted:  true,
 	})
+	if child != nil && child.Process != nil {
+		_ = child.Process.Kill()
+	}
 	return true
 }
 
