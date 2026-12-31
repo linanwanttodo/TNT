@@ -247,10 +247,6 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		return "u", lo18Key{Input: "u", Ctrl: true}
 	case tea.KeyCtrlQ:
 		return "q", lo18Key{Input: "q", Ctrl: true}
-	case tea.KeyCtrlN:
-		return "n", lo18Key{Input: "n", Ctrl: true}
-	case tea.KeyCtrlT:
-		return "t", lo18Key{Input: "t", Ctrl: true}
 	default:
 		if msg.Alt {
 			return "", lo18Key{Meta: true}

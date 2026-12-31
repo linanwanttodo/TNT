@@ -67,12 +67,6 @@ type TUIChat struct {
 	NavScreen            string
 	IsRemoteMode         bool
 
-	// 会话标签页与 Composer 面板（输入 / 待发送队列 / 内嵌终端）。
-	SessionTabs   SessionTabsModel
-	ComposerPanel composerPanel
-	QueueSelected int
-	Terminal      *TerminalPanel
-
 	InputBuffer   string
 	Mode          string
 	SlashCommands []SlashCommandUIItem
@@ -117,7 +111,6 @@ type TUIChat struct {
 	OnCommandInputCancel func(requestID string)
 	OnSessionSelect      func(sessionID string)
 	OnTreeEntry          func(entryID, mode string)
-	OnNewSessionTab      func()
 
 	lastEscape   time.Time
 	following    bool
@@ -164,8 +157,6 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 	}
 	chat.Props.Directory = directory
 	chat.Props.ModelName = modelName
-	chat.SessionTabs = NewSessionTabs(props.SessionID, props.SessionID)
-	chat.Terminal = &TerminalPanel{Cwd: directory}
 	if !chat.IsRemoteMode {
 		chat.Voice = newTUIChatVoice(chat.enqueueVoiceText)
 	}
@@ -530,17 +521,7 @@ func (c *TUIChat) composerLines() []string {
 	}
 	rule := strings.Repeat("─", maxInt(10, c.Props.Columns))
 	footer := c.statusBarText()
-	lines := []string{c.composerTabBar()}
-	switch c.ComposerPanel {
-	case composerPanelQueue:
-		lines = append(lines, rule)
-		lines = append(lines, c.queuePanelLines()...)
-		return append(lines, rule, footer)
-	case composerPanelTerminal:
-		lines = append(lines, rule)
-		lines = append(lines, c.terminalPanelLines()...)
-		return append(lines, rule, footer)
-	}
+	lines := make([]string, 0, 5)
 	if c.Voice != nil && !c.IsRemoteMode {
 		switch c.Voice.Phase() {
 		case "recording":
@@ -571,115 +552,6 @@ func (c *TUIChat) composerLines() []string {
 	lines = append(lines, c.inputLines(i18n.T("composer.placeholder", nil))...)
 	lines = append(lines, rule, footer)
 	return lines
-}
-
-// terminalPanelRows 是内嵌终端面板显示的行数。
-const terminalPanelRows = 8
-
-// queuePanelLines 渲染待发送队列：选中项用 › 标出。
-func (c *TUIChat) queuePanelLines() []string {
-	if len(c.QueuedMessages) == 0 {
-		return []string{"(queue empty)"}
-	}
-	lines := make([]string, 0, len(c.QueuedMessages))
-	for index, message := range c.QueuedMessages {
-		pointer := "  "
-		if index == c.QueueSelected {
-			pointer = "› "
-		}
-		lines = append(lines, pointer+itoa(index+1)+" "+message)
-	}
-	return lines
-}
-
-// terminalPanelLines 渲染内嵌终端最近输出。
-func (c *TUIChat) terminalPanelLines() []string {
-	if c.Terminal == nil {
-		return []string{"(terminal unavailable)"}
-	}
-	return c.Terminal.Lines(terminalPanelRows)
-}
-
-// cycleComposerPanel 在输入、待发送队列与内嵌终端面板间循环，切到终端时按需启动 shell。
-func (c *TUIChat) cycleComposerPanel() {
-	c.ComposerPanel = c.ComposerPanel.next()
-	c.QueueSelected = 0
-	if c.ComposerPanel == composerPanelTerminal {
-		if c.Terminal == nil {
-			c.Terminal = &TerminalPanel{Cwd: c.Props.Directory}
-		}
-		c.Terminal.open(uint16(maxInt(20, c.Props.Columns)), terminalPanelRows)
-	}
-}
-
-// cycleSessionTab 切到下一个会话标签，并通知宿主切换会话。
-func (c *TUIChat) cycleSessionTab() {
-	tab, ok := c.SessionTabs.Next()
-	if !ok || tab.ID == "" {
-		return
-	}
-	if c.OnSessionSelect != nil {
-		c.OnSessionSelect(tab.ID)
-	}
-}
-
-// newSessionTab 新建一个未绑定会话的标签并激活它。
-func (c *TUIChat) newSessionTab() {
-	c.SessionTabs.Add(SessionTab{})
-	if c.OnNewSessionTab != nil {
-		c.OnNewSessionTab()
-	}
-}
-
-// handleQueueKey 处理待发送队列面板按键：上下选择、回车放回输入框、Esc 返回。
-func (c *TUIChat) handleQueueKey(input string, key lo18Key) {
-	if key.Escape {
-		c.ComposerPanel = composerPanelInput
-		return
-	}
-	if key.UpArrow && c.QueueSelected > 0 {
-		c.QueueSelected--
-		return
-	}
-	if key.DownArrow && c.QueueSelected < len(c.QueuedMessages)-1 {
-		c.QueueSelected++
-		return
-	}
-	if key.Return && c.QueueSelected >= 0 && c.QueueSelected < len(c.QueuedMessages) {
-		c.setInput(c.QueuedMessages[c.QueueSelected])
-		c.ComposerPanel = composerPanelInput
-	}
-}
-
-// handleTerminalKey 把按键转成 shell 输入序列；Esc 只收起面板，不结束进程。
-func (c *TUIChat) handleTerminalKey(input string, key lo18Key) {
-	if key.Escape {
-		c.ComposerPanel = composerPanelInput
-		return
-	}
-	if c.Terminal == nil {
-		return
-	}
-	switch {
-	case key.Return:
-		c.Terminal.Write("\r")
-	case key.Backspace:
-		c.Terminal.Write("\x7f")
-	case key.Tab:
-		c.Terminal.Write("\t")
-	case key.UpArrow:
-		c.Terminal.Write("\x1b[A")
-	case key.DownArrow:
-		c.Terminal.Write("\x1b[B")
-	case key.RightArrow:
-		c.Terminal.Write("\x1b[C")
-	case key.LeftArrow:
-		c.Terminal.Write("\x1b[D")
-	case key.Ctrl && input == "c":
-		c.Terminal.Write("\x03")
-	case !key.Ctrl && !key.Meta && input != "":
-		c.Terminal.Write(input)
-	}
 }
 
 // inputLines 渲染输入框：多行按行缩进，聚焦时在光标处显示块状光标。
@@ -830,22 +702,6 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.navModel.HandleKey(input, key)
 		return
 	}
-	if key.Ctrl && input == "n" {
-		c.cycleComposerPanel()
-		return
-	}
-	if key.Ctrl && input == "t" {
-		c.newSessionTab()
-		return
-	}
-	if c.ComposerPanel == composerPanelTerminal {
-		c.handleTerminalKey(input, key)
-		return
-	}
-	if c.ComposerPanel == composerPanelQueue {
-		c.handleQueueKey(input, key)
-		return
-	}
 	if key.Escape {
 		if c.Voice != nil && !c.IsRemoteMode && c.Voice.Cancel() {
 			return
@@ -865,11 +721,7 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.Tab {
-		if len(c.slashPaletteLines()) > 0 {
-			c.completeSlashCommand()
-			return
-		}
-		c.cycleSessionTab()
+		c.completeSlashCommand()
 		return
 	}
 	if key.PageUp {
@@ -1139,11 +991,6 @@ func (c *TUIChat) View() string {
 	}
 	c.lastRowMeta = meta
 	c.lastRendered = true
-	if c.SessionTabs.Visible() {
-		lines = append([]string{c.SessionTabs.Render()}, lines...)
-		meta = append([]string{""}, meta...)
-		c.lastRowMeta = meta
-	}
 	return strings.Join(lines, "\n")
 }
 
