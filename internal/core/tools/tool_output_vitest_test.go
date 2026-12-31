@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 )
 
 func TestFormatToolErrorNamesWhatWhyAndNextStep(t *testing.T) {
@@ -32,6 +34,7 @@ func TestFormatToolErrorOmitsMissingParts(t *testing.T) {
 func TestSpillToolOutputWritesUnderGlobalDirToolOutputFolder(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", dir)
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 
 	spillPath := SpillToolOutput("Bash", "full output here")
 	if spillPath == nil {
