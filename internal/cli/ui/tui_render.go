@@ -1,0 +1,139 @@
+// 主屏渲染层：主题令牌、消息块过滤与输入区的 ANSI 样式。
+// 所有颜色都从主题 token 取，颜色在非终端输出（测试）里由 lipgloss 自动降级为纯文本。
+//
+// 来源：extensions/cli/src/ui/TUIChat.tsx、components/MemoizedMessage.tsx、
+// components/ThinkingMessage.tsx、components/ComposerFooter（UserInput.tsx）、
+// components/TextInput.tsx 与 utils/borderLine.ts
+package ui
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/settings"
+)
+
+var tuiReminderBlockRe = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>\s*`)
+
+// tuiTheme 读取当前主题：TNT_THEME 优先，其次用户设置的 theme，默认深色。
+// 每帧渲染会调用多次，结果按 env 与设置写入版本缓存，避免每帧读盘并解析设置文件。
+var (
+	tuiThemeMu      sync.Mutex
+	tuiThemeCached  theme.Theme
+	tuiThemeEnv     string
+	tuiThemeVersion uint64
+	tuiThemeReady   bool
+)
+
+func tuiTheme() theme.Theme {
+	env := strings.TrimSpace(os.Getenv("TNT_THEME"))
+	version := settings.Revision()
+	tuiThemeMu.Lock()
+	defer tuiThemeMu.Unlock()
+	if tuiThemeReady && tuiThemeEnv == env && tuiThemeVersion == version {
+		return tuiThemeCached
+	}
+	name := env
+	if name == "" || strings.EqualFold(name, "auto") {
+		if saved, ok := settings.ReadSettingsString("theme", "", ""); ok {
+			name = strings.TrimSpace(saved)
+		}
+	}
+	if strings.EqualFold(name, "auto") {
+		name = ""
+	}
+	tuiThemeCached = theme.GetTheme(name)
+	tuiThemeEnv = env
+	tuiThemeVersion = version
+	tuiThemeReady = true
+	return tuiThemeCached
+}
+
+// tuiStripReminders 去掉 harness 注入的 <system-reminder> 块；这些内容只属于模型上下文。
+func tuiStripReminders(text string) string {
+	if !strings.Contains(text, "<system-reminder>") {
+		return text
+	}
+	return tuiReminderBlockRe.ReplaceAllString(text, "")
+}
+
+// tuiStyle 按 Ink Text 属性渲染一段文本；非终端环境下退化为纯文本。
+func tuiStyle(text, color string, bold, italic, dim bool) string {
+	return uiStyle(text, color, "", bold, italic, false, false, dim)
+}
+
+// tuiReverse 渲染终端光标格（反显）。
+func tuiReverse(text string) string {
+	if text == "" {
+		return ""
+	}
+	return lipgloss.NewStyle().Reverse(true).Render(text)
+}
+
+// tuiPadBetween 把左右两组文本铺满一行，中间留出弹性空白（对应 TS 的 space-between）。
+func tuiPadBetween(left, right string, width int) string {
+	if width <= 0 {
+		return left + "  " + right
+	}
+	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
+	if gap < 1 {
+		return left + " " + right
+	}
+	return left + strings.Repeat(" ", gap) + right
+}
+
+// tuiCenterStyled 居中渲染带样式的单行文本，宽度按纯文本计算。
+func tuiCenterStyled(text, color string, width int, bold bool) string {
+	padding := (width - lipgloss.Width(text)) / 2
+	if padding < 0 {
+		padding = 0
+	}
+	return strings.Repeat(" ", padding) + tuiStyle(text, color, bold, false, false)
+}
+
+// tuiComposerRule 是输入框上下两条横线；聚焦时用 accent，失焦用静边框色。
+func tuiComposerRule(th theme.Theme, width int, focused bool) string {
+	if width < 1 {
+		width = 1
+	}
+	color := th.Border.Default
+	if focused {
+		color = th.Accent
+	}
+	return tuiStyle(strings.Repeat("─", width), color, false, false, false)
+}
+
+// tuiPlaceholder 是输入框的幽灵文字：暗色 secondary，不带高亮。
+func tuiPlaceholder(th theme.Theme, text string) string {
+	return tuiStyle(text, th.Text.Secondary, false, false, true)
+}
+
+// tuiInputLine 渲染一行带光标的输入文本；光标用反显格表示。
+func tuiInputLine(th theme.Theme, text string, cursor int) string {
+	runes := []rune(text)
+	if cursor < 0 {
+		cursor = 0
+	}
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+	before := string(runes[:cursor])
+	if cursor < len(runes) {
+		return before + tuiReverse(string(runes[cursor])) + string(runes[cursor+1:])
+	}
+	return before + tuiReverse(" ")
+}
+
+// tuiFoldedReasoningLabel 返回思考块折叠时的提示文案。
+func tuiFoldedReasoningLabel(streaming bool) string {
+	if streaming {
+		return i18n.T("ui.reasoningFolded", nil)
+	}
+	return i18n.T("ui.reasoningFoldedHint", nil)
+}

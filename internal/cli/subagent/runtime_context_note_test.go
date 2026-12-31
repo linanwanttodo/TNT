@@ -103,7 +103,7 @@ func TestRuntimeContextNoteReportsWindowFromProviderMeasurement(t *testing.T) {
 		Model: runtimeNoteModel(),
 	})
 
-	want := "Context window: about 45000 of 200000 tokens used (23%)"
+	want := "Context window: about 45000 of 200000 tokens used (23%), about 155000 remaining"
 	if !strings.Contains(note, want) {
 		t.Errorf("note = %q, want it to contain %q", note, want)
 	}

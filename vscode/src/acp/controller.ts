@@ -11,6 +11,7 @@ import {
   type RequestPermissionResponse,
 } from "./client"
 import { acpConfigPath, ensureAcpConfigFile, readAcpConfig } from "./config"
+import { ensureBinaryAgentInstalled, isCommandOnPath } from "./install"
 import {
   DEFAULT_AGENT_ID,
   DEFAULT_ENABLED_AGENTS,
@@ -19,6 +20,12 @@ import {
   resolveRegistryAgent,
 } from "./registry"
 import { COMPLETION_SECRET_KEY, CompletionManager } from "../completion"
+import {
+  createPairingCode,
+  getPairingStatus,
+  listPairedDevices,
+  removePairedDevice,
+} from "../pairing"
 import { resolveLocale, translate, type HostKey } from "../i18n"
 import type {
   AgentInfo,
@@ -293,6 +300,7 @@ export class AgentController {
   private agents: AgentInfo[] = []
   private customAgents: AgentInfo[] = []
   private acpPath: string
+  private agentStorageRoot: string
   private acpExists = false
   private acpError: string | undefined
   private workspace: WorkspaceInfo
@@ -328,6 +336,7 @@ export class AgentController {
       ? { name: folder.name, root: folder.uri.fsPath }
       : { name: this.t("workspace.none"), root: null }
     this.acpPath = acpConfigPath(this.workspace.root, context.globalStorageUri.fsPath)
+    this.agentStorageRoot = join(context.globalStorageUri.fsPath, "agents")
     this.version = String(context.extension.packageJSON.version ?? "0.0.1")
     this.completion = new CompletionManager(
       context,
@@ -416,7 +425,7 @@ export class AgentController {
     this.acpExists = config.exists
     this.acpError = config.error
     const registryAgents = this.settings.enabledAgentIds
-      .map((id) => resolveRegistryAgent(id))
+      .map((id) => resolveRegistryAgent(id, this.agentStorageRoot))
       .filter((agent): agent is AgentInfo => Boolean(agent))
     this.agents = [...registryAgents, ...this.customAgents]
   }
@@ -649,6 +658,18 @@ export class AgentController {
       case "thread/retry":
         void this.retry()
         break
+      case "pairing/create":
+        void this.createPairing()
+        break
+      case "pairing/status":
+        void this.pollPairing(message.code)
+        break
+      case "pairing/devices":
+        void this.refreshPairedDevices()
+        break
+      case "pairing/remove":
+        void this.deletePairedDevice(message.deviceId)
+        break
       case "ui/openFile":
         void this.openFile(message.path, message.line)
         break
@@ -691,6 +712,61 @@ export class AgentController {
     this.persistSettings()
     await this.completion.refreshStatus()
     this.postState()
+  }
+
+  private activeServerUrl(): string | undefined {
+    const server =
+      this.settings.servers.find((item) => item.id === this.settings.activeServerId) ?? this.settings.servers[0]
+    return server?.url
+  }
+
+  private async createPairing(): Promise<void> {
+    const serverUrl = this.activeServerUrl()
+    if (!serverUrl) {
+      this.post({ type: "pairing/code", error: "Add a relay server first" })
+      return
+    }
+    try {
+      this.post({ type: "pairing/code", pairing: await createPairingCode(serverUrl) })
+    } catch (error) {
+      this.post({ type: "pairing/code", error: errorMessage(error, this.resolvedLocale()) })
+    }
+  }
+
+  private async pollPairing(code: string): Promise<void> {
+    const serverUrl = this.activeServerUrl()
+    if (!serverUrl) return
+    try {
+      const status = await getPairingStatus(serverUrl, code)
+      if (status.status === "paired" && status.deviceId) {
+        const devices = await listPairedDevices(serverUrl)
+        status.device = devices.find((device) => device.id === status.deviceId)
+      }
+      this.post({ type: "pairing/status", status })
+    } catch (error) {
+      this.post({ type: "pairing/status", error: errorMessage(error, this.resolvedLocale()) })
+    }
+  }
+
+  private async refreshPairedDevices(): Promise<void> {
+    const serverUrl = this.activeServerUrl()
+    if (!serverUrl) return
+    try {
+      this.post({ type: "pairing/devices", devices: await listPairedDevices(serverUrl) })
+    } catch (error) {
+      this.post({ type: "pairing/devices", error: errorMessage(error, this.resolvedLocale()) })
+    }
+  }
+
+  private async deletePairedDevice(deviceId: string): Promise<void> {
+    const serverUrl = this.activeServerUrl()
+    if (!serverUrl) return
+    try {
+      await removePairedDevice(serverUrl, deviceId)
+      this.post({ type: "pairing/devices", devices: await listPairedDevices(serverUrl) })
+    } catch (error) {
+      this.post({ type: "pairing/devices", error: errorMessage(error, this.resolvedLocale()) })
+    }
   }
 
   private detachActiveRun(): void {
@@ -999,7 +1075,13 @@ export class AgentController {
     const sessionCwd =
       this.workspace.root && existsSync(this.workspace.root) ? this.workspace.root : agent.cwd ?? homedir()
     const processCwd = agent.cwd && existsSync(agent.cwd) ? agent.cwd : sessionCwd
-    const client: AcpClient = new AcpClient(agent.command, agent.args, {
+    let command = agent.command
+    const entry = agent.source === "registry" ? registryEntry(agent.id) : undefined
+    if (entry?.distribution.binary && !isCommandOnPath(command)) {
+      this.output.appendLine(`[${agent.name}] installing binary agent`)
+      command = await ensureBinaryAgentInstalled(entry, this.agentStorageRoot)
+    }
+    const client: AcpClient = new AcpClient(command, agent.args, {
       cwd: processCwd,
       env: agent.env,
       handlers: {

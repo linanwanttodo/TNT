@@ -118,6 +118,9 @@ type ProviderSetupScreen struct {
 	done      bool
 	cancelled bool
 	result    *cliconfig.ProviderSetup
+
+	width  int
+	height int
 }
 
 type modelsLoadedMsg struct{ ids []string }
@@ -196,6 +199,10 @@ func isEnterKey(key wizardKey) bool {
 
 func (s *ProviderSetupScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
+	case tea.WindowSizeMsg:
+		s.width = m.Width
+		s.height = m.Height
+		return s, nil
 	case tea.KeyMsg:
 		key, ok := keyFromTea(m)
 		if !ok {
@@ -903,11 +910,15 @@ func (s *ProviderSetupScreen) View() string {
 	lines = append(lines, "", grayText.Render(footer))
 
 	content := strings.Join(lines, "\n")
-	return lipgloss.NewStyle().
+	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).
 		BorderForeground(lipgloss.Color("8")).
-		Padding(1).
-		Render(content)
+		Padding(1)
+	// 外框撑满终端，内容顶对齐，其余行留空（以后加更多厂商有地方放）；边框占 2 行 2 列，内边距在 Width/Height 之内。
+	if s.width > 0 && s.height > 0 {
+		box = box.Width(max(0, s.width-2)).Height(max(0, s.height-2))
+	}
+	return box.Render(content)
 }
 
 // RunProviderSetupScreen 启动独立 Bubble Tea 程序运行向导，返回用户确认的配置或 nil（取消/失败）。

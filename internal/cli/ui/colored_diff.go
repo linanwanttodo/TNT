@@ -68,11 +68,63 @@ var uiDefaultTheme = uiThemeTokens{
 	SyntaxDefault: "white",
 }
 
+// lipglossColor 把主题 token（rgb(...) / #hex / ANSI 名称）转成 lipgloss 能解析的颜色。
+func lipglossColor(token string) string {
+	value := strings.TrimSpace(token)
+	if value == "" {
+		return ""
+	}
+	lower := strings.ToLower(value)
+	if strings.HasPrefix(lower, "rgb(") && strings.HasSuffix(lower, ")") {
+		parts := strings.Split(strings.TrimSuffix(strings.TrimPrefix(lower, "rgb("), ")"), ",")
+		if len(parts) == 3 {
+			var channels [3]int
+			ok := true
+			for i, part := range parts {
+				part = strings.TrimSpace(part)
+				n := 0
+				for _, r := range part {
+					if r < '0' || r > '9' {
+						ok = false
+						break
+					}
+					n = n*10 + int(r-'0')
+				}
+				if !ok || n < 0 || n > 255 {
+					ok = false
+					break
+				}
+				channels[i] = n
+			}
+			if ok {
+				return fmt.Sprintf("#%02x%02x%02x", channels[0], channels[1], channels[2])
+			}
+		}
+		return ""
+	}
+	if strings.HasPrefix(value, "#") {
+		return value
+	}
+	names := map[string]string{
+		"black": "0", "red": "1", "green": "2", "yellow": "3",
+		"blue": "4", "magenta": "5", "cyan": "6", "white": "7",
+		"gray": "8", "grey": "8",
+		"blackbright": "8", "redbright": "9", "greenbright": "10", "yellowbright": "11",
+		"bluebright": "12", "magentabright": "13", "cyanbright": "14", "whitebright": "15",
+	}
+	if mapped, ok := names[lower]; ok {
+		return mapped
+	}
+	return value
+}
+
 // uiStyle 把 Ink 的 Text 属性映射到 lipgloss 样式。
 func uiStyle(text, fg, bg string, bold, italic, underline, strikethrough, dim bool) string {
 	if text == "" {
 		return ""
 	}
+	fg = lipglossColor(fg)
+	bg = lipglossColor(bg)
 	if fg == "" && bg == "" && !bold && !italic && !underline && !strikethrough && !dim {
 		return text
 	}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/cli/voice"
@@ -139,9 +140,6 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 		}
 	}
 	modelName := props.ModelName
-	if modelName == "" {
-		modelName = "test:test"
-	}
 	chat := &TUIChat{
 		Props:             props,
 		Mode:              mode,
@@ -293,7 +291,10 @@ func (c *TUIChat) cycleMode() {
 
 // visibleHistoryLines 展开对话历史：助手文本按 markdown 渲染，思考块与工具面板
 // 按各自的全局折叠偏好显示，点击行可单独切换。
+// 用户消息只显示用户原文，harness 注入的 <system-reminder> 块不会进入界面。
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
+	th := tuiTheme()
+	dotGlyph := CurrentSymbols().Bullet
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*2)
 	for index, item := range c.ChatHistory {
 		if item.Hidden {
@@ -307,13 +308,48 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 			reasoning = item.Reasoning.Text
 			reasoningStreaming = item.Reasoning.Active
 		}
+		if role == "user" {
+			if item.UserText != "" {
+				content = item.UserText
+			} else {
+				content, _ = coreutils.SplitServedPrompt(content)
+			}
+			content = strings.TrimSpace(tuiStripReminders(content))
+			if content == "" {
+				continue
+			}
+			userLines := strings.Split(content, "\n")
+			for partIndex, part := range userLines {
+				text := tuiStyle(part, th.Text.Primary, false, false, false)
+				if partIndex == 0 {
+					text = tuiStyle("> ", th.Text.Subtle, false, false, false) + text
+				} else {
+					text = "  " + text
+				}
+				lines = append(lines, tuiTranscriptLine{text: text})
+			}
+			continue
+		}
+		if role == "system" {
+			content = strings.TrimSpace(tuiStripReminders(content))
+			if content == "" {
+				continue
+			}
+			for _, part := range strings.Split(content, "\n") {
+				lines = append(lines, tuiTranscriptLine{
+					text: tuiStyle(dotGlyph+" ", th.Text.Secondary, false, false, false) + tuiStyle(part, th.Text.Primary, false, false, false),
+				})
+			}
+			continue
+		}
 		if role == "assistant" && content != "" {
 			extracted := cliutils.ExtractThinkingContent(content)
 			if extracted.Thinking != "" && reasoning == "" {
 				reasoning = extracted.Thinking
 			}
-			content = strings.TrimSpace(extracted.CleanedText)
+			content = strings.TrimSpace(tuiStripReminders(extracted.CleanedText))
 		}
+		reasoning = tuiStripReminders(reasoning)
 		if reasoning != "" {
 			lines = append(lines, c.reasoningLines(itoa(index), reasoning, reasoningStreaming)...)
 		}
@@ -325,15 +361,26 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 				if name == "" {
 					name = "tool"
 				}
-				lines = append(lines, tuiTranscriptLine{text: "⏺ " + name})
+				lines = append(lines, tuiTranscriptLine{
+					text: tuiStyle(dotGlyph+" ", th.Claude, false, false, false) + tuiStyle(name, th.Text.Primary, true, false, false),
+				})
 				if c.toolExpanded(key) {
 					for _, outputLine := range outputLines {
-						lines = append(lines, tuiTranscriptLine{text: outputLine})
+						lines = append(lines, tuiTranscriptLine{
+							text:     "  " + tuiStyle(tuiStripReminders(outputLine), th.Tool.Output, false, false, false),
+							clickKey: key,
+						})
 					}
-					lines = append(lines, tuiTranscriptLine{text: "click to collapse", clickKey: key})
+					lines = append(lines, tuiTranscriptLine{
+						text:     tuiStyle("click to collapse", th.Tool.Hint, false, false, true),
+						clickKey: key,
+					})
 				} else {
 					remaining := maxInt(0, len(outputLines)-1)
-					lines = append(lines, tuiTranscriptLine{text: "… " + itoa(remaining) + " earlier lines, click to expand", clickKey: key})
+					lines = append(lines, tuiTranscriptLine{
+						text:     tuiStyle("… "+itoa(remaining)+" earlier lines, click to expand", th.Tool.Hint, false, false, true),
+						clickKey: key,
+					})
 				}
 			}
 			continue
@@ -346,31 +393,34 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 			rendered = RenderMarkdownString(content, nil)
 		}
 		parts := strings.Split(rendered, "\n")
-		prefix := "⏺ "
-		if role == "user" {
-			prefix = "❯ "
-		}
 		for partIndex, part := range parts {
 			text := part
 			if partIndex == 0 {
-				text = prefix + part
+				prefix := dotGlyph + " "
+				prefixColor := th.Claude
+				if role == "user" {
+					prefixColor = th.User
+				}
+				text = tuiStyle(prefix, prefixColor, false, false, false) + part
 			}
 			lines = append(lines, tuiTranscriptLine{text: text})
 		}
 	}
 	if c.StreamingText != "" {
-		for _, line := range strings.Split(RenderMarkdownString(c.StreamingText, nil), "\n") {
-			lines = append(lines, tuiTranscriptLine{text: "⏺ " + line})
+		streamed := RenderMarkdownString(tuiStripReminders(c.StreamingText), nil)
+		for partIndex, line := range strings.Split(streamed, "\n") {
+			text := line
+			if partIndex == 0 {
+				text = tuiStyle(dotGlyph+" ", th.Claude, false, false, false) + line
+			}
+			lines = append(lines, tuiTranscriptLine{text: text})
 		}
 	}
 	if c.StreamingReasoning != "" {
 		lines = append(lines, c.reasoningLines("streaming", c.StreamingReasoning, true)...)
 	}
-	if c.IsWaitingForResponse {
-		lines = append(lines, tuiTranscriptLine{text: CurrentSymbols().Thinking + " " + i18n.T("action.thinking", nil)})
-	}
 	if c.EditSelectorOpen {
-		lines = append(lines, tuiTranscriptLine{text: i18n.T("edit.none", nil)})
+		lines = append(lines, tuiTranscriptLine{text: tuiStyle(i18n.T("edit.none", nil), th.Text.Secondary, false, true, false)})
 	}
 	if len(lines) > 0 {
 		// 末尾留一行空白，滚动一格时不会立刻把最新回答挤出视口（与 TS 的列表间距一致）。
@@ -381,26 +431,32 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 
 // reasoningLines 渲染思考块：流式时展开，已结束块按全局偏好折叠，点击单独切换。
 func (c *TUIChat) reasoningLines(key, text string, streaming bool) []tuiTranscriptLine {
+	th := tuiTheme()
 	thought := strings.TrimRight(strings.ReplaceAll(text, "\r", ""), "\n")
 	if strings.TrimSpace(thought) == "" {
 		return nil
 	}
 	if !c.reasoningExpanded(key, streaming) {
-		label := i18n.T("ui.reasoningFoldedHint", nil)
-		if streaming {
-			label = i18n.T("ui.reasoningFolded", nil)
-		}
-		return []tuiTranscriptLine{{text: label, clickKey: "reasoning:" + key}}
+		return []tuiTranscriptLine{{
+			text:     tuiStyle(tuiFoldedReasoningLabel(streaming), th.Text.Secondary, false, true, false),
+			clickKey: "reasoning:" + key,
+		}}
 	}
 	lines := make([]tuiTranscriptLine, 0, 4)
+	k := "reasoning:" + key
 	for _, line := range strings.Split(thought, "\n") {
 		if line == "" {
 			line = " "
 		}
-		lines = append(lines, tuiTranscriptLine{text: line})
+		lines = append(lines, tuiTranscriptLine{
+			text:     tuiStyle(line, th.Text.Secondary, false, true, false),
+			clickKey: k,
+		})
 	}
-	k := "reasoning:" + key
-	lines = append(lines, tuiTranscriptLine{text: "click to collapse", clickKey: k})
+	lines = append(lines, tuiTranscriptLine{
+		text:     tuiStyle("click to collapse", th.Tool.Hint, false, false, true),
+		clickKey: k,
+	})
 	return lines
 }
 
@@ -461,11 +517,12 @@ func centerLine(text string, width int) string {
 }
 
 func (c *TUIChat) bannerLines() []string {
-	logo := centerLine("███████", c.Props.Columns)
-	versionLine := centerLine("TNT CLI v"+version.Version, c.Props.Columns)
+	th := tuiTheme()
+	logo := tuiCenterStyled("███████", th.Claude, c.Props.Columns, true)
+	versionLine := tuiCenterStyled("TNT CLI v"+version.Version, th.Text.Secondary, c.Props.Columns, false)
 	lines := []string{logo, versionLine}
 	if c.IsRemoteMode {
-		lines = append(lines, centerLine("◉ Remote Mode", c.Props.Columns))
+		lines = append(lines, tuiCenterStyled("◉ Remote Mode", th.Accent, c.Props.Columns, true))
 	}
 	return lines
 }
@@ -474,18 +531,20 @@ func (c *TUIChat) introLines() []string {
 	if !c.ShowIntroMessage {
 		return nil
 	}
+	th := tuiTheme()
 	return []string{
 		"",
-		"TNT — AI-powered development assistant",
-		"Type a message to start, or /help for commands.",
+		tuiStyle("TNT — AI-powered development assistant", th.Text.Primary, true, false, false),
+		tuiStyle("Type a message to start, or /help for commands.", th.Text.Secondary, false, false, false),
 		"",
 	}
 }
 
 func (c *TUIChat) statusLines() []string {
+	th := tuiTheme()
 	lines := make([]string, 0, 2)
 	if c.IsCompacting {
-		lines = append(lines, i18n.T("action.compacting", nil))
+		lines = append(lines, tuiStyle("  "+i18n.T("action.compacting", nil), th.Accent, false, false, false))
 	}
 	if c.StatusMessage != "" {
 		if !c.statusMessageAt.IsZero() {
@@ -499,7 +558,7 @@ func (c *TUIChat) statusLines() []string {
 			}
 		}
 		if c.StatusMessage != "" {
-			lines = append(lines, c.StatusMessage)
+			lines = append(lines, tuiStyle("  "+c.StatusMessage, th.Status.Success, false, false, false))
 		}
 	}
 	return lines
@@ -516,12 +575,13 @@ func (c *TUIChat) SetStatusMessage(message string) {
 }
 
 func (c *TUIChat) composerLines() []string {
+	th := tuiTheme()
 	if c.modal != nil {
 		return strings.Split(c.modal.Render(), "\n")
 	}
-	rule := strings.Repeat("─", maxInt(10, c.Props.Columns))
-	footer := c.statusBarText()
-	lines := make([]string, 0, 5)
+	footer := c.footerLine(th)
+	focused := c.InputHasFocus()
+	lines := make([]string, 0, 6)
 	if c.Voice != nil && !c.IsRemoteMode {
 		switch c.Voice.Phase() {
 		case "recording":
@@ -529,84 +589,120 @@ func (c *TUIChat) composerLines() []string {
 			if c.Voice.StopKeyLabel != nil {
 				stopLabel = c.Voice.StopKeyLabel()
 			}
-			lines = append(lines, i18n.T("composer.voiceRecording", map[string]any{
+			lines = append(lines, tuiStyle("  "+i18n.T("composer.voiceRecording", map[string]any{
 				"wave": voice.WaveformBars(c.Voice.Levels()),
 				"time": voice.FormatVoiceElapsed(float64(c.Voice.ElapsedSeconds())),
 				"key":  stopLabel,
-			}))
+			}), th.Text.Secondary, false, false, true))
 		case "transcribing":
-			lines = append(lines, i18n.T("composer.voiceTranscribing", nil))
+			lines = append(lines, tuiStyle("  "+i18n.T("composer.voiceTranscribing", nil), th.Text.Secondary, false, false, true))
 		default:
 			if errText := c.Voice.Error(); errText != "" {
-				lines = append(lines, errText)
+				lines = append(lines, tuiStyle("  "+errText, th.Status.Error, false, false, false))
 			}
 		}
 	}
 	if len(c.QueuedMessages) > 0 {
 		label := i18n.T("composer.queuedLabel", nil)
 		for _, message := range c.QueuedMessages {
-			lines = append(lines, label+" "+message)
+			lines = append(lines, tuiStyle("  "+label+" "+message, th.Text.Secondary, false, false, true))
 		}
 	}
-	lines = append(lines, rule)
-	lines = append(lines, c.inputLines(i18n.T("composer.placeholder", nil))...)
-	lines = append(lines, rule, footer)
+	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused))
+	lines = append(lines, c.inputLines()...)
+	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused), footer)
 	return lines
 }
 
-// inputLines 渲染输入框：多行按行缩进，聚焦时在光标处显示块状光标。
-func (c *TUIChat) inputLines(placeholder string) []string {
-	text := c.InputBuffer
-	cursor := len([]rune(text))
-	showCursor := c.InputMode || c.InputBuffer == ""
+// inputLines 渲染输入框：幽灵占位文字用暗色，光标处用反显格。
+func (c *TUIChat) inputLines() []string {
+	th := tuiTheme()
+	placeholder := i18n.T("composer.placeholder", nil)
+	if c.IsRemoteMode {
+		placeholder = i18n.T("composer.placeholderRemote", nil)
+	}
+	buf := c.inputBuffer()
+	text := buf.Text()
+	cursor := buf.Cursor()
+	focused := c.InputHasFocus()
+	marker := tuiStyle("> ", th.Text.Subtle, false, false, false)
 	if text == "" {
-		text = placeholder
-		cursor = len([]rune(text))
+		if focused {
+			return []string{marker + tuiReverse(" ") + tuiPlaceholder(th, " "+placeholder)}
+		}
+		return []string{marker + tuiPlaceholder(th, placeholder)}
 	}
 	runes := []rune(text)
-	if showCursor {
-		if cursor < 0 || cursor > len(runes) {
-			cursor = len(runes)
-		}
-		runes = append(append(append([]rune{}, runes[:cursor]...), '▌'), runes[cursor:]...)
+	if cursor < 0 {
+		cursor = 0
 	}
-	parts := strings.Split(string(runes), "\n")
-	for index := range parts {
+	if cursor > len(runes) {
+		cursor = len(runes)
+	}
+	lineStart := 0
+	lineIndex := 0
+	for i := 0; i < cursor; i++ {
+		if runes[i] == '\n' {
+			lineStart = i + 1
+			lineIndex++
+		}
+	}
+	// 按行渲染整段文本，只在光标所在行插入反显格。
+	rawLines := strings.Split(text, "\n")
+	result := make([]string, 0, len(rawLines))
+	cursorCol := cursor - lineStart
+	for index, rawLine := range rawLines {
+		prefix := "  "
 		if index == 0 {
-			parts[index] = "> " + parts[index]
+			prefix = marker
+		}
+		if index == lineIndex && focused {
+			result = append(result, prefix+tuiInputLine(th, rawLine, cursorCol))
 		} else {
-			parts[index] = "  " + parts[index]
+			result = append(result, prefix+tuiStyle(rawLine, th.Text.Primary, false, false, false))
 		}
 	}
-	return parts
+	if focused && lineIndex >= len(rawLines) {
+		result = append(result, "  "+tuiReverse(" "))
+	}
+	return result
 }
 
-// statusBarText 组装页脚状态栏：模式、目录、模型、思考深度，以及费用、
-// 后台任务与保存警告；等待响应时追加中断提示。
-func (c *TUIChat) statusBarText() string {
-	parts := []string{c.modeLabel(), c.Props.Directory, c.Props.ModelName}
+// footerLine 组装输入框下方的单行页脚：模式与目录在左，模型/费用/远程徽标在右。
+func (c *TUIChat) footerLine(th theme.Theme) string {
+	leftParts := []string{tuiStyle(c.modeLabel(), th.Accent, true, false, false)}
+	if c.Props.Directory != "" {
+		leftParts = append(leftParts, tuiStyle(c.Props.Directory, th.Text.Subtle, false, false, false))
+	}
+	rightParts := make([]string, 0, 5)
+	if c.Props.ModelName != "" {
+		rightParts = append(rightParts, tuiStyle(c.Props.ModelName, th.Text.Primary, false, false, false))
+	} else {
+		rightParts = append(rightParts, tuiStyle(i18n.T("status.noModel", nil), th.Status.Warning, false, false, false))
+	}
 	if c.TotalCost > 0 || c.UnpricedRequests > 0 {
 		amount := uiutils.FormatCostAmount(c.TotalCost)
 		cost := i18n.T("status.cost", nil) + " " + amount
 		if c.UnpricedRequests > 0 {
 			cost += " (+" + itoa(c.UnpricedRequests) + " " + i18n.T("status.unpriced", nil) + ")"
 		}
-		parts = append(parts, cost)
+		rightParts = append(rightParts, tuiStyle(cost, th.Text.Subtle, false, false, false))
 	}
 	if c.RunningJobs > 0 {
-		parts = append(parts, i18n.T("action.background", nil)+": "+itoa(c.RunningJobs))
-	}
-	footer := strings.Join(parts, "  ")
-	if c.SessionSaveWarning != "" {
-		footer += "  " + c.SessionSaveWarning
+		rightParts = append(rightParts, tuiStyle(i18n.T("action.background", nil)+": "+itoa(c.RunningJobs), th.Text.Subtle, false, false, false))
 	}
 	if c.IsRemoteMode {
-		footer += "  ◉ Remote"
+		rightParts = append(rightParts, tuiStyle("◉ Remote", th.Accent, false, false, false))
 	}
 	if c.IsWaitingForResponse || c.IsCompacting {
-		footer += "  " + i18n.T("composer.interruptHint", nil)
+		rightParts = append(rightParts, tuiStyle(i18n.T("composer.interruptHint", nil), th.Text.Subtle, false, false, false))
 	}
-	return footer
+	if c.SessionSaveWarning != "" {
+		rightParts = append(rightParts, tuiStyle(c.SessionSaveWarning, th.Status.Warning, false, false, false))
+	}
+	left := strings.Join(leftParts, "  ")
+	right := strings.Join(rightParts, "  ")
+	return " " + tuiPadBetween(left, right, maxInt(1, c.Props.Columns-1))
 }
 
 func (c *TUIChat) inputBuffer() *TextBuffer {
@@ -948,7 +1044,7 @@ func (c *TUIChat) View() string {
 
 	transcript := c.visibleHistoryLines()
 	capacity := c.transcriptCapacity()
-	useViewport := getEnv("TNT_ALT_SCREEN") == "1"
+	useViewport := uiutils.AlternateScreenEnabled()
 	if !useViewport {
 		capacity = maxInt(capacity, len(transcript))
 	}
@@ -970,15 +1066,12 @@ func (c *TUIChat) View() string {
 	for _, line := range intro {
 		addLine(line, "")
 	}
-	// 未启用备用屏时，长对话从顶部开始展示；测试只关心窗口内包含最新内容。
-	if !useViewport && len(transcript) > capacity {
-		window = transcript[len(transcript)-capacity:]
-	}
 	for _, line := range window {
 		addLine(line.text, line.clickKey)
 	}
 	if showJumpHint {
-		addLine("Jump to latest message", "")
+		th := tuiTheme()
+		addLine(tuiStyle(i18n.T("ui.jumpToLatest", nil), th.Accent, false, false, false), "")
 	}
 	for _, line := range status {
 		addLine(line, "")

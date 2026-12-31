@@ -19,6 +19,32 @@ export interface ServerConfig {
   isDefault?: boolean
 }
 
+export interface PairingCode {
+  code: string
+  expiresAt: string
+  expiresInSeconds: number
+  relayUrl: string
+  qrPayload: string
+}
+
+export type PairingCodeStatus = "pending" | "scanned" | "paired" | "expired"
+
+export interface PairedDevice {
+  id: string
+  displayName: string
+  platform: string
+  pairedAt: number
+  lastSeen: number
+}
+
+export interface PairingStatus {
+  code: string
+  status: PairingCodeStatus
+  expiresInSeconds: number
+  deviceId?: string
+  device?: PairedDevice
+}
+
 export type ThemeSetting = "auto" | "light" | "dark"
 
 export type Locale = "en" | "zh"
@@ -243,6 +269,10 @@ export type WebviewMessage =
   | { type: "agents/openAcpConfig" }
   | { type: "agents/refresh" }
   | { type: "thread/retry" }
+  | { type: "pairing/create" }
+  | { type: "pairing/status"; code: string }
+  | { type: "pairing/devices" }
+  | { type: "pairing/remove"; deviceId: string }
   | { type: "ui/openFile"; path: string; line?: number }
   | { type: "ui/openExternal"; url: string }
   | { type: "ui/toast"; message: string }
@@ -256,3 +286,6 @@ export type HostMessage =
   | { type: "open-settings" }
   | { type: "editor/selection"; attachment: ContextAttachment }
   | { type: "chat/focus" }
+  | { type: "pairing/code"; pairing?: PairingCode; error?: string }
+  | { type: "pairing/status"; status?: PairingStatus; error?: string }
+  | { type: "pairing/devices"; devices?: PairedDevice[]; error?: string }

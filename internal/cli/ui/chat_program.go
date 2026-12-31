@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"time"
 
 	"github.com/charmbracelet/bubbletea"
@@ -67,6 +68,10 @@ type chatTUIModel struct {
 	chat      *TUIChat
 	bridge    *ChatBridge
 	lastCtrlC time.Time
+	light     *TerminalStatusLight
+	lastTitle SessionStatus
+	titleName string
+	ticking   bool
 }
 
 func newChatTUIModel(props TUIRootProps) *chatTUIModel {
@@ -85,7 +90,7 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 	if ChatBridgeFactory != nil {
 		bridge = ChatBridgeFactory(props)
 	}
-	model := &chatTUIModel{props: props, chat: chat, bridge: bridge}
+	model := &chatTUIModel{props: props, chat: chat, bridge: bridge, light: NewTerminalStatusLight()}
 	if bridge != nil {
 		bridge.OpenScreen = chat.OpenScreen
 		bridge.ShowStatusMessage = chat.SetStatusMessage
@@ -134,20 +139,62 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 }
 
 func (m *chatTUIModel) Init() tea.Cmd {
+	m.sync()
+	m.updateTitle()
 	if m.bridge != nil && m.bridge.Start != nil {
 		go m.bridge.Start()
 	}
-	tick := tea.Tick(fallbackPollInterval, func(time.Time) tea.Msg { return chatTickMsg{} })
 	if m.bridge == nil {
-		return tick
+		return m.scheduleTick()
 	}
-	return tea.Batch(tick, waitForUpdate(m.bridge.Updates))
+	return tea.Batch(m.scheduleTick(), waitForUpdate(m.bridge.Updates))
+}
+
+// needsTick 报告界面是否处于需要定时刷新的动态状态：回合运行/压缩（spinner）、
+// 状态消息 TTL 到期清理、语音录音与转写波形。空闲时不需要任何定时重绘。
+func (m *chatTUIModel) needsTick() bool {
+	if m.chat.IsWaitingForResponse || m.chat.IsCompacting || m.chat.StatusMessage != "" {
+		return true
+	}
+	if m.chat.Voice != nil {
+		phase := m.chat.Voice.Phase()
+		return phase == "recording" || phase == "transcribing"
+	}
+	return false
+}
+
+// scheduleTick 在需要动态刷新（或没有事件通道可依赖）时挂起下一次兜底 tick；
+// 已有 tick 在途时不重复挂链。
+func (m *chatTUIModel) scheduleTick() tea.Cmd {
+	if m.ticking {
+		return nil
+	}
+	if m.bridge != nil && m.bridge.Updates != nil && !m.needsTick() {
+		return nil
+	}
+	m.ticking = true
+	return tea.Tick(fallbackPollInterval, func(time.Time) tea.Msg { return chatTickMsg{} })
 }
 
 func (m *chatTUIModel) sync() {
 	if m.bridge != nil && m.bridge.Sync != nil {
 		m.bridge.Sync(m.chat)
 	}
+}
+
+// updateTitle 把回合状态写进终端标题（OSC 0），运行中由 TerminalStatusLight 交替半圆。
+func (m *chatTUIModel) updateTitle() {
+	status := SessionStatusIdle
+	if m.chat.IsWaitingForResponse || m.chat.IsCompacting {
+		status = SessionStatusWorking
+	}
+	name := filepath.Base(m.chat.Props.Directory)
+	if status == m.lastTitle && name == m.titleName {
+		return
+	}
+	m.lastTitle = status
+	m.titleName = name
+	m.light.Update(status, name)
 }
 
 func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -166,11 +213,14 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, nil
 			}
 			if time.Since(m.lastCtrlC) <= time.Second {
+				if m.light != nil {
+					m.light.Stop()
+				}
 				return m, tea.Quit
 			}
 			m.lastCtrlC = time.Now()
 			m.chat.SetStatusMessage("Press Ctrl+C again to exit")
-			return m, nil
+			return m, m.scheduleTick()
 		}
 		input, key := keyMsgToLo18(msg)
 		m.chat.HandleKey(input, key)
@@ -178,12 +228,15 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.handleMouse(msg)
 	case chatUpdateMsg:
 		m.sync()
-		return m, waitForUpdate(m.bridge.Updates)
+		m.updateTitle()
+		return m, tea.Batch(waitForUpdate(m.bridge.Updates), m.scheduleTick())
 	case chatTickMsg:
+		m.ticking = false
 		m.sync()
-		return m, tea.Tick(fallbackPollInterval, func(time.Time) tea.Msg { return chatTickMsg{} })
+		m.updateTitle()
+		return m, m.scheduleTick()
 	}
-	return m, nil
+	return m, m.scheduleTick()
 }
 
 func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
@@ -241,6 +294,8 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.PageUp = true
 	case tea.KeyPgDown:
 		key.PageDown = true
+	case tea.KeyCtrlEnd:
+		key.CtrlEnd = true
 	case tea.KeyCtrlO:
 		return "o", lo18Key{Input: "o", Ctrl: true}
 	case tea.KeyCtrlU:

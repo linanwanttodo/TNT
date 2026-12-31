@@ -21,6 +21,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/key"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/commands"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -102,9 +103,9 @@ var (
 	detectCapabilitiesFn         = func() error { return nil }
 	areAmbiguousCharactersWideFn = func() bool { return false }
 	setAmbiguousCharactersWideFn = func(bool) {}
-	alternateScreenEnabledFn     = func() bool { return false }
-	enterAlternateScreenFn       = func() {}
-	leaveAlternateScreenFn       = func() {}
+	alternateScreenEnabledFn     = func() bool { return uiutils.AlternateScreenEnabled() }
+	enterAlternateScreenFn       = uiutils.EnterAlternateScreen
+	leaveAlternateScreenFn       = uiutils.LeaveAlternateScreen
 	shouldDisableLineWrappingFn  = func(alternateScreen, ambiguousWide bool) bool { return alternateScreen || ambiguousWide }
 	disableLineWrappingFn        = func() {}
 	enableLineWrappingFn         = func() {}
@@ -113,6 +114,9 @@ var (
 		props, _ := node.(TUIRootProps)
 		model := newChatTUIModel(props)
 		programOptions := []tea.ProgramOption{tea.WithMouseCellMotion()}
+		if alternateScreenEnabledFn() {
+			programOptions = append(programOptions, tea.WithAltScreen())
+		}
 		if options.Stdin != nil {
 			programOptions = append(programOptions, tea.WithInput(options.Stdin))
 		}

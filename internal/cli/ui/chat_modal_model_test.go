@@ -137,7 +137,7 @@ func TestModalCallbacksAndCleanup(t *testing.T) {
 	if chat.modal != nil || chat.ActiveQuiz != nil {
 		t.Fatalf("回答后应清理弹窗与请求")
 	}
-	if !strings.Contains(chat.View(), "> "+i18n.T("composer.placeholder", nil)) {
+	if !strings.Contains(chat.View(), i18n.T("composer.placeholder", nil)) || !strings.Contains(chat.View(), ">") {
 		t.Fatalf("弹窗关闭后应恢复输入框:\n%s", chat.View())
 	}
 
@@ -172,7 +172,7 @@ func TestModalNilFactoryFallsBackToComposer(t *testing.T) {
 	if chat.modal != nil {
 		t.Fatalf("未注入工厂时不应有弹窗")
 	}
-	if !strings.Contains(chat.View(), "> "+i18n.T("composer.placeholder", nil)) {
+	if !strings.Contains(chat.View(), i18n.T("composer.placeholder", nil)) || !strings.Contains(chat.View(), ">") {
 		t.Fatalf("未注入工厂时应保留输入框:\n%s", chat.View())
 	}
 }

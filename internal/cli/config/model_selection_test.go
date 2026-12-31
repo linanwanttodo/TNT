@@ -131,3 +131,43 @@ func TestConfigYAMLModelSelection(t *testing.T) {
 		}
 	})
 }
+
+func TestDefaultSettingsSelectionIgnoresClaudeModel(t *testing.T) {
+	home := t.TempDir()
+	global := filepath.Join(home, ".tnt")
+	cwd := t.TempDir()
+	for _, dir := range []string{filepath.Join(home, ".claude"), global} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, ".claude", "settings.json"), `{"model":"group/one"}`)
+	write(filepath.Join(global, "config.yaml"), "name: TNT\nmodels:\n  - name: deepseek-flash\n")
+
+	t.Setenv("HOME", home)
+	t.Setenv("TNT_GLOBAL_DIR", global)
+	oldCwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(cwd); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chdir(oldCwd) }()
+
+	if got := coreconfig.ReadSelectedModelName(); got != nil {
+		t.Fatalf("Claude Code's model must not be read as selected: %q", *got)
+	}
+
+	write(filepath.Join(global, "settings.json"), `{"model":"deepseek-flash"}`)
+	got := coreconfig.ReadSelectedModelName()
+	if got == nil || *got != "deepseek-flash" {
+		t.Fatalf("want deepseek-flash, got %v", got)
+	}
+}

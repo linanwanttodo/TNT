@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -171,8 +172,14 @@ func writeSettingsFileValuesLocked(filePath string, patch map[string]any, opts *
 		// 拒绝 chmod 的文件系统不能因此让写入失败。
 		_ = os.Chmod(filePath, *opts.Mode)
 	}
+	settingsRevision.Add(1)
 	return nil
 }
+
+var settingsRevision atomic.Uint64
+
+// Revision 返回本进程内设置写入次数，渲染层据此缓存派生值（如主题）。
+func Revision() uint64 { return settingsRevision.Load() }
 
 // ModelSecretName 返回模型级密钥名：每个模型独立，不按 provider 共享。
 func ModelSecretName(modelName string) string {

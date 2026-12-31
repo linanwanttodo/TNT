@@ -258,35 +258,19 @@ func TestTUIChatTranscript(t *testing.T) {
 		}
 	})
 
-	t.Run("renders working spinner below newest message", func(t *testing.T) {
+	t.Run("keeps the working spinner out of the transcript", func(t *testing.T) {
 		chat := t18TranscriptChat()
 		chat.ChatHistory = t18Conversation(1)
 		chat.IsWaitingForResponse = true
-		lines := strings.Split(chat.View(), "\n")
-		messageIndex, spinnerIndex := -1, -1
-		for i, line := range lines {
-			if messageIndex < 0 && strings.Contains(line, "answer 1") {
-				messageIndex = i
-			}
-			if spinnerIndex < 0 && strings.Contains(line, "Thinking") {
-				spinnerIndex = i
-			}
+		frame := chat.View()
+		if strings.Contains(frame, "Thinking") {
+			t.Fatalf("working indicator should live in the terminal title, not the transcript: %s", frame)
 		}
-		if messageIndex < 0 || spinnerIndex <= messageIndex {
-			t.Fatalf("spinner not below message: message=%d spinner=%d", messageIndex, spinnerIndex)
+		if !strings.Contains(frame, "answer 1") {
+			t.Fatalf("message missing while waiting: %s", frame)
 		}
-		if spinnerIndex-messageIndex > 2 {
-			t.Fatalf("spinner too far from message: %d", spinnerIndex-messageIndex)
-		}
-		hasInterrupt := false
-		for _, line := range lines {
-			if strings.Contains(line, "esc to interrupt") {
-				hasInterrupt = true
-				break
-			}
-		}
-		if !hasInterrupt {
-			t.Fatalf("footer missing interrupt hint")
+		if !strings.Contains(frame, "esc to interrupt") {
+			t.Fatalf("footer missing interrupt hint: %s", frame)
 		}
 	})
 

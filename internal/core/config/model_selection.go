@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -69,12 +70,20 @@ func ReadSelectedModelName(fileArg ...string) *string {
 	if !isDefaultConfig(file) {
 		return readYamlModelName(file)
 	}
-	// loadSettings 已经把旧 config.yaml 的 model 合并到 settings 之下。
-	settings := LoadSettings("")
-	if model, ok := settings["model"].(string); ok && model != "" {
+	// ~/.claude/settings.json 里的 model 是 Claude Code 的模型名（group/one 之类），
+	// 不是 TNT 的模型名，不能当作已选模型。
+	merged, sources, _ := LoadSettingsWithSources("")
+	if model, ok := merged["model"].(string); ok && strings.TrimSpace(model) != "" && !isClaudeSettingsSource(sources["model"]) {
 		return &model
 	}
 	return readYamlModelName(file)
+}
+
+func isClaudeSettingsSource(source map[string]any) bool {
+	kind, _ := source["kind"].(string)
+	return kind == string(settings.LayerClaudeUser) ||
+		kind == string(settings.LayerClaudeProject) ||
+		kind == string(settings.LayerClaudeLocal)
 }
 
 func declaredYamlModels(file string) []string {

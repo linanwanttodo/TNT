@@ -328,7 +328,7 @@ func (h *ConfigHandler) ReloadConfig(ctx context.Context, reason string, injectE
 	h.notifyConfigListeners(notify)
 	h.emitInit()
 	if len(errs) > 0 {
-		util.GetLogger().Error("Errors loading config: ", errs)
+		util.GetLogger().Error("Errors loading config", map[string]any{"errors": errs})
 	}
 	if len(errs) == 0 {
 		notify.Errors = nil

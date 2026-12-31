@@ -8,6 +8,7 @@ import {
   CircleQuestionMark,
   FileJson,
   Plus,
+  QrCode,
   RefreshCw,
   Search,
   Sparkles,
@@ -15,6 +16,8 @@ import {
   Trash2,
   Wand2,
 } from "lucide-react"
+import { renderSVG } from "uqr"
+import { bridge } from "@/bridge"
 import { AgentIcon } from "@/components/AgentIcon"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -39,6 +42,9 @@ import type {
   AgentInfo,
   AppState,
   CompletionSettings,
+  PairedDevice,
+  PairingCode,
+  PairingStatus,
   ServerConfig,
   Settings as SettingsType,
   ThemeSetting,
@@ -342,6 +348,25 @@ function AgentsTab({
   )
 }
 
+function PairingQr({ payload }: { payload: string }) {
+  const svg = React.useMemo(
+    () => renderSVG(payload, { ecc: "M", border: 2, pixelSize: 6, blackColor: "#000000", whiteColor: "#ffffff" }),
+    [payload],
+  )
+  return (
+    <div
+      role="img"
+      aria-label="Phone pairing QR code"
+      className="size-40 shrink-0 overflow-hidden rounded-md border border-border bg-white p-1 [&>svg]:size-full"
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
+}
+
+function formatRemaining(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
+}
+
 function ServersTab({
   state,
   onUpdateSettings,
@@ -352,8 +377,63 @@ function ServersTab({
   const [name, setName] = React.useState("")
   const [url, setUrl] = React.useState("")
   const [error, setError] = React.useState<string | undefined>()
+  const [pairing, setPairing] = React.useState<PairingCode | null>(null)
+  const [deadline, setDeadline] = React.useState(0)
+  const [pairingStatus, setPairingStatus] = React.useState<PairingStatus | null>(null)
+  const [devices, setDevices] = React.useState<PairedDevice[]>([])
+  const [pairingError, setPairingError] = React.useState<string | undefined>()
+  const [clock, setClock] = React.useState(() => Date.now())
   const servers = state.settings.servers
   const active = servers.find((server) => server.id === state.settings.activeServerId) ?? servers[0]
+
+  React.useEffect(() => {
+    const off = bridge.onMessage((message) => {
+      if (message.type === "pairing/code") {
+        if (message.error || !message.pairing) {
+          setPairingError(message.error ?? "Could not create a pairing code")
+          setPairing(null)
+          return
+        }
+        setPairingError(undefined)
+        setPairingStatus(null)
+        setPairing(message.pairing)
+        setDeadline(Date.now() + message.pairing.expiresInSeconds * 1000)
+        setClock(Date.now())
+      } else if (message.type === "pairing/status") {
+        if (message.error) setPairingError(message.error)
+        else if (message.status) {
+          setPairingStatus(message.status)
+          if (message.status.status === "paired") bridge.post({ type: "pairing/devices" })
+        }
+      } else if (message.type === "pairing/devices") {
+        if (message.error) setPairingError(message.error)
+        else setDevices(message.devices ?? [])
+      }
+    })
+    bridge.post({ type: "pairing/devices" })
+    return off
+  }, [])
+
+  const pairingCode = pairing?.code
+  const phase = pairingStatus?.status
+  const polling = Boolean(pairingCode) && phase !== "paired" && phase !== "expired"
+
+  React.useEffect(() => {
+    if (!pairingCode || !polling) return
+    const poll = () => bridge.post({ type: "pairing/status", code: pairingCode })
+    poll()
+    const timer = setInterval(poll, 2000)
+    return () => clearInterval(timer)
+  }, [pairingCode, polling])
+
+  React.useEffect(() => {
+    if (!polling) return
+    const timer = setInterval(() => setClock(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [polling])
+
+  const remaining = pairing ? Math.max(0, Math.ceil((deadline - clock) / 1000)) : 0
+  const expired = Boolean(pairing) && phase !== "paired" && (phase === "expired" || remaining === 0)
 
   function addServer() {
     const trimmedUrl = url.trim().replace(/\/+$/, "")
@@ -435,6 +515,92 @@ function ServersTab({
         })}
       </Group>
 
+      <Group title="Connect a Phone">
+        <Row
+          title="Pair the TNT mobile app"
+          description={
+            pairingError ? (
+              <span className="text-destructive">{pairingError}</span>
+            ) : active ? (
+              <>
+                Scan to pair your phone with the active relay
+                <span className="mt-0.5 block truncate font-mono text-[11px]">{active.url}</span>
+              </>
+            ) : (
+              "Add a relay server first."
+            )
+          }
+          control={
+            <Button
+              variant="secondary"
+              size="sm"
+              className="h-7 px-2.5 text-xs"
+              disabled={!active}
+              onClick={() => bridge.post({ type: "pairing/create" })}
+            >
+              <QrCode className="size-3.5" />
+              {pairing ? "New code" : "Generate QR code"}
+            </Button>
+          }
+        />
+        {pairing && (
+          <div className="flex flex-col gap-4 border-b border-border/60 py-4 @min-[460px]:flex-row @min-[460px]:items-center">
+            <PairingQr payload={pairing.qrPayload} />
+            <div className="min-w-0 space-y-2">
+              <div className="font-mono text-2xl leading-none tracking-[0.25em] text-foreground">
+                {pairing.code}
+              </div>
+              {phase === "paired" ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                  <CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" />
+                  Paired with {pairingStatus?.device?.displayName ?? pairingStatus?.deviceId ?? "your phone"}
+                </span>
+              ) : expired ? (
+                <span className="inline-flex items-center gap-1.5 text-xs text-destructive">
+                  <CircleAlert className="size-4" />
+                  Code expired. Generate a new code.
+                </span>
+              ) : (
+                <span className="block text-xs text-muted-foreground">
+                  {phase === "scanned"
+                    ? "Scanned — finish pairing on your phone."
+                    : "Scan the code with the TNT mobile app."}{" "}
+                  Expires in {formatRemaining(remaining)}.
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </Group>
+
+      <Group title="Paired Devices">
+        {devices.length === 0 ? (
+          <Row title="No paired devices" description="Phones show up here after scanning the pairing code." />
+        ) : (
+          devices.map((device) => (
+            <Row
+              key={device.id}
+              title={
+                <>
+                  {device.displayName}
+                  <Badge>{device.platform}</Badge>
+                </>
+              }
+              description={<span className="block truncate font-mono text-[11px]">{device.id}</span>}
+              control={
+                <IconButton
+                  label={`Remove ${device.displayName}`}
+                  danger
+                  onClick={() => bridge.post({ type: "pairing/remove", deviceId: device.id })}
+                >
+                  <Trash2 className="size-3.5" />
+                </IconButton>
+              }
+            />
+          ))
+        )}
+      </Group>
+
       <Group title="Add Server">
         <Row
           title="Name"
@@ -476,7 +642,7 @@ function ServersTab({
         />
         <Row
           title="Add server"
-          description="Relay connection and phone QR pairing will be wired in the host/relay phase. Saved servers will be used directly."
+          description="The new server becomes the active relay for chat and phone pairing."
           control={
             <Button variant="secondary" size="sm" className="h-7 px-2.5 text-xs" onClick={addServer}>
               <Plus className="size-3.5" />

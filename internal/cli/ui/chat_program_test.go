@@ -41,13 +41,20 @@ func TestChatProgramPushesUpdatesAndKeepsTickFallback(t *testing.T) {
 		t.Fatalf("事件处理后应继续等待下一次更新")
 	}
 
-	// tick 兜底：即使没有事件也同步并续订。
+	// tick 兜底：空闲时同步后不再续订，避免空转重绘。
 	_, tickCmd := model.Update(chatTickMsg{})
 	if syncs != 2 {
 		t.Fatalf("tick 兜底应同步一次，got %d", syncs)
 	}
+	if tickCmd != nil {
+		t.Fatalf("空闲时 tick 不应续订，got cmd")
+	}
+
+	// 回合运行中（有动画）需要继续按 tick 刷新。
+	model.chat.IsWaitingForResponse = true
+	_, tickCmd = model.Update(chatTickMsg{})
 	if tickCmd == nil {
-		t.Fatalf("tick 后应续订下一次兜底")
+		t.Fatalf("运行中 tick 后应续订下一次刷新")
 	}
 
 	// 弹窗按键经 Bubble Tea Update 走 ChatBridge 回调。

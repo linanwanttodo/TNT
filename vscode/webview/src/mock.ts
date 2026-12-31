@@ -6,6 +6,7 @@ import type {
   ContextAttachment,
   HostMessage,
   MessagePart,
+  PairedDevice,
   Settings,
   SlashCommand,
   ThreadState,
@@ -227,6 +228,7 @@ export function createMockBridge(): Bridge {
     ],
     activeServerId: "tnt-cloud",
     theme: "auto",
+    language: "auto",
     completion: {
       enabled: true,
       provider: "copilot",
@@ -236,6 +238,8 @@ export function createMockBridge(): Bridge {
     },
   }
   const openSettingsOnReady = params.get("settings") === "1"
+  let pairedDevices: PairedDevice[] = []
+  let pairingPolls = 0
   let completionStatus: CompletionStatus = {
     state: "unavailable",
     detail: "Browser preview: Copilot models are resolved by vscode.lm inside VS Code after signing in with GitHub.",
@@ -255,6 +259,7 @@ export function createMockBridge(): Bridge {
     configOptions: DEMO_CONFIG,
     commands: DEMO_COMMANDS,
     usage: { used: 21000, size: 512000 },
+    updatedAt: Date.now(),
   }
 
   const emit = (message: HostMessage) => listeners.forEach((listener) => listener(message))
@@ -274,6 +279,8 @@ export function createMockBridge(): Bridge {
       acpConfigPath: "/home/lin/All_projects/GithubProjects/tnt-go/acp.json",
       acpConfigExists: true,
       resolvedTheme: resolvedTheme(),
+      resolvedLocale: settings.language === "zh" ? "zh" : "en",
+      threads: [{ id: thread.id, title: thread.title, agentId: thread.agentId, updatedAt: thread.updatedAt, archived: Boolean(thread.archived) }],
       completionStatus,
       version: "0.0.1",
     }
@@ -490,6 +497,7 @@ export function createMockBridge(): Bridge {
           configOptions: DEMO_CONFIG.map((option) => ({ ...option })),
           commands: DEMO_COMMANDS,
           usage: { used: 0, size: 512000 },
+          updatedAt: Date.now(),
         }
         emitThread()
         break
@@ -508,6 +516,47 @@ export function createMockBridge(): Bridge {
         emit({ type: "files", query: message.query, files: q ? MOCK_FILES.filter((path) => path.toLowerCase().includes(q)) : MOCK_FILES })
         break
       }
+      case "pairing/create": {
+        pairingPolls = 0
+        emit({
+          type: "pairing/code",
+          pairing: {
+            code: "MOCK42",
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+            expiresInSeconds: 300,
+            relayUrl: "wss://relay.example/ws",
+            qrPayload: "tnt://pair?code=MOCK42&host=relay.example",
+          },
+        })
+        break
+      }
+      case "pairing/status": {
+        pairingPolls += 1
+        if (pairingPolls < 3) {
+          emit({ type: "pairing/status", status: { code: message.code, status: "pending", expiresInSeconds: 300 } })
+          break
+        }
+        const device: PairedDevice = {
+          id: "dev-demo",
+          displayName: "Pixel 9",
+          platform: "android",
+          pairedAt: Math.floor(Date.now() / 1000),
+          lastSeen: Math.floor(Date.now() / 1000),
+        }
+        if (!pairedDevices.some((item) => item.id === device.id)) pairedDevices = [device, ...pairedDevices]
+        emit({
+          type: "pairing/status",
+          status: { code: message.code, status: "paired", expiresInSeconds: 0, deviceId: device.id, device },
+        })
+        break
+      }
+      case "pairing/devices":
+        emit({ type: "pairing/devices", devices: pairedDevices })
+        break
+      case "pairing/remove":
+        pairedDevices = pairedDevices.filter((item) => item.id !== message.deviceId)
+        emit({ type: "pairing/devices", devices: pairedDevices })
+        break
       case "settings/update": {
         const patch = message.patch
         const next = { ...settings, ...patch }

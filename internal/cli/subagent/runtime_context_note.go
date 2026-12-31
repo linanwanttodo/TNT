@@ -141,8 +141,12 @@ func contextSegment(model *schemas.ModelConfig) string {
 	if percent > 100 {
 		percent = 100
 	}
-	return fmt.Sprintf("Context window: about %d of %d tokens used (%d%%)",
-		roundedTokens(measured.PromptTokens), roundedTokens(limit), percent)
+	remaining := limit - measured.PromptTokens
+	if remaining < 0 {
+		remaining = 0
+	}
+	return fmt.Sprintf("Context window: about %d of %d tokens used (%d%%), about %d remaining",
+		roundedTokens(measured.PromptTokens), roundedTokens(limit), percent, roundedTokens(remaining))
 }
 
 func tasksSegment() string {

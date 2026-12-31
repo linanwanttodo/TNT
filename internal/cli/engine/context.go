@@ -10,6 +10,8 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/stream"
 	"github.com/linanwanttodo/TNT/internal/core"
+	coreagent "github.com/linanwanttodo/TNT/internal/core/agent"
+	"github.com/linanwanttodo/TNT/internal/core/cache"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	coreengine "github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
@@ -233,7 +235,39 @@ func buildDefaultEngineServices() *coreengine.EngineServices {
 	}
 }
 
+// activeModelIdentity 返回当前会话作答模型的身份；模型服务未就绪时返回 false，
+// 环境块就省掉 Model 行。
+func activeModelIdentity() (string, string, bool) {
+	if services.ServiceContainer != nil && services.ServiceContainer.Has(services.ServiceNames["MODEL"]) {
+		result := services.ServiceContainer.GetSync(services.ServiceNames["MODEL"])
+		switch state := result.Value.(type) {
+		case coreservices.ModelServiceState:
+			if state.Model != nil {
+				return state.Model.Model, state.Model.Provider, true
+			}
+		case *coreservices.ModelServiceState:
+			if state != nil && state.Model != nil {
+				return state.Model.Model, state.Model.Provider, true
+			}
+		}
+	}
+	if state := services.Services.Model.GetState(); state.Model != nil {
+		return state.Model.Model, state.Model.Provider, true
+	}
+	return "", "", false
+}
+
 func init() {
+	coreagent.SetSystemMessageHost(coreagent.SystemMessageHost{
+		ActiveModelIdentity: activeModelIdentity,
+	})
+	cache.CurrentSessionIDs = func() (string, string, bool) {
+		id := cliSessionID()
+		if id == "" {
+			return "", "", false
+		}
+		return id, session.GetCurrentSession().ParentSessionID, true
+	}
 	coreconfig.SetCurrentPermissionStateProvider(func() (coreconfig.PermissionMode, bool) {
 		state := services.Services.ToolPermissions.GetState()
 		return coreconfig.PermissionMode(state.CurrentMode), state.IsHeadless

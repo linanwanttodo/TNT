@@ -1,13 +1,30 @@
+import { existsSync } from "node:fs"
+import { basename, join } from "node:path"
 import { REGISTRY_AGENTS, type RegistryEntry } from "./registry.generated"
 import type { AgentInfo } from "../../shared/protocol"
 
 export const DEFAULT_ENABLED_AGENTS = ["claude-acp", "opencode", "pi-acp"]
 export const DEFAULT_AGENT_ID = "opencode"
 
-function platformKey(): string {
+export function platformKey(): string {
   const os = process.platform === "win32" ? "windows" : process.platform
   const arch = process.arch === "x64" ? "x86_64" : process.arch === "arm64" ? "aarch64" : process.arch
   return `${os}-${arch}`
+}
+
+export type RegistryBinaryTarget = NonNullable<RegistryEntry["distribution"]["binary"]>[string]
+
+export function binaryTarget(entry: RegistryEntry): RegistryBinaryTarget | undefined {
+  const key = platformKey()
+  return entry.distribution.binary?.[key] ?? entry.distribution.binary?.[`${key}-musl`]
+}
+
+export function binaryFileName(target: RegistryBinaryTarget): string {
+  return basename(target.cmd.replace(/\\/g, "/"))
+}
+
+export function binaryInstallPath(root: string, entry: RegistryEntry, target: RegistryBinaryTarget): string {
+  return join(root, entry.id, entry.version || "latest", binaryFileName(target))
 }
 
 export function registryEntry(id: string): RegistryEntry | undefined {
@@ -15,12 +32,11 @@ export function registryEntry(id: string): RegistryEntry | undefined {
 }
 
 /**
- * Resolves a registry agent into a spawnable command. Binary agents assume the
- * binary is already on PATH (or that the user points acp.json at it); download
- * installation comes with the relay phase.
- * shortcut: binary presets don't auto-download yet, add installer later.
+ * Resolves a registry agent into a spawnable command. Binary agents prefer the
+ * copy installed under `binariesRoot`; otherwise they resolve to the binary
+ * name on PATH and the controller downloads them on first use.
  */
-export function resolveRegistryAgent(id: string): AgentInfo | undefined {
+export function resolveRegistryAgent(id: string, binariesRoot?: string): AgentInfo | undefined {
   const entry = registryEntry(id)
   if (!entry) return undefined
   const dist = entry.distribution
@@ -51,13 +67,12 @@ export function resolveRegistryAgent(id: string): AgentInfo | undefined {
   }
 
   if (dist.binary) {
-    const key = platformKey()
-    const target = dist.binary[key] ?? dist.binary[`${key}-musl`]
+    const target = binaryTarget(entry)
     if (target) {
-      const command = target.cmd.replace(/^\.\//, "").split(/[\\/]/).pop() ?? target.cmd
+      const installed = binariesRoot ? binaryInstallPath(binariesRoot, entry, target) : undefined
       return {
         ...base,
-        command,
+        command: installed && existsSync(installed) ? installed : binaryFileName(target),
         args: target.args,
       }
     }

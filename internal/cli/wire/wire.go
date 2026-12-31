@@ -459,6 +459,15 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		},
 		Updates: updates,
 		Sync: func(chat *ui.TUIChat) {
+			if model := services.Services.Model.GetState().Model; model != nil {
+				name := model.Name
+				if name == "" {
+					name = model.Model
+				}
+				if name != "" {
+					chat.Props.ModelName = name
+				}
+			}
 			chat.ChatHistory = controller.ChatHistory
 			chat.IsWaitingForResponse = controller.IsWaitingForResponse
 			chat.IsCompacting = controller.IsCompacting

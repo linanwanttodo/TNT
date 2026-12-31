@@ -122,6 +122,7 @@ func DeleteSettingsValue(filePath, key string) bool {
 	if err := util.WriteFileAtomically(filePath, string(data)+"\n"); err != nil {
 		return false
 	}
+	settingsRevision.Add(1)
 	return true
 }
 
