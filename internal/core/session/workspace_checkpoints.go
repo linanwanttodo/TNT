@@ -52,6 +52,8 @@ type RestoreWorkspaceCheckpointOptions struct {
 	SessionID    string
 	WorkspaceDir string
 	CheckpointID string
+	// Paths 非空时只恢复这些工作区相对路径。
+	Paths []string
 	// OnApplied 在目标树写入后、结果校验前调用（测试接缝）。
 	OnApplied func() error
 }
@@ -62,6 +64,297 @@ type RestoreWorkspaceCheckpointResult struct {
 	Deleted    []string            `json:"deleted"`
 	Restored   []string            `json:"restored"`
 	Tree       string              `json:"tree"`
+}
+
+// DiffWorkspaceCheckpointOptions 是 diff 预览参数。
+type DiffWorkspaceCheckpointOptions struct {
+	SessionID    string
+	WorkspaceDir string
+	CheckpointID string
+}
+
+// WorkspaceFileDiff 是单个文件恢复到检查点会带来的改动。
+type WorkspaceFileDiff struct {
+	Path      string `json:"path"`
+	Status    string `json:"status"`
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+	Patch     string `json:"patch"`
+}
+
+// WorkspaceCheckpointDiff 是恢复前的逐文件 diff 预览。
+type WorkspaceCheckpointDiff struct {
+	Checkpoint WorkspaceCheckpoint `json:"checkpoint"`
+	Files      []WorkspaceFileDiff `json:"files"`
+}
+
+type treeFileEntry struct {
+	Path string
+	Mode string
+	Hash string
+}
+
+func checkpointRoot(entry *WorkspaceCheckpoint, workspaceDir string) string {
+	if _, err := os.Stat(entry.RepoRoot); err == nil {
+		return entry.RepoRoot
+	}
+	return resolveWorkspaceRoot(workspaceDir)
+}
+
+func listTreeFiles(root, tree string, paths []string) ([]treeFileEntry, error) {
+	args := []string{"ls-tree", "-r", "-z", tree}
+	if len(paths) > 0 {
+		args = append(args, "--")
+		args = append(args, paths...)
+	}
+	stdout, err := runGit(root, args, gitOptions{})
+	if err != nil {
+		return nil, err
+	}
+	entries := []treeFileEntry{}
+	for _, record := range strings.Split(stdout, "\x00") {
+		if record == "" {
+			continue
+		}
+		tab := strings.Index(record, "\t")
+		if tab < 0 {
+			continue
+		}
+		fields := strings.Fields(record[:tab])
+		if len(fields) < 3 {
+			continue
+		}
+		entries = append(entries, treeFileEntry{
+			Path: record[tab+1:],
+			Mode: fields[0],
+			Hash: fields[2],
+		})
+	}
+	return entries, nil
+}
+
+func treeBlob(root, hash string) ([]byte, error) {
+	content, err := runGit(root, []string{"cat-file", "blob", hash}, gitOptions{})
+	if err != nil {
+		return nil, err
+	}
+	return []byte(content), nil
+}
+
+func normalizeCheckpointPaths(root string, paths []string) ([]string, error) {
+	result := make([]string, 0, len(paths))
+	for _, raw := range paths {
+		cleaned := filepath.Clean(strings.TrimSpace(raw))
+		if cleaned == "" || cleaned == "." {
+			return nil, fmt.Errorf("Invalid path: %s", raw)
+		}
+		if filepath.IsAbs(cleaned) {
+			return nil, fmt.Errorf("Refusing to touch a path outside the workspace: %s", raw)
+		}
+		if _, err := resolveInside(root, cleaned); err != nil {
+			return nil, err
+		}
+		result = append(result, filepath.ToSlash(cleaned))
+	}
+	return result, nil
+}
+
+// DiffWorkspaceCheckpoint 返回恢复当前工作树到检查点时的逐文件 diff。
+func DiffWorkspaceCheckpoint(options DiffWorkspaceCheckpointOptions) (*WorkspaceCheckpointDiff, error) {
+	entry := FindWorkspaceCheckpoint(options.SessionID, options.CheckpointID)
+	if entry == nil {
+		return nil, fmt.Errorf("Unknown checkpoint: %s", options.CheckpointID)
+	}
+	root := checkpointRoot(entry, options.WorkspaceDir)
+	if root == "" {
+		return nil, fmt.Errorf("%s is not inside a git repository", options.WorkspaceDir)
+	}
+	scratchIndex := scratchIndexPath(options.SessionID, root)
+	currentTree, err := buildTreeFromWorktree(root, scratchIndex)
+	if err != nil {
+		return nil, err
+	}
+	result := &WorkspaceCheckpointDiff{Checkpoint: *entry, Files: []WorkspaceFileDiff{}}
+	if currentTree == entry.Tree {
+		return result, nil
+	}
+	stdout, err := runGit(root, []string{"diff-tree", "-r", "--name-status", currentTree, entry.Tree}, gitOptions{})
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(stdout), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		parts := strings.SplitN(line, "\t", 2)
+		if len(parts) < 2 {
+			continue
+		}
+		status := "modified"
+		switch parts[0][0] {
+		case 'A':
+			status = "added"
+		case 'D':
+			status = "deleted"
+		}
+		filePath := parts[1]
+		patch, err := runGit(root, []string{"diff-tree", "-r", "-p", "--no-color", currentTree, entry.Tree, "--", filePath}, gitOptions{})
+		if err != nil {
+			return nil, err
+		}
+		additions := 0
+		deletions := 0
+		for _, patchLine := range strings.Split(patch, "\n") {
+			if strings.HasPrefix(patchLine, "+++") || strings.HasPrefix(patchLine, "---") {
+				continue
+			}
+			if strings.HasPrefix(patchLine, "+") {
+				additions++
+			} else if strings.HasPrefix(patchLine, "-") {
+				deletions++
+			}
+		}
+		result.Files = append(result.Files, WorkspaceFileDiff{
+			Path:      filePath,
+			Status:    status,
+			Additions: additions,
+			Deletions: deletions,
+			Patch:     patch,
+		})
+	}
+	return result, nil
+}
+
+func restoreWorkspacePaths(root, safetyTree, targetTree string, rawPaths []string, onApplied func() error) ([]string, []string, error) {
+	paths, err := normalizeCheckpointPaths(root, rawPaths)
+	if err != nil {
+		return nil, nil, err
+	}
+	currentEntries, err := listTreeFiles(root, safetyTree, paths)
+	if err != nil {
+		return nil, nil, err
+	}
+	targetEntries, err := listTreeFiles(root, targetTree, paths)
+	if err != nil {
+		return nil, nil, err
+	}
+	targetByPath := map[string]treeFileEntry{}
+	for _, entry := range targetEntries {
+		targetByPath[entry.Path] = entry
+	}
+	currentByPath := map[string]treeFileEntry{}
+	for _, entry := range currentEntries {
+		currentByPath[entry.Path] = entry
+	}
+	removed := []string{}
+	for filePath := range currentByPath {
+		if _, exists := targetByPath[filePath]; !exists {
+			removed = append(removed, filePath)
+		}
+	}
+	backups := map[string][]byte{}
+	for _, entry := range currentEntries {
+		absolute, err := resolveInside(root, filepath.FromSlash(entry.Path))
+		if err != nil {
+			continue
+		}
+		if data, err := os.ReadFile(absolute); err == nil {
+			backups[entry.Path] = data
+		}
+	}
+	rollback := func() {
+		for backupPath, data := range backups {
+			absolute, err := resolveInside(root, filepath.FromSlash(backupPath))
+			if err != nil {
+				continue
+			}
+			_ = os.MkdirAll(filepath.Dir(absolute), 0o755)
+			_ = os.WriteFile(absolute, data, 0o644)
+		}
+		for _, entry := range targetEntries {
+			if _, existed := backups[entry.Path]; existed {
+				continue
+			}
+			absolute, err := resolveInside(root, filepath.FromSlash(entry.Path))
+			if err != nil {
+				continue
+			}
+			_ = os.Remove(absolute)
+			pruneEmptyParents(root, absolute)
+		}
+	}
+	for _, filePath := range removed {
+		absolute, err := resolveInside(root, filepath.FromSlash(filePath))
+		if err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		if err := os.RemoveAll(absolute); err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		pruneEmptyParents(root, absolute)
+	}
+	restored := make([]string, 0, len(targetEntries))
+	for _, entry := range targetEntries {
+		data, err := treeBlob(root, entry.Hash)
+		if err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		absolute, err := resolveInside(root, filepath.FromSlash(entry.Path))
+		if err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		if err := os.MkdirAll(filepath.Dir(absolute), 0o755); err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		mode := os.FileMode(0o644)
+		if entry.Mode == "100755" {
+			mode = 0o755
+		}
+		if err := os.WriteFile(absolute, data, mode); err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		restored = append(restored, entry.Path)
+	}
+	if onApplied != nil {
+		if err := onApplied(); err != nil {
+			rollback()
+			return nil, nil, err
+		}
+	}
+	for _, entry := range targetEntries {
+		expected, err := treeBlob(root, entry.Hash)
+		if err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		absolute, err := resolveInside(root, filepath.FromSlash(entry.Path))
+		if err != nil {
+			rollback()
+			return nil, nil, err
+		}
+		actual, err := os.ReadFile(absolute)
+		if err != nil || string(actual) != string(expected) {
+			rollback()
+			return nil, nil, fmt.Errorf("Restored path %s does not match checkpoint content", entry.Path)
+		}
+	}
+	for _, filePath := range removed {
+		absolute, err := resolveInside(root, filepath.FromSlash(filePath))
+		if err != nil {
+			continue
+		}
+		if _, err := os.Stat(absolute); err == nil {
+			rollback()
+			return nil, nil, fmt.Errorf("Deleted path %s still exists after restore", filePath)
+		}
+	}
+	return restored, removed, nil
 }
 
 const maxWorkspaceCheckpoints = 100
@@ -473,12 +766,7 @@ func RestoreWorkspaceCheckpoint(options RestoreWorkspaceCheckpointOptions) (*Res
 	if entry == nil {
 		return nil, fmt.Errorf("Unknown checkpoint: %s", options.CheckpointID)
 	}
-	root := ""
-	if _, err := os.Stat(entry.RepoRoot); err == nil {
-		root = entry.RepoRoot
-	} else {
-		root = resolveWorkspaceRoot(options.WorkspaceDir)
-	}
+	root := checkpointRoot(entry, options.WorkspaceDir)
 	if root == "" {
 		return nil, fmt.Errorf("%s is not inside a git repository", options.WorkspaceDir)
 	}
@@ -492,6 +780,18 @@ func RestoreWorkspaceCheckpoint(options RestoreWorkspaceCheckpointOptions) (*Res
 	safetyTree, err := buildTreeFromWorktree(root, scratchIndex)
 	if err != nil {
 		return nil, err
+	}
+	if len(options.Paths) > 0 {
+		restored, removed, err := restoreWorkspacePaths(root, safetyTree, entry.Tree, options.Paths, options.OnApplied)
+		if err != nil {
+			return nil, err
+		}
+		return &RestoreWorkspaceCheckpointResult{
+			Checkpoint: *entry,
+			Deleted:    removed,
+			Restored:   restored,
+			Tree:       entry.Tree,
+		}, nil
 	}
 	if safetyTree == entry.Tree {
 		return &RestoreWorkspaceCheckpointResult{Checkpoint: *entry, Deleted: []string{}, Restored: []string{}, Tree: entry.Tree}, nil

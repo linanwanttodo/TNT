@@ -32,6 +32,8 @@ type SandboxPolicy struct {
 	Level     SandboxLevel
 	Network   bool
 	Workspace string
+	// WritableRoots 是工作区之外经 Write(...) 授权扩张出的可写根。
+	WritableRoots []string
 	// Requested 是环境变量显式点名的级别（nil 表示没点名）。
 	//
 	// 没点名级别的运行走默认姿态（完全访问），本来就没有沙箱可失去，所以不向用户报告；
@@ -76,11 +78,13 @@ func SandboxPolicyFromEnv(ctx context.Context) SandboxPolicy {
 	if configured != nil && *configured != "" {
 		requested = configured
 	}
+	workspace := util.WorkspaceRoot(ctx)
 	return SandboxPolicy{
-		Level:     SandboxLevelFromEnv(configured),
-		Network:   os.Getenv("TNT_SANDBOX_NETWORK") != "0",
-		Workspace: util.WorkspaceRoot(ctx),
-		Requested: requested,
+		Level:         SandboxLevelFromEnv(configured),
+		Network:       os.Getenv("TNT_SANDBOX_NETWORK") != "0",
+		Workspace:     workspace,
+		WritableRoots: DynamicWritableRoots(workspace),
+		Requested:     requested,
 	}
 }
 
@@ -156,6 +160,17 @@ func BuildSandboxArgs(policy SandboxPolicy, cwd string) []string {
 		"--dev", "/dev",
 		"--tmpfs", "/tmp",
 		workspaceBind, policy.Workspace, policy.Workspace,
+	)
+	// 只有工作区可写档才把授权扩张出的可写根按写权限绑进沙箱。
+	if policy.Level == SandboxLevelWorkspaceWrite {
+		for _, root := range policy.WritableRoots {
+			if root == "" || root == policy.Workspace {
+				continue
+			}
+			args = append(args, "--bind", root, root)
+		}
+	}
+	args = append(args,
 		"--chdir", cwd,
 		"--",
 	)

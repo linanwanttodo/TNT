@@ -249,6 +249,116 @@ func TestWorkspaceCheckpoints(t *testing.T) {
 			t.Errorf("err = %v, want Unknown checkpoint", err)
 		}
 	})
+
+	t.Run("previews per-file diffs without changing the worktree", func(t *testing.T) {
+		_, repo := setup(t)
+		_ = os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("at checkpoint\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "extra.txt"), []byte("at checkpoint\n"), 0o644)
+		checkpoint, err := CreateWorkspaceCheckpoint(CreateWorkspaceCheckpointOptions{SessionID: checkpointTestSessionID, WorkspaceDir: repo, TurnIndex: 1})
+		if err != nil || checkpoint == nil {
+			t.Fatalf("checkpoint = %v, err = %v", checkpoint, err)
+		}
+		_ = os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("now changed\n"), 0o644)
+		_ = os.Remove(filepath.Join(repo, "extra.txt"))
+		_ = os.WriteFile(filepath.Join(repo, "late.txt"), []byte("created later\n"), 0o644)
+		diff, err := DiffWorkspaceCheckpoint(DiffWorkspaceCheckpointOptions{SessionID: checkpointTestSessionID, WorkspaceDir: repo, CheckpointID: checkpoint.ID})
+		if err != nil {
+			t.Fatalf("diff err = %v", err)
+		}
+		byPath := map[string]WorkspaceFileDiff{}
+		for _, entry := range diff.Files {
+			byPath[entry.Path] = entry
+		}
+		if byPath["tracked.txt"].Status != "modified" || !strings.Contains(byPath["tracked.txt"].Patch, "-now changed") || !strings.Contains(byPath["tracked.txt"].Patch, "+at checkpoint") {
+			t.Errorf("tracked diff = %+v", byPath["tracked.txt"])
+		}
+		if byPath["extra.txt"].Status != "added" || !strings.Contains(byPath["extra.txt"].Patch, "+at checkpoint") {
+			t.Errorf("extra diff = %+v", byPath["extra.txt"])
+		}
+		if byPath["late.txt"].Status != "deleted" || !strings.Contains(byPath["late.txt"].Patch, "-created later") {
+			t.Errorf("late diff = %+v", byPath["late.txt"])
+		}
+		read := func(name string) string {
+			data, _ := os.ReadFile(filepath.Join(repo, name))
+			return normalizeCheckpointText(string(data))
+		}
+		if read("tracked.txt") != "now changed\n" || read("late.txt") != "created later\n" {
+			t.Errorf("diff must not touch the worktree")
+		}
+		if _, err := os.Stat(filepath.Join(repo, "extra.txt")); err == nil {
+			t.Errorf("diff must not recreate deleted file")
+		}
+	})
+
+	t.Run("restores only the requested path", func(t *testing.T) {
+		_, repo := setup(t)
+		_ = os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("at checkpoint\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "extra.txt"), []byte("extra at checkpoint\n"), 0o644)
+		checkpoint, err := CreateWorkspaceCheckpoint(CreateWorkspaceCheckpointOptions{SessionID: checkpointTestSessionID, WorkspaceDir: repo, TurnIndex: 1})
+		if err != nil || checkpoint == nil {
+			t.Fatalf("checkpoint = %v, err = %v", checkpoint, err)
+		}
+		_ = os.WriteFile(filepath.Join(repo, "tracked.txt"), []byte("changed\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "extra.txt"), []byte("also changed\n"), 0o644)
+		_ = os.WriteFile(filepath.Join(repo, "late.txt"), []byte("late\n"), 0o644)
+		result, err := RestoreWorkspaceCheckpoint(RestoreWorkspaceCheckpointOptions{
+			SessionID:    checkpointTestSessionID,
+			WorkspaceDir: repo,
+			CheckpointID: checkpoint.ID,
+			Paths:        []string{"tracked.txt"},
+		})
+		if err != nil {
+			t.Fatalf("partial restore err = %v", err)
+		}
+		read := func(name string) string {
+			data, _ := os.ReadFile(filepath.Join(repo, name))
+			return normalizeCheckpointText(string(data))
+		}
+		if read("tracked.txt") != "at checkpoint\n" {
+			t.Errorf("tracked.txt = %q", read("tracked.txt"))
+		}
+		if read("extra.txt") != "also changed\n" || read("late.txt") != "late\n" {
+			t.Errorf("unrelated files must stay untouched")
+		}
+		if !contains(result.Restored, "tracked.txt") || len(result.Deleted) != 0 {
+			t.Errorf("result = %+v", result)
+		}
+		deleted, err := RestoreWorkspaceCheckpoint(RestoreWorkspaceCheckpointOptions{
+			SessionID:    checkpointTestSessionID,
+			WorkspaceDir: repo,
+			CheckpointID: checkpoint.ID,
+			Paths:        []string{"late.txt"},
+		})
+		if err != nil {
+			t.Fatalf("delete restore err = %v", err)
+		}
+		if _, err := os.Stat(filepath.Join(repo, "late.txt")); err == nil {
+			t.Errorf("late.txt should be deleted")
+		}
+		if !contains(deleted.Deleted, "late.txt") {
+			t.Errorf("deleted = %v", deleted.Deleted)
+		}
+		if read("extra.txt") != "also changed\n" {
+			t.Errorf("unrelated file changed")
+		}
+	})
+
+	t.Run("refuses paths outside the workspace", func(t *testing.T) {
+		_, repo := setup(t)
+		checkpoint, err := CreateWorkspaceCheckpoint(CreateWorkspaceCheckpointOptions{SessionID: checkpointTestSessionID, WorkspaceDir: repo, TurnIndex: 1})
+		if err != nil || checkpoint == nil {
+			t.Fatalf("checkpoint = %v, err = %v", checkpoint, err)
+		}
+		_, err = RestoreWorkspaceCheckpoint(RestoreWorkspaceCheckpointOptions{
+			SessionID:    checkpointTestSessionID,
+			WorkspaceDir: repo,
+			CheckpointID: checkpoint.ID,
+			Paths:        []string{"../outside.txt"},
+		})
+		if err == nil || !strings.Contains(err.Error(), "outside the workspace") {
+			t.Errorf("err = %v", err)
+		}
+	})
 }
 
 func contains(values []string, wanted string) bool {

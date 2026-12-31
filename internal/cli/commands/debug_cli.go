@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/session"
@@ -27,7 +28,13 @@ Actions:
 
 Options:
   --json                     Emit machine-readable JSON
+  -q, --quiet                Print only names
   -h, --help                 Show this help
+
+Examples:
+  tnt debug paths --json
+  tnt debug config
+  tnt debug agents -q
 `
 
 type debugPathEntry struct {
@@ -135,6 +142,7 @@ func debugAgents(cwd string) []debugAgentEntry {
 
 // RunDebugCLI 是 debug 子命令入口。
 func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	action := ""
 	jsonOut := false
 	for _, arg := range args {
@@ -158,6 +166,9 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stderr, debugCLIUsage)
 		return 2
 	}
+	if outFlags.Effective() == output.JSON {
+		jsonOut = true
+	}
 	cwd, err := os.Getwd()
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err.Error())
@@ -168,6 +179,12 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		entries := debugPaths()
 		if jsonOut {
 			return writeDebugJSON(stdout, map[string]any{"paths": entries})
+		}
+		if outFlags.Quiet {
+			for _, entry := range entries {
+				_, _ = fmt.Fprintln(stdout, entry.Name)
+			}
+			return 0
 		}
 		for _, entry := range entries {
 			mark := "-"
@@ -183,11 +200,18 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 			return writeDebugJSON(stdout, doc)
 		}
 		for _, entry := range doc.Config {
+			if outFlags.Quiet {
+				_, _ = fmt.Fprintln(stdout, entry.Name)
+				continue
+			}
 			mark := "-"
 			if entry.Exists {
 				mark = "+"
 			}
 			_, _ = fmt.Fprintf(stdout, "%s %-12s %s\n", mark, entry.Name, entry.Path)
+		}
+		if outFlags.Quiet {
+			return 0
 		}
 		for _, layer := range doc.Layers {
 			mark := "-"
@@ -204,6 +228,12 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		agents := debugAgents(cwd)
 		if jsonOut {
 			return writeDebugJSON(stdout, map[string]any{"agents": agents})
+		}
+		if outFlags.Quiet {
+			for _, agent := range agents {
+				_, _ = fmt.Fprintln(stdout, agent.Name)
+			}
+			return 0
 		}
 		for _, agent := range agents {
 			line := fmt.Sprintf("%s\t%s\t%s", agent.Name, agent.Scope, agent.Path)

@@ -34,13 +34,13 @@ func MaxInlineToolResultChars(contextWindow *int) int {
 	return util.EnvOrScaledOutputChars(os.Getenv("TNT_MAX_TOOL_RESULT_CHARS"), DEFAULT_MAX_INLINE_CHARS, contextWindow)
 }
 
-// InlineLimitForTool 返回某工具的内联字符上限：绝对上限与按类别的窗口预算取较小值。
+// InlineLimitForTool 返回某工具的内联字符上限：绝对上限、工具自身上限与按类别的窗口预算取较小值。
 func InlineLimitForTool(toolName string, contextWindow *int) int {
-	generic := MaxInlineToolResultChars(contextWindow)
+	limit := min(MaxInlineToolResultChars(contextWindow), tools.MaxResultSizeCharsForTool(toolName))
 	if contextWindow == nil || *contextWindow <= 0 {
-		return generic
+		return limit
 	}
-	return min(generic, compaction.ResultBudgetForTool(toolName, float64(*contextWindow), nil))
+	return min(limit, compaction.ResultBudgetForTool(toolName, float64(*contextWindow), nil))
 }
 
 var unsafeResultFileName = regexp.MustCompile(`[^A-Za-z0-9._-]`)
@@ -104,15 +104,36 @@ type SpillOversizedToolResultOptions struct {
 	ContextWindow *int
 }
 
+// spillOutcome 是一次落盘处理的结果与其可重建元数据。
+type spillOutcome struct {
+	Text       string
+	StoredID   string
+	StoredPath string
+	Spilled    bool
+}
+
 // SpillOversizedToolResult 超限则落盘并返回摘录 + 路径提示，未超限返回脱敏后的原文。
 func SpillOversizedToolResult(options SpillOversizedToolResultOptions) string {
+	limit := InlineLimitForTool(options.ToolName, options.ContextWindow)
+	return spillToolResult(options, limit, false).Text
+}
+
+// SpillToolResultForced 无视单工具上限强制落盘，并返回 2KB 预览与路径提示；
+// 用于单条消息总预算替换最旧的结果。
+func SpillToolResultForced(options SpillOversizedToolResultOptions) spillOutcome {
+	return spillToolResult(options, PREVIEW_CHARS, true)
+}
+
+func spillToolResult(options SpillOversizedToolResultOptions, limit int, force bool) spillOutcome {
 	toolName := options.ToolName
 	callID := options.CallID
 	// 存储副本与内联摘录都会被模型读取，因此直接调用方也走同样脱敏。
 	content := util.RedactToolResultForModel(options.Content, toolName)
-	limit := InlineLimitForTool(toolName, options.ContextWindow)
-	if stringUTF16Length(content) <= limit {
-		return content
+	if limit <= 0 {
+		limit = PREVIEW_CHARS
+	}
+	if !force && stringUTF16Length(content) <= limit {
+		return spillOutcome{Text: content}
 	}
 
 	storedPath := ""
@@ -170,7 +191,7 @@ func SpillOversizedToolResult(options SpillOversizedToolResultOptions) string {
 	} else {
 		tail = fmt.Sprintf("%s returned %s characters and the excess could not be saved; only the excerpt above is available.", toolName, formatIntWithCommas(stringUTF16Length(content)))
 	}
-	return preview + "\n\n[... " + tail + "]"
+	return spillOutcome{Text: preview + "\n\n[... " + tail + "]", StoredID: storedID, StoredPath: storedPath, Spilled: true}
 }
 
 // formatIntWithCommas 模拟 JS Number.prototype.toLocaleString 的千分位输出。

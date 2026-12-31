@@ -15,6 +15,7 @@ import (
 	"time"
 
 	cliautonomous "github.com/linanwanttodo/TNT/internal/cli/autonomous"
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/autonomous"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -31,6 +32,7 @@ type GoalOptions struct {
 	Priority       string
 	Queued         bool
 	JSON           bool
+	Quiet          bool
 }
 
 func parseGoalNumber(value string) *float64 {
@@ -179,8 +181,14 @@ func goalWithReport(store *autonomous.AutonomousGoalStore, goal autonomous.Auton
 	return goalWithLastReport{AutonomousGoal: goal, LastReport: latestGoalReport(store, goal.ID)}
 }
 
-func runGoalList(store *autonomous.AutonomousGoalStore, stdout io.Writer, jsonOutput, detailed bool) {
+func runGoalList(store *autonomous.AutonomousGoalStore, stdout io.Writer, jsonOutput, quiet, detailed bool) {
 	goals := store.ListGoals()
+	if quiet {
+		for _, goal := range goals {
+			fmt.Fprintln(stdout, goal.ID)
+		}
+		return
+	}
 	if jsonOutput {
 		items := make([]goalWithLastReport, 0, len(goals))
 		for _, goal := range goals {
@@ -237,6 +245,7 @@ func reportMissingGoal(stderr io.Writer, id string) {
 		id = "(missing)"
 	}
 	fmt.Fprintln(stderr, i18n.T("goals.notFound", map[string]any{"id": id}))
+	output.Hintf(stderr, "tnt goals list -q  # list existing goal ids")
 }
 
 func runGoalAction(store *autonomous.AutonomousGoalStore, stdout, stderr io.Writer, action string, args []string) (int, error) {
@@ -293,7 +302,7 @@ func GoalsCommandTo(action string, args []string, options GoalOptions, stdout, s
 	var actionErr error
 	switch action {
 	case "list":
-		runGoalList(store, stdout, options.JSON, false)
+		runGoalList(store, stdout, options.JSON, options.Quiet, false)
 	case "show":
 		id := ""
 		if len(args) > 0 {
@@ -326,6 +335,7 @@ func GoalsCommandTo(action string, args []string, options GoalOptions, stdout, s
 		fmt.Fprintln(stdout, i18n.T("goals.stopAll", map[string]any{"count": len(stopped)}))
 	default:
 		fmt.Fprintln(stderr, i18n.T("goals.usage", nil))
+		output.Hintf(stderr, "tnt goals list -q  # list, show <id>, add --title ...")
 		return 1
 	}
 	if actionErr != nil {

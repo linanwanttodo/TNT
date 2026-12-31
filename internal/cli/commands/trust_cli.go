@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -28,7 +29,13 @@ Options:
   -y, --yes                  Approve without prompting
   --revoke                   Same as untrust
   --json                     Emit machine-readable JSON
+  -q, --quiet                Print only project paths (list) or program names (programs)
   -h, --help                 Show this help
+
+Examples:
+  tnt trust list --json
+  tnt trust --yes
+  tnt trust programs --json
 `
 
 type trustCLIOptions struct {
@@ -36,6 +43,7 @@ type trustCLIOptions struct {
 	path   string
 	yes    bool
 	json   bool
+	quiet  bool
 	help   bool
 }
 
@@ -157,6 +165,12 @@ type trustProjectView struct {
 func trustCLIList(opts trustCLIOptions, stdout io.Writer) int {
 	globalDir := util.GlobalDir("")
 	projects := coreconfig.ListTrustedProjects(globalDir)
+	if opts.quiet {
+		for _, project := range projects {
+			_, _ = fmt.Fprintln(stdout, project.Path)
+		}
+		return 0
+	}
 	views := make([]trustProjectView, 0, len(projects))
 	for _, project := range projects {
 		view := trustProjectView{
@@ -289,6 +303,12 @@ func trustCLIPrograms(opts trustCLIOptions, stdout, stderr io.Writer) int {
 	globalDir := util.GlobalDir("")
 	approved := coreconfig.ListApprovedProjectPrograms(cwd, globalDir)
 	pending := coreconfig.PendingProjectPrograms(cwd, globalDir)
+	if opts.quiet {
+		for _, program := range append(append([]coreconfig.ProjectProgram{}, approved...), pending...) {
+			_, _ = fmt.Fprintln(stdout, program.Name)
+		}
+		return 0
+	}
 	if opts.json {
 		return trustCLIWriteJSON(stdout, map[string]any{
 			"path": cwd, "approved": approved, "pending": pending,
@@ -310,10 +330,18 @@ func trustCLIPrograms(opts trustCLIOptions, stdout, stderr io.Writer) int {
 
 // RunTrustCLI 是 `tnt trust` 子命令入口。
 func RunTrustCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	opts, err := parseTrustCLIArgs(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err.Error())
+		output.Hintf(stderr, "tnt trust --help  # actions, flags and examples")
 		return 2
+	}
+	if outFlags.Effective() == output.JSON {
+		opts.json = true
+	}
+	if outFlags.Quiet {
+		opts.quiet = true
 	}
 	if opts.help {
 		_, _ = fmt.Fprint(stdout, trustCLIUsage)

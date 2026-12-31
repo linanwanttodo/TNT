@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/mcp"
 )
 
@@ -39,6 +40,7 @@ Verbs:
 
 Options:
   --json                      Machine-readable output
+  -q, --quiet                 Print only server names
   --command <cmd>             Stdio server command
   --arg <value>               Stdio server argument (repeatable)
   --env KEY=VALUE             Environment variable (repeatable)
@@ -47,6 +49,11 @@ Options:
   --cwd <dir>                 Stdio server working directory
   --concurrency serial|parallel
                               Force serial or parallel tool calls for this server
+
+Examples:
+  tnt mcp list --json
+  tnt mcp add github --command npx --arg -y --arg @modelcontextprotocol/server-github
+  tnt mcp remove github
 `
 }
 
@@ -121,13 +128,20 @@ func mcpCLIHasJSON(args []string) (bool, string) {
 	return jsonOut, ""
 }
 
-func mcpCLIList(args []string, stdout, stderr io.Writer) int {
+func mcpCLIList(args []string, stdout, stderr io.Writer, flags output.Flags) int {
 	jsonOut, problem := mcpCLIHasJSON(args)
 	if problem != "" {
 		fmt.Fprintln(stderr, problem)
 		return 2
 	}
+	jsonOut = jsonOut || flags.JSON
 	servers := mcpCLILoadServers(mcpCLICwd())
+	if flags.Quiet {
+		for _, server := range servers {
+			fmt.Fprintln(stdout, server.Name)
+		}
+		return 0
+	}
 	if jsonOut {
 		if err := mcpCLIWriteJSON(stdout, servers); err != nil {
 			fmt.Fprintln(stderr, err)
@@ -443,15 +457,20 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 
 // RunMcpCommand 解析 `tnt mcp` 参数并返回进程退出码。
 func RunMcpCommand(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		fmt.Fprint(stdout, mcpCLIUsage())
 		return 0
 	}
 	action := strings.ToLower(strings.TrimSpace(args[0]))
 	rest := args[1:]
+	if outFlags.JSON {
+		// 各动词仍按原样识别 --json，这里还原被 Split 取走的开关。
+		rest = append(rest, "--json")
+	}
 	switch action {
 	case "list", "ls":
-		return mcpCLIList(rest, stdout, stderr)
+		return mcpCLIList(rest, stdout, stderr, outFlags)
 	case "get":
 		return mcpCLIGet(rest, stdout, stderr)
 	case "status":

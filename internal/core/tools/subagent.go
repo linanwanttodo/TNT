@@ -6,10 +6,12 @@
 package tools
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -68,17 +70,26 @@ type SubagentToolResultShape struct {
 	Success  bool
 	Response string
 	Verdict  SubAgentVerdict
+	// StructuredJSON 是通过 schema 校验后的结构化结果；StructuredWarning 是宽松模式下的告警。
+	StructuredJSON    string
+	StructuredWarning string
 }
 
 // FormatSubagentToolResult 组装返回给父级的文本：首行徽标先亮出结论，
 // 报告正文原样跟随，元数据块保留机器字段，提示尾巴只面向父级。
 func FormatSubagentToolResult(result SubagentToolResultShape, unverifiedNudge bool) string {
-	lines := make([]string, 0, 8)
+	lines := make([]string, 0, 10)
 	if result.Verdict != "" {
 		lines = append(lines, fmt.Sprintf("[VERDICT: %s]", strings.ToUpper(result.Verdict)))
 	}
 	if result.Response != "" {
 		lines = append(lines, result.Response)
+	}
+	if result.StructuredJSON != "" {
+		lines = append(lines, "<structured_output>"+result.StructuredJSON+"</structured_output>")
+	}
+	if result.StructuredWarning != "" {
+		lines = append(lines, "[structured output warning] "+result.StructuredWarning)
 	}
 	lines = append(lines, "<task_metadata>")
 	status := "failed"
@@ -88,6 +99,13 @@ func FormatSubagentToolResult(result SubagentToolResultShape, unverifiedNudge bo
 	lines = append(lines, "status: "+status)
 	if result.Verdict != "" {
 		lines = append(lines, "verdict: "+result.Verdict)
+	}
+	if result.StructuredJSON != "" || result.StructuredWarning != "" {
+		validity := "invalid"
+		if result.StructuredJSON != "" {
+			validity = "valid"
+		}
+		lines = append(lines, "structured_output: "+validity)
 	}
 	lines = append(lines, "</task_metadata>")
 	if result.Verdict == SubAgentVerdictPass {
@@ -127,6 +145,12 @@ type SubagentRuntimeConfig struct {
 	PermissionMode string
 	Skills         []string
 	Isolation      string
+	// Fork 为 true 时子代理继承父系统提示前缀与最近历史，默认只读。
+	Fork              bool
+	ForkSystemMessage string
+	ForkHistory       []core.ChatHistoryItem
+	OutputSchema      json.RawMessage
+	SchemaMode        string
 }
 
 // SubagentBrief 是组装后的子代理简报。
@@ -148,6 +172,9 @@ type SubagentRunResult struct {
 	Response string
 	Error    string
 	Verdict  SubAgentVerdict
+	// StructuredJSON 是通过 schema 校验后的结果；StructuredWarning 是宽松模式的告警。
+	StructuredJSON    string
+	StructuredWarning string
 }
 
 // 以下是 core/subagent、core/session、core/services 未落盘模块的注入点。
@@ -173,6 +200,7 @@ var (
 	LoadTeamsHook                       func() []TeamRoster
 	GetSessionTeamModelOverridesHook    func() map[string]string
 	FindConfiguredModelHook             func(name string) (modelName, model string, ok bool)
+	ParentForkContextProvider           func() (systemMessage string, history []core.ChatHistoryItem)
 )
 
 // PluginAgent 是插件贡献的 agent。
@@ -283,6 +311,19 @@ var SUBAGENT_TOOL_META = &Tool{
 				Enum:        []string{"worktree"},
 				Description: "Run filesystem and shell tools in a temporary git worktree. The worktree is removed when the run ends.",
 			},
+			"fork": {
+				Type:        "boolean",
+				Description: "Derive this subagent as a fork: it inherits the parent system prompt prefix and recent conversation history (trimmed to a token budget), and by default keeps only the read-only tools from the parent pool. Use it when the subagent needs the current conversation as background instead of a restated brief.",
+			},
+			"output_schema": {
+				Type:        "object",
+				Description: "Optional JSON schema the subagent's final report must validate against. The parent receives the parsed JSON in a structured block; schema_mode decides what happens on mismatch.",
+			},
+			"schema_mode": {
+				Type:        "string",
+				Enum:        []string{"strict", "permissive"},
+				Description: "How strictly output_schema is enforced. strict (default) retries once and then fails the delegation; permissive keeps the raw report and adds a warning.",
+			},
 		},
 	},
 	Run: func(args map[string]any, context *ToolRunContext) (ToolRunResult, error) {
@@ -376,6 +417,23 @@ func subagentTool() *Tool {
 			dispatchable = ResolveDispatchableAgentHook(subagentName)
 		}
 		runtimeConfig := SubagentRuntimeConfig{Isolation: isolationFor(args, dispatchable)}
+		if fork, ok := args["fork"].(bool); ok && fork {
+			runtimeConfig.Fork = true
+			if ParentForkContextProvider != nil {
+				runtimeConfig.ForkSystemMessage, runtimeConfig.ForkHistory = ParentForkContextProvider()
+			}
+		}
+		if rawSchema, ok := args["output_schema"]; ok && rawSchema != nil {
+			if encoded, err := json.Marshal(rawSchema); err == nil && string(encoded) != "null" {
+				runtimeConfig.OutputSchema = encoded
+			}
+		}
+		if schemaMode, ok := args["schema_mode"].(string); ok && schemaMode != "" {
+			if schemaMode != "strict" && schemaMode != "permissive" {
+				return nil, fmt.Errorf("invalid schema_mode: %s (use strict or permissive)", schemaMode)
+			}
+			runtimeConfig.SchemaMode = schemaMode
+		}
 		if dispatchable != nil {
 			runtimeConfig.MaxTurns = dispatchable.MaxTurns
 			runtimeConfig.AllowedTools = dispatchable.AllowedTools
@@ -469,9 +527,11 @@ func subagentTool() *Tool {
 
 		nudge := NoteVerificationOutcome(result.Verdict)
 		output := FormatSubagentToolResult(SubagentToolResultShape{
-			Success:  result.Success,
-			Response: result.Response,
-			Verdict:  result.Verdict,
+			Success:           result.Success,
+			Response:          result.Response,
+			Verdict:           result.Verdict,
+			StructuredJSON:    result.StructuredJSON,
+			StructuredWarning: result.StructuredWarning,
 		}, nudge)
 		if brief.Composed {
 			return output + "\n\nBrief:\n" + brief.Prompt, nil

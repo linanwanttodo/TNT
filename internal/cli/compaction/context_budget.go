@@ -67,7 +67,8 @@ func DescribeContextBudget(history []core.ChatHistoryItem, model utils.ModelConf
 		}
 	}
 	limit := utils.GetModelContextLimit(model, nil)
-	budget, _ := coreutil.ResolveDynamicCompactionBudget(float64(limit), coreutil.DynamicCompactionOverrides{})
+	maxOutput := float64(utils.GetModelMaxTokens(model, nil))
+	budget, _ := coreutil.ResolveDynamicCompactionBudget(float64(limit), coreutil.DynamicCompactionOverrides{MaxOutputTokens: &maxOutput})
 	return BudgetNoteFrom(BudgetInput{
 		Measured: measured,
 		Count:    func() int { return utils.CountChatHistoryTokens(history, model) },

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
 
@@ -16,6 +17,7 @@ import (
 func RunSessionCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		_, _ = io.WriteString(stderr, "Usage: tnt session <list|export|import|delete|search> ...\n")
+		output.Hintf(stderr, "tnt session list --json  # list sessions")
 		return 1
 	}
 	switch args[0] {
@@ -45,12 +47,19 @@ func writeSessionJSON(writer io.Writer, value any) int {
 }
 
 func runSessionList(args []string, stdout, stderr io.Writer) int {
-	jsonOutput := false
-	for _, arg := range args {
-		if arg == "--json" {
-			jsonOutput = true
+	_, outFlags := output.Split(args)
+	format := outFlags.Effective()
+	if format == output.Quiet {
+		for _, meta := range session.SessionStoreSingleton.List(session.SessionStoreListOptions{
+			IncludeArchived:  true,
+			IncludeSubagents: true,
+			IncludeEmpty:     true,
+		}) {
+			_, _ = io.WriteString(stdout, meta.SessionID+"\n")
 		}
+		return 0
 	}
+	jsonOutput := format == output.JSON
 	metas := session.SessionStoreSingleton.List(session.SessionStoreListOptions{
 		IncludeArchived:  true,
 		IncludeSubagents: true,

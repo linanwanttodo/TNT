@@ -6,6 +6,7 @@
 package subagent
 
 import (
+	"encoding/json"
 	"strings"
 	"sync"
 )
@@ -50,19 +51,30 @@ func ResetVerificationNudge() {
 
 // SubagentToolResultShape 是拼装 Subagent 工具结果的输入。
 type SubagentToolResultShape struct {
-	Success  bool
-	Response string
-	Verdict  *SubAgentVerdict
+	Success    bool
+	Response   string
+	Verdict    *SubAgentVerdict
+	Structured *StructuredOutput
 }
 
 // FormatSubagentToolResult 拼装 Subagent 工具返回给父 agent 的文本。
 func FormatSubagentToolResult(result SubagentToolResultShape, unverifiedNudge ...bool) string {
-	lines := make([]string, 0, 8)
+	lines := make([]string, 0, 10)
 	if result.Verdict != nil {
 		lines = append(lines, "[VERDICT: "+strings.ToUpper(string(*result.Verdict))+"]")
 	}
 	if result.Response != "" {
 		lines = append(lines, result.Response)
+	}
+	if result.Structured != nil {
+		if result.Structured.Valid {
+			encoded, err := json.Marshal(result.Structured.Value)
+			if err == nil {
+				lines = append(lines, "<structured_output>"+string(encoded)+"</structured_output>")
+			}
+		} else if EffectiveSchemaMode(result.Structured.Mode) == SchemaModePermissive {
+			lines = append(lines, "[structured output warning] "+result.Structured.Error)
+		}
 	}
 	lines = append(lines, "<task_metadata>")
 	status := "failed"
@@ -72,6 +84,13 @@ func FormatSubagentToolResult(result SubagentToolResultShape, unverifiedNudge ..
 	lines = append(lines, "status: "+status)
 	if result.Verdict != nil {
 		lines = append(lines, "verdict: "+string(*result.Verdict))
+	}
+	if result.Structured != nil {
+		validity := "invalid"
+		if result.Structured.Valid {
+			validity = "valid"
+		}
+		lines = append(lines, "structured_output: "+validity)
 	}
 	lines = append(lines, "</task_metadata>")
 	if result.Verdict != nil && *result.Verdict == VerdictPass {

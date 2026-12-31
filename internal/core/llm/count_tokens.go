@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/attachments"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -469,9 +470,10 @@ func CompileChatMessages(args CompileChatMessagesArgs) (core.CompiledChatMessage
 	msgsCopy := make([]core.ChatMessage, len(args.Msgs))
 	copy(msgsCopy, args.Msgs)
 
-	// 不支持图片时把分片内容渲染成纯文本。
-	// shortcut: attachments/materialize（batch 08）未落盘，附件引用文本化延后到该包落盘后接入。
+	// 不支持图片时先把附件引用物化为路径文本，再把分片内容渲染成纯文本，
+	// 这样路径对模型可见（可再读该文件），内联图片则被剥掉。
 	if !args.SupportsImages {
+		msgsCopy = attachments.MaterializeMessages(msgsCopy, nil)
 		for i := range msgsCopy {
 			if _, ok := contentParts(msgsCopy[i].Content); ok {
 				msgsCopy[i].Content = util.RenderChatMessage(msgsCopy[i])
@@ -479,12 +481,16 @@ func CompileChatMessages(args CompileChatMessagesArgs) (core.CompiledChatMessage
 		}
 	}
 
+	// 只保留第一条 system 消息作为请求头；其余 system 消息同样从历史移除，
+	// 否则它们会重复占窗口并在请求里发两条 system。
 	var systemMsg *core.ChatMessage
 	rest := make([]core.ChatMessage, 0, len(msgsCopy))
 	for _, msg := range msgsCopy {
-		if msg.Role == "system" && systemMsg == nil {
-			copied := msg
-			systemMsg = &copied
+		if msg.Role == "system" {
+			if systemMsg == nil {
+				copied := msg
+				systemMsg = &copied
+			}
 			continue
 		}
 		rest = append(rest, msg)
@@ -518,7 +524,8 @@ func CompileChatMessages(args CompileChatMessagesArgs) (core.CompiledChatMessage
 	toolTokens := 0
 	mcpTokens := 0
 	skillTokens := 0
-	if len(args.Tools) > 0 {
+	// 传入空列表（非 nil）同样计入数组包装开销，与调用方是否声明了工具列表一致。
+	if args.Tools != nil {
 		toolTokens = countToolsTokens(args.Tools, modelName)
 		for _, tool := range args.Tools {
 			tokens := countSingleToolTokens(tool, modelName)

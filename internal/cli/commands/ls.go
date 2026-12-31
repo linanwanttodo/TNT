@@ -38,8 +38,15 @@ var listSessionsFn = session.ListSessions
 // 由 internal/cli/wire 注入 ui.RunSessionSelector；未注入时命令不做交互。
 var SelectSessionFn func(sessions []session.ExtendedSessionMetadata) (sessionID string, selected bool)
 
-// ListSessionsCommand 列出最近会话；JSON 模式直接输出，文本模式交给选择器。
+// ListSessionsCommand 列出最近会话；JSON 模式直接输出，quiet 模式每行一个会话 id，
+// 文本模式交给选择器。
 func ListSessionsCommand(options ListSessionsOptions) error {
+	if options.Format == "quiet" {
+		for _, item := range listSessionsFn(0) {
+			fmt.Println(item.SessionID)
+		}
+		return nil
+	}
 	if options.Format == "json" {
 		sessions := listSessionsFn(0)
 		document := listedSessionsDocument{Sessions: make([]listedSession, 0, len(sessions))}

@@ -76,6 +76,23 @@ func TestListSessionsCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("should print one session id per line in quiet format", func(t *testing.T) {
+		listSessionsFn = func(int) []session.ExtendedSessionMetadata {
+			return []session.ExtendedSessionMetadata{
+				{BaseSessionMetadata: core.BaseSessionMetadata{SessionID: "session-1"}},
+				{BaseSessionMetadata: core.BaseSessionMetadata{SessionID: "session-2"}},
+			}
+		}
+		output := captureStdout(t, func() {
+			if err := ListSessionsCommand(ListSessionsOptions{Format: "quiet"}); err != nil {
+				t.Fatalf("list sessions: %v", err)
+			}
+		})
+		if output != "session-1\nsession-2\n" {
+			t.Errorf("output = %q, want one id per line", output)
+		}
+	})
+
 	t.Run("should call listSessions without limit restrictions", func(t *testing.T) {
 		calls := 0
 		listSessionsFn = func(int) []session.ExtendedSessionMetadata {

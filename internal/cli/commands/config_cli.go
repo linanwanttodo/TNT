@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -27,7 +28,13 @@ Actions:
 Options:
   --layer <name>             user (default), project or local
   --json                     Emit machine-readable JSON
+  -q, --quiet                Print only setting keys (list)
   -h, --help                 Show this help
+
+Examples:
+  tnt config list -q
+  tnt config get model
+  tnt config set readonly true --layer project
 `
 
 func cliFormatError(format string, args ...any) error {
@@ -39,6 +46,7 @@ type configCLIOptions struct {
 	args   []string
 	layer  string
 	json   bool
+	quiet  bool
 	help   bool
 }
 
@@ -208,6 +216,10 @@ func configCLIList(opts configCLIOptions, cwd string, stdout io.Writer) int {
 		if source == "" {
 			source = "default"
 		}
+		if opts.quiet {
+			_, _ = fmt.Fprintln(stdout, field.Key)
+			continue
+		}
 		if opts.json {
 			items = append(items, listItem{Key: field.Key, Value: value, Source: source, Scope: scope, Kind: kind, Path: path})
 			continue
@@ -299,10 +311,18 @@ func configCLIUnset(opts configCLIOptions, cwd string, stdout, stderr io.Writer)
 
 // RunConfigCLI 是 `tnt config` 子命令入口。
 func RunConfigCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	opts, err := parseConfigCLIArgs(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err.Error())
+		output.Hintf(stderr, "tnt config --help  # actions, flags and examples")
 		return 2
+	}
+	if outFlags.Effective() == output.JSON {
+		opts.json = true
+	}
+	if outFlags.Quiet {
+		opts.quiet = true
 	}
 	if opts.help {
 		_, _ = fmt.Fprint(stdout, configCLIUsage)

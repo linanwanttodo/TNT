@@ -39,6 +39,17 @@ func PlanToolCalls[T any](
 	nameOf func(T) string,
 	argumentsOf func(T) map[string]any,
 ) ExecutionPlan[T] {
+	return PlanToolCallsUsing(calls, func(call T) ConcurrencyClaim {
+		return ClaimForToolCall(nameOf(call), argumentsOf(call))
+	})
+}
+
+// PlanToolCallsUsing 与 PlanToolCalls 相同，但由调用方给出每个调用的并发声明
+// （例如按工具自身的并发安全标记判定）。
+func PlanToolCallsUsing[T any](
+	calls []T,
+	claimOf func(T) ConcurrencyClaim,
+) ExecutionPlan[T] {
 	steps := make([]ExecutionStep[T], 0)
 	current := make([]PlannedToolCall[T], 0)
 	currentHasBarrier := false
@@ -53,7 +64,7 @@ func PlanToolCalls[T any](
 	}
 
 	for index, call := range calls {
-		claim := ClaimForToolCall(nameOf(call), argumentsOf(call))
+		claim := claimOf(call)
 		keys := claim.Keys
 		if claim.Exclusive {
 			keys = []string{GlobalSlot}

@@ -36,7 +36,7 @@ func TestCompactionBudgetForWindowScalesWithRealWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompactionBudgetForWindow: %v", err)
 	}
-	if budget.ReserveTokens != 20000 || budget.CompactAtTokens != 180000 ||
+	if budget.ReserveTokens != 33000 || budget.CompactAtTokens != 167000 ||
 		budget.KeepRecentTokens != 20000 || budget.RetainTokens != 20000 {
 		t.Fatalf("budget = %+v", budget)
 	}
@@ -45,15 +45,15 @@ func TestCompactionBudgetForWindowScalesWithRealWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompactionBudgetForWindow(1M): %v", err)
 	}
-	if million.CompactAtTokens != 936000 {
-		t.Fatalf("1M compactAtTokens = %d, want 936000", million.CompactAtTokens)
+	if million.CompactAtTokens != 930000 {
+		t.Fatalf("1M compactAtTokens = %d, want 930000", million.CompactAtTokens)
 	}
 
 	small, err := corecompaction.CompactionBudgetForWindow(32000, map[string]string{})
 	if err != nil {
 		t.Fatalf("CompactionBudgetForWindow(32k): %v", err)
 	}
-	if small.CompactAtTokens != 16000 || small.RetainTokens != 8000 {
+	if small.CompactAtTokens != 8000 || small.RetainTokens != 4000 {
 		t.Fatalf("32k budget = %+v", small)
 	}
 }
@@ -70,11 +70,11 @@ func TestCompactionBudgetMovesTriggerWithConfiguredContextWindow(t *testing.T) {
 	if err != nil {
 		t.Fatalf("override budget: %v", err)
 	}
-	if defaultBudget.CompactAtTokens != 180000 {
-		t.Fatalf("default compactAtTokens = %d, want 180000", defaultBudget.CompactAtTokens)
+	if defaultBudget.CompactAtTokens != 167000 {
+		t.Fatalf("default compactAtTokens = %d, want 167000", defaultBudget.CompactAtTokens)
 	}
-	if overrideBudget.CompactAtTokens != 936000 {
-		t.Fatalf("override compactAtTokens = %d, want 936000", overrideBudget.CompactAtTokens)
+	if overrideBudget.CompactAtTokens != 930000 {
+		t.Fatalf("override compactAtTokens = %d, want 930000", overrideBudget.CompactAtTokens)
 	}
 }
 

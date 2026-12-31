@@ -551,7 +551,8 @@ func runStreamChatResponse(
 			if promptTokens := usagePromptTokens(usage); promptTokens != nil {
 				utilsModel := modelConfigToUtils(model)
 				contextWindow := float64(utils.GetModelContextLimit(utilsModel, nil))
-				budget, _ := coreutil.ResolveDynamicCompactionBudget(contextWindow, coreutil.DynamicCompactionOverrides{})
+				maxOutput := float64(utils.GetModelMaxTokens(utilsModel, nil))
+				budget, _ := coreutil.ResolveDynamicCompactionBudget(contextWindow, coreutil.DynamicCompactionOverrides{MaxOutputTokens: &maxOutput})
 				if *promptTokens > budget.CompactAtTokens {
 					state.ForceNextCompaction = true
 				}

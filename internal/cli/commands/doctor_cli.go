@@ -7,6 +7,8 @@ package commands
 import (
 	"io"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 )
 
 const ()
@@ -41,7 +43,11 @@ func ParseDoctorArgs(args []string) DoctorOptions {
 
 // RunDoctorCLI 是 doctor 子命令的入口处理器。
 func RunDoctorCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	options := ParseDoctorArgs(args)
+	if outFlags.Effective() == output.JSON {
+		options.JSON = true
+	}
 	options.Write = func(text string) { _, _ = io.WriteString(stdout, text+"\n") }
 	if _, err := DoctorCommand(options); err != nil {
 		_, _ = io.WriteString(stderr, err.Error()+"\n")

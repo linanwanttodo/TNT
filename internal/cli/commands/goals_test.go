@@ -175,6 +175,31 @@ func TestGoalsCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("quiet list prints only goal ids", func(t *testing.T) {
+		setupGoalsTest(t)
+		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+		cwd, _ := os.Getwd()
+		if code := GoalsCommandTo("add", nil, GoalOptions{Title: "quiet target", Detail: "only ids on stdout", Workspace: cwd}, stdout, stderr); code != 0 {
+			t.Fatalf("add code = %d, stderr = %s", code, stderr.String())
+		}
+		store, err := openGoalStore()
+		if err != nil {
+			t.Fatalf("store: %v", err)
+		}
+		goals := store.ListGoals()
+		if len(goals) != 1 {
+			t.Fatalf("goals = %d, want 1", len(goals))
+		}
+		stdout.Reset()
+		stderr.Reset()
+		if code := GoalsCommandTo("list", nil, GoalOptions{Quiet: true}, stdout, stderr); code != 0 {
+			t.Fatalf("list code = %d, stderr = %s", code, stderr.String())
+		}
+		if stdout.String() != goals[0].ID+"\n" {
+			t.Errorf("stdout = %q, want only the goal id", stdout.String())
+		}
+	})
+
 	t.Run("reports a missing goal with a non-zero exit code", func(t *testing.T) {
 		setupGoalsTest(t)
 		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}

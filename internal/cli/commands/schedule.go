@@ -38,6 +38,7 @@ type ScheduleOptions struct {
 	Tz         string
 	Missed     string
 	JSON       bool
+	Quiet      bool
 	Disabled   bool
 	CodeMode   bool
 }
@@ -178,11 +179,17 @@ func schedulePrintJSON(value any) {
 	fmt.Print(buffer.String())
 }
 
-func scheduleRunList(store *scheduled.ScheduledStore, asJSON bool) int {
+func scheduleRunList(store *scheduled.ScheduledStore, asJSON, quiet bool) int {
 	tasks, err := store.List()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1
+	}
+	if quiet {
+		for _, task := range tasks {
+			fmt.Println(task.ID)
+		}
+		return 0
 	}
 	if asJSON {
 		schedulePrintJSON(tasks)
@@ -357,12 +364,22 @@ func scheduleRunTaskNow(store *scheduled.ScheduledStore, id string) int {
 	return 0
 }
 
-func scheduleRunHistory(store *scheduled.ScheduledStore, taskID string, asJSON bool) int {
+func scheduleRunHistory(store *scheduled.ScheduledStore, taskID string, asJSON, quiet bool) int {
 	var records []scheduled.RunRecord
 	if taskID != "" {
 		records = store.History(50, taskID)
 	} else {
 		records = store.History(50)
+	}
+	if quiet {
+		for _, record := range records {
+			if record.SessionID != nil && *record.SessionID != "" {
+				fmt.Println(*record.SessionID)
+			} else {
+				fmt.Println(record.TaskID)
+			}
+		}
+		return 0
 	}
 	if asJSON {
 		schedulePrintJSON(records)
@@ -431,7 +448,7 @@ func RunScheduleCommand(action string, args []string, options ScheduleOptions) i
 	store := scheduled.NewScheduledStore()
 	switch action {
 	case "list":
-		return scheduleRunList(store, options.JSON)
+		return scheduleRunList(store, options.JSON, options.Quiet)
 	case "add":
 		return scheduleRunAdd(store, options)
 	case "remove":
@@ -448,7 +465,7 @@ func RunScheduleCommand(action string, args []string, options ScheduleOptions) i
 	case "run":
 		return scheduleRunTaskNow(store, firstScheduleArg(args))
 	case "history":
-		return scheduleRunHistory(store, firstScheduleArg(args), options.JSON)
+		return scheduleRunHistory(store, firstScheduleArg(args), options.JSON, options.Quiet)
 	case "daemon":
 		return scheduleRunDaemon(store)
 	default:

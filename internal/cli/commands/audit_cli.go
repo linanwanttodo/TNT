@@ -9,6 +9,8 @@ package commands
 import (
 	"io"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 )
 
 // auditCLISpec 与 TS commander 描述保持一致，供 --help 使用。
@@ -60,7 +62,11 @@ func ParseAuditArgs(args []string) (AuditOptions, error) {
 
 // RunAuditCLI 是 audit 子命令的入口处理器。
 func RunAuditCLI(args []string, _ io.Writer, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	options, err := ParseAuditArgs(args)
+	if outFlags.Effective() == output.JSON {
+		options.JSON = true
+	}
 	if err != nil {
 		_, _ = io.WriteString(stderr, err.Error()+"\n")
 		return 1

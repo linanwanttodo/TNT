@@ -6,6 +6,8 @@ package commands
 import (
 	"io"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 )
 
 // ParseGoalsArgs 解析 `tnt goals` 的 argv：位置参数为 action 与 args，其余是选项。
@@ -65,6 +67,13 @@ func ParseGoalsArgs(args []string) (string, []string, GoalOptions) {
 
 // RunGoalsCLI 是 goals 子命令的入口处理器。
 func RunGoalsCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	action, rest, options := ParseGoalsArgs(args)
+	switch outFlags.Effective() {
+	case output.JSON:
+		options.JSON = true
+	case output.Quiet:
+		options.Quiet = true
+	}
 	return GoalsCommandTo(action, rest, options, stdout, stderr)
 }

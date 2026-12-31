@@ -151,16 +151,26 @@ const (
 
 // Tool 是工具运行时的定义（对应 types.ts 中的 Tool）。
 type Tool struct {
-	Name                   string
-	DisplayName            string
-	Description            string
-	Parameters             ToolParametersSchema
-	Interruptible          ToolInterruptibility
-	Preprocess             func(args map[string]any) (PreprocessToolCallResult, error)
-	Run                    func(args map[string]any, context *ToolRunContext) (ToolRunResult, error)
-	Readonly               bool
+	Name          string
+	DisplayName   string
+	Description   string
+	Parameters    ToolParametersSchema
+	Interruptible ToolInterruptibility
+	Preprocess    func(args map[string]any) (PreprocessToolCallResult, error)
+	Run           func(args map[string]any, context *ToolRunContext) (ToolRunResult, error)
+	Readonly      bool
+	// ConcurrencySafe 判定一次调用能否与同批其它调用并行；nil 时按 Readonly 推断。
+	ConcurrencySafe        func(args map[string]any) bool
 	IsBuiltIn              bool
 	EvaluateToolCallPolicy func(basePolicy any, parsedArgs map[string]any) any
+}
+
+// IsConcurrencySafe 返回本次调用是否可与同批其它调用并行：只读工具默认并行，写工具独占。
+func (t Tool) IsConcurrencySafe(args map[string]any) bool {
+	if t.ConcurrencySafe != nil {
+		return t.ConcurrencySafe(args)
+	}
+	return t.Readonly
 }
 
 // ToolResultContent 从 ToolRunResult 里提取文本内容。

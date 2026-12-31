@@ -6,6 +6,7 @@ package subagent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -37,6 +38,9 @@ type SubagentRuntimeConfig struct {
 	PermissionMode *permissions.PermissionMode
 	Skills         []string
 	Isolation      *string
+	Fork           *ForkRequest
+	OutputSchema   json.RawMessage
+	SchemaMode     SchemaMode
 }
 
 // SubagentRun 是一次子 agent 运行的实时句柄。
@@ -485,6 +489,9 @@ func startRun(run *SubagentRun, history []core.ChatHistoryItem, memberTimeoutMs 
 		PermissionMode:     run.Config.PermissionMode,
 		Skills:             run.Config.Skills,
 		Isolation:          run.Config.Isolation,
+		Fork:               run.Config.Fork,
+		OutputSchema:       run.Config.OutputSchema,
+		SchemaMode:         run.Config.SchemaMode,
 		OnOutputUpdate:     onOutputUpdate,
 		OnHistoryUpdate: func(nextHistory []core.ChatHistoryItem) {
 			latestHistory = nextHistory

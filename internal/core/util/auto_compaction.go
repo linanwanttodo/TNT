@@ -1,8 +1,9 @@
 // 自动压缩预算与熔断状态机：决定何时压缩对话、何时停止重试。
 //
-// 触发点按模型真实窗口动态计算：上下文超过 `window - reserve` 时压缩，
-// 预留量是窗口的十分之一并钳在 [16k, 64k]。保留尾部同为窗口的十分之一，
-// 钳在 [8k, 30k]，因此压缩后留下的是最近一两轮而不是大窗口的固定比例。
+// 触发点按模型真实窗口动态计算：有效窗口 = 窗口 − min(最大输出, 20k)，
+// 阈值 = 有效窗口 − buffer（按窗口档位 13k/30k/50k）；
+// 另设预测增长预留（min(最大输出, 20k) + 15k），在请求前提前触发压缩。
+// 保留尾部为窗口的十分之一并钳在 [8k, 30k]，因此压缩后留下的是最近一两轮。
 //
 // 来源：core/util/autoCompaction.ts
 package util
@@ -13,10 +14,17 @@ import (
 )
 
 const (
-	// CompactionReserveRatio 是为主回复与摘要请求预留的窗口比例。
-	CompactionReserveRatio     = 0.1
-	CompactionReserveMinTokens = 16_000
-	CompactionReserveMaxTokens = 64_000
+	// CompactionReserveSummaryCap 是摘要输出预留的上限。
+	CompactionReserveSummaryCap = 20_000
+	// CompactionBufferSmallTokens / Medium / Large 是按窗口档位取的压缩 buffer。
+	CompactionBufferSmallTokens  = 13_000
+	CompactionBufferMediumTokens = 30_000
+	CompactionBufferLargeTokens  = 50_000
+	// CompactionBufferMediumWindow / LargeWindow 是 buffer 换档的窗口阈值。
+	CompactionBufferMediumWindow = 400_000
+	CompactionBufferLargeWindow  = 800_000
+	// CompactionPredictGrowthBase 是预测下一轮增长时额外预留的 token。
+	CompactionPredictGrowthBase = 15_000
 	// CompactionKeepRecentRatio 是压缩后原样保留的窗口比例。
 	CompactionKeepRecentRatio     = 0.1
 	CompactionKeepRecentMinTokens = 8_000
@@ -25,10 +33,17 @@ const (
 
 // DynamicCompactionBudget 是某个上下文窗口的压缩预算。
 type DynamicCompactionBudget struct {
-	ReserveTokens    int
-	CompactAtTokens  int
-	KeepRecentTokens int
-	RetainTokens     int
+	ReserveTokens         int
+	CompactAtTokens       int
+	KeepRecentTokens      int
+	RetainTokens          int
+	EffectiveWindowTokens int
+	ReserveSummaryTokens  int
+	BufferTokens          int
+	// PredictGrowthTokens 是下一轮可能新增的 token 预留。
+	PredictGrowthTokens int
+	// PredictAtTokens 是加上下一轮增长预测后提前触发压缩的阈值。
+	PredictAtTokens int
 }
 
 // DynamicCompactionOverrides 是绝对值为单位的覆盖项。
@@ -37,6 +52,8 @@ type DynamicCompactionOverrides struct {
 	KeepRecentTokens    *float64
 	CeilingTokens       *float64
 	RetainCeilingTokens *float64
+	// MaxOutputTokens 是模型单次输出上限，用于计算摘要预留与预测增长。
+	MaxOutputTokens *float64
 }
 
 func clampFloat(value, min, max float64) float64 {
@@ -50,27 +67,45 @@ func positiveOverride(value *float64) (float64, bool) {
 	return math.Floor(*value), true
 }
 
+// bufferTokensForWindow 返回窗口档位对应的压缩 buffer。
+func bufferTokensForWindow(window float64) float64 {
+	if window >= CompactionBufferLargeWindow {
+		return CompactionBufferLargeTokens
+	}
+	if window >= CompactionBufferMediumWindow {
+		return CompactionBufferMediumTokens
+	}
+	return CompactionBufferSmallTokens
+}
+
 // ResolveDynamicCompactionBudget 计算一个窗口的压缩预算。
-// 极小窗口会把预留量缩到窗口一半，而不是产生 <=0 的触发点导致每轮都压缩。
+// 极小窗口会把摘要预留与 buffer 缩到有效窗口的一半，而不是产生 <=0 的触发点。
 func ResolveDynamicCompactionBudget(contextWindow float64, overrides DynamicCompactionOverrides) (DynamicCompactionBudget, error) {
 	if math.IsNaN(contextWindow) || math.IsInf(contextWindow, 0) || contextWindow <= 0 {
 		return DynamicCompactionBudget{}, errors.New("Invalid context window for compaction budget")
 	}
 	window := math.Floor(contextWindow)
 
-	reserveTokens := 0.0
-	if override, ok := positiveOverride(overrides.ReserveTokens); ok {
-		reserveTokens = override
-	} else {
-		reserveTokens = clampFloat(
-			math.Round(window*CompactionReserveRatio),
-			CompactionReserveMinTokens,
-			CompactionReserveMaxTokens,
-		)
+	maxOutput := float64(CompactionReserveSummaryCap)
+	if override, ok := positiveOverride(overrides.MaxOutputTokens); ok {
+		maxOutput = override
 	}
-	reserveTokens = math.Min(reserveTokens, math.Floor(window/2))
+	reserveSummary := math.Min(maxOutput, CompactionReserveSummaryCap)
+	reserveSummary = math.Min(reserveSummary, math.Floor(window/2))
+	effectiveWindow := window - reserveSummary
 
-	compactAtTokens := window - reserveTokens
+	bufferTokens := bufferTokensForWindow(window)
+	if effectiveWindow > 0 {
+		bufferTokens = math.Min(bufferTokens, math.Floor(effectiveWindow/2))
+	}
+	bufferTokens = math.Max(0, bufferTokens)
+
+	compactAtTokens := effectiveWindow - bufferTokens
+	reserveTokens := window - compactAtTokens
+	if override, ok := positiveOverride(overrides.ReserveTokens); ok {
+		reserveTokens = math.Min(override, math.Floor(window/2))
+		compactAtTokens = window - reserveTokens
+	}
 	if ceiling, ok := positiveOverride(overrides.CeilingTokens); ok {
 		compactAtTokens = math.Min(compactAtTokens, ceiling)
 	}
@@ -92,11 +127,22 @@ func ResolveDynamicCompactionBudget(contextWindow float64, overrides DynamicComp
 	}
 	retainTokens := math.Max(1, math.Min(keepRecentTokens, math.Min(retainCeiling, math.Floor(compactAtTokens/2))))
 
+	predictGrowth := reserveSummary + CompactionPredictGrowthBase
+	if effectiveWindow > 0 {
+		predictGrowth = math.Min(predictGrowth, math.Floor(effectiveWindow/4))
+	}
+	predictAt := math.Max(1, compactAtTokens-predictGrowth)
+
 	return DynamicCompactionBudget{
-		ReserveTokens:    int(reserveTokens),
-		CompactAtTokens:  int(compactAtTokens),
-		KeepRecentTokens: int(keepRecentTokens),
-		RetainTokens:     int(retainTokens),
+		ReserveTokens:         int(reserveTokens),
+		CompactAtTokens:       int(compactAtTokens),
+		KeepRecentTokens:      int(keepRecentTokens),
+		RetainTokens:          int(retainTokens),
+		EffectiveWindowTokens: int(effectiveWindow),
+		ReserveSummaryTokens:  int(reserveSummary),
+		BufferTokens:          int(bufferTokens),
+		PredictGrowthTokens:   int(predictGrowth),
+		PredictAtTokens:       int(predictAt),
 	}, nil
 }
 

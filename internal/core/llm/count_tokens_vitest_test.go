@@ -4,6 +4,8 @@ package llm
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -184,4 +186,63 @@ func TestCompileChatMessages(t *testing.T) {
 	}); err == nil {
 		t.Fatalf("expected an error when there is no room for output")
 	}
+
+	t.Run("keeps only the first system message", func(t *testing.T) {
+		report, err := CompileChatMessages(CompileChatMessagesArgs{
+			ModelName: "gpt-4",
+			Msgs: []core.ChatMessage{
+				{Role: "system", Content: "rules"},
+				userMsg("hello"),
+				{Role: "system", Content: "second system prompt"},
+				{Role: "assistant", Content: "hi"},
+			},
+			KnownContextLength: &known,
+			MaxTokens:          4096,
+			SupportsImages:     false,
+		})
+		if err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		systems := 0
+		for _, msg := range report.CompiledChatMessages {
+			if msg.Role == "system" {
+				systems++
+			}
+		}
+		if systems != 1 || report.CompiledChatMessages[0].Content != "rules" {
+			t.Fatalf("compiled should carry only the first system message: %+v", report.CompiledChatMessages)
+		}
+		if report.TokenBreakdown.SystemPrompt != countChatMessageTokens("gpt-4", core.ChatMessage{Role: "system", Content: "rules"}) {
+			t.Fatalf("system tokens should count the first system message only: %+v", report.TokenBreakdown)
+		}
+	})
+
+	t.Run("materializes attachments to path text when images are unsupported", func(t *testing.T) {
+		attachmentsRoot := t.TempDir()
+		t.Setenv("TNT_ATTACHMENTS_DIR", attachmentsRoot)
+		attachmentPath := filepath.Join(attachmentsRoot, "notes.md")
+		if err := os.WriteFile(attachmentPath, []byte("hello"), 0o600); err != nil {
+			t.Fatalf("write attachment: %v", err)
+		}
+		report, err := CompileChatMessages(CompileChatMessagesArgs{
+			ModelName: "gpt-4",
+			Msgs: []core.ChatMessage{{
+				Role: "user",
+				Content: []core.MessagePart{{
+					Type:       "attachment",
+					Attachment: &core.AttachmentRef{Kind: "file", Path: attachmentPath},
+				}},
+			}},
+			KnownContextLength: &known,
+			MaxTokens:          4096,
+			SupportsImages:     false,
+		})
+		if err != nil {
+			t.Fatalf("compile: %v", err)
+		}
+		text, _ := report.CompiledChatMessages[0].Content.(string)
+		if !strings.Contains(text, attachmentPath) {
+			t.Fatalf("attachment path should survive materialization, got %q", text)
+		}
+	})
 }

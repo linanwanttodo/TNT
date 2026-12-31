@@ -5,6 +5,8 @@ package commands
 
 import (
 	"io"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"strings"
 )
 
@@ -35,7 +37,12 @@ func ParseUsageArgs(args []string) UsageCommandOptions {
 
 // RunUsageCLI 是 usage 子命令的入口处理器。
 func RunUsageCLI(args []string, _ io.Writer, stderr io.Writer) int {
-	if err := UsageCommand(ParseUsageArgs(args)); err != nil {
+	args, outFlags := output.Split(args)
+	options := ParseUsageArgs(args)
+	if outFlags.Effective() == output.JSON {
+		options.JSON = true
+	}
+	if err := UsageCommand(options); err != nil {
 		_, _ = io.WriteString(stderr, err.Error()+"\n")
 		return 1
 	}

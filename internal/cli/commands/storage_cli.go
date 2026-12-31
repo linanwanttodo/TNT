@@ -6,6 +6,8 @@ package commands
 import (
 	"io"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 )
 
 const ()
@@ -69,7 +71,11 @@ func ParseUninstallArgs(args []string) UninstallCommandOptions {
 
 // RunStorageCLI 是 storage 子命令的入口处理器。
 func RunStorageCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	options := ParseStorageArgs(args)
+	if outFlags.Effective() == output.JSON {
+		options.JSON = true
+	}
 	options.Write = func(text string) { _, _ = io.WriteString(stdout, text+"\n") }
 	if _, err := StorageCommand(options); err != nil {
 		_, _ = io.WriteString(stderr, err.Error()+"\n")
@@ -80,7 +86,11 @@ func RunStorageCLI(args []string, stdout, stderr io.Writer) int {
 
 // RunUninstallCLI 是 uninstall 子命令的入口处理器。
 func RunUninstallCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	options := ParseUninstallArgs(args)
+	if outFlags.Effective() == output.JSON {
+		options.JSON = true
+	}
 	options.Write = func(text string) { _, _ = io.WriteString(stdout, text+"\n") }
 	if _, err := UninstallCommand(options); err != nil {
 		_, _ = io.WriteString(stderr, err.Error()+"\n")

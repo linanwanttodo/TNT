@@ -46,6 +46,8 @@ type PermissionAuditEntry struct {
 	Mode      string                  `json:"mode,omitempty"`
 	Reason    string                  `json:"reason,omitempty"`
 	Arguments string                  `json:"arguments,omitempty"`
+	// Event 标明非普通决定的审计事件，如 writable-root（沙箱可写根扩张）。
+	Event string `json:"event,omitempty"`
 }
 
 const (
@@ -161,6 +163,9 @@ type RecordPermissionDecisionInput struct {
 	ToolArgs  any
 }
 
+// EventWritableRoot 是可写根扩张审计事件名。
+const EventWritableRoot = "writable-root"
+
 // RecordPermissionDecision 追加一条决定到审计日志。
 // 审计是证据而不是第二套权限系统：写入失败只打印警告，不改变已给出的答案。
 func RecordPermissionDecision(input RecordPermissionDecisionInput) {
@@ -185,6 +190,25 @@ func RecordPermissionDecision(input RecordPermissionDecisionInput) {
 	if input.ToolArgs != nil {
 		record.Arguments = capAuditArguments(input.ToolArgs)
 	}
+	appendAuditEntry(record)
+}
+
+// RecordWritableRootExpansion 记录一次沙箱可写根扩张。
+func RecordWritableRootExpansion(sessionID, root, reason string) {
+	record := PermissionAuditEntry{
+		Timestamp: time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
+		SessionID: sessionID,
+		ToolName:  "Write",
+		Decision:  AuditApproved,
+		Source:    AuditSourcePolicy,
+		Reason:    capAuditReason(reason),
+		Arguments: capAuditArguments([]string{root}),
+		Event:     EventWritableRoot,
+	}
+	appendAuditEntry(record)
+}
+
+func appendAuditEntry(record PermissionAuditEntry) {
 	line, err := json.Marshal(record)
 	if err != nil {
 		return
@@ -263,6 +287,9 @@ func ReadPermissionAudit(query PermissionAuditQuery) []PermissionAuditEntry {
 		}
 		if value, ok := record["arguments"].(string); ok {
 			entry.Arguments = value
+		}
+		if value, ok := record["event"].(string); ok {
+			entry.Event = value
 		}
 		if query.SessionID != "" && entry.SessionID != query.SessionID {
 			continue

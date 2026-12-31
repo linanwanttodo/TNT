@@ -263,6 +263,19 @@ type DispatchApprovedCallOptions struct {
 	// Signal 是本次运行的取消信号：遵守信号的工具会在截止时停止。
 	Signal        context.Context
 	ContextWindow *int
+	// PublishGate 让并发调用的结果按 tool_use 顺序回填。
+	PublishGate *orderedResultGate
+	// StartGate 是步骤启动闸门：非 nil 时等到本步骤可开始再执行。
+	StartGate <-chan struct{}
+	// CancelSiblings 在同批调用失败时取消其余兄弟调用。
+	CancelSiblings func()
+}
+
+func signalDone(signal context.Context) <-chan struct{} {
+	if signal == nil {
+		return nil
+	}
+	return signal.Done()
 }
 
 // setToolResultEntry 在可选互斥保护下写入某次调用的结果。
@@ -287,21 +300,39 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 	callbacks := options.Callbacks
 	signal := options.Signal
 
+	// publish 按调用顺序回填结果，避免并发完成时序打乱历史与界面事件。
+	publish := func(fn func()) {
+		if options.PublishGate != nil {
+			options.PublishGate.waitTurn(index)
+			defer options.PublishGate.markDone(index)
+		}
+		fn()
+	}
+
 	publishCanceled := func() {
 		content := "Tool call canceled: the turn was stopped by the user."
-		setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
-			ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
-				Role:       "tool",
-				ToolCallID: call.ID,
-				Content:    content,
-			},
-			Status: "canceled",
+		publish(func() {
+			setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
+				ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
+					Role:       "tool",
+					ToolCallID: call.ID,
+					Content:    content,
+				},
+				Status: "canceled",
+			})
+			if callbacks != nil && callbacks.OnToolResult != nil {
+				callbacks.OnToolResult(content, call.Name, "canceled", call.ID, nil)
+			}
+			NoteToolUpdate(callbacks, call.Name, "canceled", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
+			addSessionToolResult(ctx, call.ID, content, "canceled")
 		})
-		if callbacks != nil && callbacks.OnToolResult != nil {
-			callbacks.OnToolResult(content, call.Name, "canceled", call.ID, nil)
+	}
+
+	if options.StartGate != nil {
+		select {
+		case <-options.StartGate:
+		case <-signalDone(signal):
 		}
-		NoteToolUpdate(callbacks, call.Name, "canceled", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
-		addSessionToolResult(ctx, call.ID, content, "canceled")
 	}
 
 	if isAborted(signal) {
@@ -394,33 +425,35 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 			{HookName: "PreToolUse:" + effectiveCall.Name, Text: options.PreHook.AdditionalContext},
 			{HookName: "PostToolUse:" + effectiveCall.Name, Text: postHook.AdditionalContext},
 		}), effectiveCall.Name)
-		setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
-			ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
-				Role:       "tool",
-				ToolCallID: call.ID,
-				Content:    content,
-			},
-			Status: "done",
+		publish(func() {
+			setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
+				ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
+					Role:       "tool",
+					ToolCallID: call.ID,
+					Content:    content,
+				},
+				Status: "done",
+			})
+			if callbacks != nil && callbacks.OnToolResult != nil {
+				callbacks.OnToolResult(content, call.Name, "done", call.ID, effectiveCall.Arguments)
+			}
+			NoteToolUpdate(callbacks, call.Name, "done", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
+			if options.OnToolOutcome != nil {
+				details := &ToolOutcomeDetails{
+					Arguments: toolCallArguments(effectiveCall),
+					Output:    &resultText,
+				}
+				if outcome != nil {
+					details.Outcome = &loop.ToolRunOutcome{Status: outcome.Status, Reason: outcome.Reason}
+				}
+				options.OnToolOutcome(call.Name, true, nil, details)
+			}
+			// 立即更新服务端历史，供界面反馈。
+			addSessionToolResult(ctx, call.ID, content, "done")
+			if len(normalized.Images) > 0 {
+				addSessionUserMessage(ctx, ImageObservationContent(effectiveCall.Name, normalized.Images))
+			}
 		})
-		if callbacks != nil && callbacks.OnToolResult != nil {
-			callbacks.OnToolResult(content, call.Name, "done", call.ID, effectiveCall.Arguments)
-		}
-		NoteToolUpdate(callbacks, call.Name, "done", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
-		if options.OnToolOutcome != nil {
-			details := &ToolOutcomeDetails{
-				Arguments: toolCallArguments(effectiveCall),
-				Output:    &resultText,
-			}
-			if outcome != nil {
-				details.Outcome = &loop.ToolRunOutcome{Status: outcome.Status, Reason: outcome.Reason}
-			}
-			options.OnToolOutcome(call.Name, true, nil, details)
-		}
-		// 立即更新服务端历史，供界面反馈。
-		addSessionToolResult(ctx, call.ID, content, "done")
-		if len(normalized.Images) > 0 {
-			addSessionUserMessage(ctx, ImageObservationContent(effectiveCall.Name, normalized.Images))
-		}
 		return nil
 	}()
 
@@ -433,6 +466,11 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 	if name := errorName(err); (name == "TurnAbortedError" || name == "ToolAbortError") && isAborted(signal) {
 		publishCanceled()
 		return
+	}
+
+	// 兄弟取消在失败发布前触发，仍在运行的调用尽快察觉取消。
+	if !isAborted(signal) && options.CancelSiblings != nil {
+		options.CancelSiblings()
 	}
 
 	rawError := err.Error()
@@ -460,17 +498,19 @@ func DispatchApprovedCall(options DispatchApprovedCallOptions) {
 		{HookName: "PreToolUse:" + effectiveCall.Name, Text: options.PreHook.AdditionalContext},
 		{HookName: "PostToolUseFailure:" + effectiveCall.Name, Text: failureHook.AdditionalContext},
 	}), effectiveCall.Name)
-	setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
-		ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
-			Role:       "tool",
-			ToolCallID: call.ID,
-			Content:    content,
-		},
-		Status: "errored",
+	publish(func() {
+		setToolResultEntry(options.EntriesMu, entriesByIndex, index, ToolResultWithStatus{
+			ChatCompletionMessageParam: apis.ChatCompletionMessageParam{
+				Role:       "tool",
+				ToolCallID: call.ID,
+				Content:    content,
+			},
+			Status: "errored",
+		})
+		if callbacks != nil && callbacks.OnToolError != nil {
+			callbacks.OnToolError(content, call.Name)
+		}
+		NoteToolUpdate(callbacks, call.Name, "errored", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
+		addSessionToolResult(ctx, call.ID, content, "errored")
 	})
-	if callbacks != nil && callbacks.OnToolError != nil {
-		callbacks.OnToolError(content, call.Name)
-	}
-	NoteToolUpdate(callbacks, call.Name, "errored", ToolUpdateOptions{ToolCallID: call.ID, Result: &content})
-	addSessionToolResult(ctx, call.ID, content, "errored")
 }

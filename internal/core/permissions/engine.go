@@ -259,7 +259,33 @@ func (p *PermissionEngine) resolveLocked() []ToolPermissionPolicy {
 		p.policies = policies
 	}
 	p.issuedPolicyTables[tableKey(p.policies)] = struct{}{}
+	p.expandWriteScopeRootsLocked()
 	return p.policies
+}
+
+var writeGrantTools = map[string]struct{}{
+	"Write": {}, "Edit": {}, "MultiEdit": {}, "NotebookEdit": {}, "ApplyPatch": {},
+}
+
+// expandWriteScopeRootsLocked 把策略表里 Write(...) 允许规则覆盖的工作区外目录登记为可写根。
+func (p *PermissionEngine) expandWriteScopeRootsLocked() {
+	for _, root := range WriteScopedRoots(p.Boundary, p.policies) {
+		ExpandWritableRoot(p.options.SessionID, p.Boundary, root, "Write allow rule scope")
+	}
+}
+
+// noteWriteGrant 在写入类工具被批准后扩张沙箱可写根并记审计。
+func (p *PermissionEngine) noteWriteGrant(toolCall ToolCallRequest) {
+	if _, ok := writeGrantTools[toolCall.Name]; !ok {
+		return
+	}
+	for _, target := range writtenPaths(toolCall.Arguments, nil) {
+		root, ok := WriteRootForPath(p.Boundary, target)
+		if !ok {
+			continue
+		}
+		ExpandWritableRoot(p.options.SessionID, p.Boundary, root, "Write grant: "+toolCall.Name+" "+target)
+	}
 }
 
 // Resolve 从当前输入与规则仓库重新解析策略表。
@@ -398,6 +424,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 		check.Reason = "This read reaches outside the workspace, so auto mode needs an explicit decision from you."
 	}
 	if check.Permission == PermissionAllow {
+		p.noteWriteGrant(toolCall)
 		return AuthorizeResult{PermissionRequestResult: PermissionRequestResult{Approved: true, Decision: PermissionDecisionOnce}, Check: check}
 	}
 	if check.Permission == PermissionExclude {
@@ -406,6 +433,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 
 	destructive := IsDestructiveCall(toolCall.Name, toolCall.Arguments, p.Boundary)
 	if (p.Approvals.HasFullAccess("") && !destructive) || p.Approvals.Has(toolCall.Name, toolCall.Arguments, "") {
+		p.noteWriteGrant(toolCall)
 		return AuthorizeResult{PermissionRequestResult: PermissionRequestResult{Approved: true, Decision: PermissionDecisionSession}, Check: check}
 	}
 
@@ -420,6 +448,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 				return AuthorizeResult{PermissionRequestResult: PermissionRequestResult{Approved: false, Decision: PermissionDecisionDeny}, Check: latest}
 			}
 			p.DenialTracker.NoteSuccess()
+			p.noteWriteGrant(toolCall)
 			return AuthorizeResult{PermissionRequestResult: PermissionRequestResult{Approved: true, Decision: PermissionDecisionOnce}, Check: latest}
 		}
 		if verdict != nil && verdict.Outcome == "block" {
@@ -480,6 +509,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 			}
 		}
 		result.Decision = decision
+		p.noteWriteGrant(toolCall)
 		return AuthorizeResult{PermissionRequestResult: result, Check: check}
 	}
 	return AuthorizeResult{PermissionRequestResult: result, Check: check}

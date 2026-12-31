@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/attachments"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/util/handlebars"
 	"github.com/linanwanttodo/TNT/internal/packages/fetch"
@@ -973,7 +974,9 @@ func (b *BaseLLM) StreamChat(ctx context.Context, messages []core.ChatMessage, o
 	}
 	messages = compiled.CompiledChatMessages
 
-	// shortcut: attachments/materialize（batch 08）未落盘，附件引用保持原样不内联。
+	// 附件按路径引用交给模型自行读取；只有模型能看图且未提供 Read 工具时才内联图片。
+	inlineImages := attachments.ShouldInlineImages(toolsAsAny(completionOptions.Tools), b.SupportsImages())
+	messages = attachments.MaterializeMessages(messages, &attachments.MaterializeOptions{InlineImages: inlineImages})
 	messagesCopy := append([]core.ChatMessage(nil), messages...)
 	var prompt string
 	if b.TemplateMessages != nil {
@@ -1222,3 +1225,12 @@ func (b *BaseLLM) ConfigModel() string { return b.Model }
 
 // ConfigProviderName 返回配置里的 provider 名。
 func (b *BaseLLM) ConfigProviderName() string { return b.ProviderName() }
+
+// toolsAsAny 把工具列表转为 []any，供附件物化按名字识别 Read 工具。
+func toolsAsAny(tools []core.Tool) []any {
+	out := make([]any, len(tools))
+	for i, tool := range tools {
+		out[i] = tool
+	}
+	return out
+}

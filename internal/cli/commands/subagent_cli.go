@@ -13,13 +13,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/subagent"
 )
 
 const subagentUsageText = `usage:
-  tnt subagent list [--json] [--parent SESSION] [--status running|done|failed|cancelled]
+  tnt subagent list [--json] [-q] [--parent SESSION] [--status running|done|failed|cancelled]
   tnt subagent read <ref> [--offset N] [--limit N] [--json]
   tnt subagent cancel <ref> [--json]
+
+Examples:
+  tnt subagent list --json
+  tnt subagent list -q --status running
+  tnt subagent read <ref> --limit 200
 `
 
 type subagentCLIOptions struct {
@@ -30,6 +36,7 @@ type subagentCLIOptions struct {
 	offset  int
 	limit   int
 	jsonOut bool
+	quiet   bool
 	help    bool
 }
 
@@ -105,11 +112,18 @@ func parseSubagentCLIArgs(args []string) (subagentCLIOptions, error) {
 
 // RunSubagentCLI 是 `tnt subagent` 的入口处理器。
 func RunSubagentCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	opts, err := parseSubagentCLIArgs(args)
 	if err != nil {
 		fmt.Fprintln(stderr, "subagent:", err.Error())
 		fmt.Fprint(stderr, subagentUsageText)
 		return 2
+	}
+	if outFlags.Effective() == output.JSON {
+		opts.jsonOut = true
+	}
+	if outFlags.Quiet {
+		opts.quiet = true
 	}
 	if opts.help {
 		fmt.Fprint(stdout, subagentUsageText)
@@ -130,6 +144,12 @@ func RunSubagentCLI(args []string, stdout, stderr io.Writer) int {
 
 func subagentListCommand(opts subagentCLIOptions, stdout, stderr io.Writer) int {
 	records := subagent.ListSubagentResults(opts.parent, opts.status)
+	if opts.quiet {
+		for _, record := range records {
+			fmt.Fprintln(stdout, record.Ref)
+		}
+		return 0
+	}
 	if opts.jsonOut {
 		data, err := json.MarshalIndent(records, "", "  ")
 		if err != nil {

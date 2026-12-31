@@ -23,11 +23,16 @@ import (
 )
 
 // CompactionBudgetForWindow 返回某个窗口的动态压缩预算。
-// 触发点为 window - reserve（reserve 为 1/10 窗口钳在 [16k,64k]），
+// 有效窗口 = 窗口 − min(最大输出, 20k)，阈值 = 有效窗口 − buffer（13k/30k/50k 按窗口档位），
+// 另带预测增长预留；最大输出省略时按 20k 上限计算。
 // 保留尾部为 1/10 窗口钳在 [8k,30k]；配置项与 TNT_COMPACT_CEILING/RETAIN 只收紧边界。
-func CompactionBudgetForWindow(contextWindow float64, env map[string]string) (coreutil.DynamicCompactionBudget, error) {
+func CompactionBudgetForWindow(contextWindow float64, env map[string]string, maxOutputTokens ...int) (coreutil.DynamicCompactionBudget, error) {
 	effective := GetCompactionSettingsOverrides()
 	overrides := coreutil.DynamicCompactionOverrides{}
+	if len(maxOutputTokens) > 0 && maxOutputTokens[0] > 0 {
+		v := float64(maxOutputTokens[0])
+		overrides.MaxOutputTokens = &v
+	}
 	if effective.ReserveTokens != nil {
 		v := float64(*effective.ReserveTokens)
 		overrides.ReserveTokens = &v
@@ -409,7 +414,7 @@ func CompactChatHistory(
 		historyToUse = compacted.History
 	}
 	maxTokens := utils.GetModelMaxTokens(model, nil)
-	contextBudget, err := CompactionBudgetForWindow(float64(contextLimit), nil)
+	contextBudget, err := CompactionBudgetForWindow(float64(contextLimit), nil, maxTokens)
 	if err != nil {
 		return nil, err
 	}
@@ -635,6 +640,11 @@ type CompactionUsage struct {
 	ContextLimit    int
 }
 
+// triggerTokens 返回自动压缩触发点；保持普通阈值，预测增长字段供上层提前预警使用。
+func triggerTokens(budget coreutil.DynamicCompactionBudget) int {
+	return budget.CompactAtTokens
+}
+
 func prefixKeyValue(key *string) string {
 	if key == nil {
 		return ""
@@ -672,7 +682,8 @@ func CompactionUsageFor(params AutoCompactParams) CompactionUsage {
 		})
 	}
 	contextLimit := utils.GetModelContextLimit(params.Model, nil)
-	budget, _ := CompactionBudgetForWindow(float64(contextLimit), nil)
+	maxTokens := utils.GetModelMaxTokens(params.Model, nil)
+	budget, _ := CompactionBudgetForWindow(float64(contextLimit), nil, maxTokens)
 	return CompactionUsage{
 		InputTokens:     inputTokens,
 		CompactAtTokens: budget.CompactAtTokens,
@@ -696,7 +707,7 @@ func ShouldAutoCompact(params AutoCompactParams) bool {
 	}
 	contextLimit := utils.GetModelContextLimit(params.Model, nil)
 	maxTokens := utils.GetModelMaxTokens(params.Model, nil)
-	budget, _ := CompactionBudgetForWindow(float64(contextLimit), nil)
+	budget, _ := CompactionBudgetForWindow(float64(contextLimit), nil, maxTokens)
 	compactionBuffer := budget.ReserveTokens
 
 	toolTokens := 0
@@ -707,7 +718,7 @@ func ShouldAutoCompact(params AutoCompactParams) bool {
 	if params.SystemMessage != "" {
 		systemTokens = promptTokenCount(params.SystemMessage)
 	}
-	shouldCompact := inputTokens > budget.CompactAtTokens
+	shouldCompact := inputTokens > triggerTokens(budget)
 
 	coreutil.SessionLog.Debug("Context usage check", map[string]any{
 		"inputTokens":         inputTokens,

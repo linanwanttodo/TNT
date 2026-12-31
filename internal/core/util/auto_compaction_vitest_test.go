@@ -10,23 +10,34 @@ import (
 func floatPtrForTest(v float64) *float64 { return &v }
 
 func TestResolveDynamicCompactionBudget(t *testing.T) {
-	t.Run("uses a tenth of a 200k window as both reserve and keep-recent", func(t *testing.T) {
+	t.Run("reserves the summary output and tier buffer on a 200k window", func(t *testing.T) {
 		budget, err := ResolveDynamicCompactionBudget(200_000, DynamicCompactionOverrides{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := DynamicCompactionBudget{ReserveTokens: 20_000, CompactAtTokens: 180_000, KeepRecentTokens: 20_000, RetainTokens: 20_000}
+		want := DynamicCompactionBudget{
+			ReserveTokens:         33_000,
+			CompactAtTokens:       167_000,
+			KeepRecentTokens:      20_000,
+			RetainTokens:          20_000,
+			EffectiveWindowTokens: 180_000,
+			ReserveSummaryTokens:  20_000,
+			BufferTokens:          13_000,
+			PredictGrowthTokens:   35_000,
+			PredictAtTokens:       132_000,
+		}
 		if budget != want {
 			t.Errorf("budget = %+v, want %+v", budget, want)
 		}
 	})
 
-	t.Run("does not compact a 1M window early: the reserve caps at 64k", func(t *testing.T) {
+	t.Run("scales the buffer tier up on a 1M window", func(t *testing.T) {
 		budget, err := ResolveDynamicCompactionBudget(1_000_000, DynamicCompactionOverrides{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if budget.ReserveTokens != 64_000 || budget.CompactAtTokens != 936_000 || budget.KeepRecentTokens != 30_000 || budget.RetainTokens != 30_000 {
+		if budget.ReserveTokens != 70_000 || budget.CompactAtTokens != 930_000 || budget.KeepRecentTokens != 30_000 || budget.RetainTokens != 30_000 ||
+			budget.BufferTokens != 50_000 || budget.EffectiveWindowTokens != 980_000 {
 			t.Errorf("budget = %+v", budget)
 		}
 	})
@@ -36,7 +47,7 @@ func TestResolveDynamicCompactionBudget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if budget.ReserveTokens != 16_000 || budget.CompactAtTokens != 16_000 || budget.RetainTokens != 8_000 {
+		if budget.ReserveTokens != 24_000 || budget.CompactAtTokens != 8_000 || budget.RetainTokens != 4_000 {
 			t.Errorf("budget = %+v", budget)
 		}
 		if budget.RetainTokens >= budget.CompactAtTokens {
@@ -72,13 +83,13 @@ func TestResolveDynamicCompactionBudget(t *testing.T) {
 }
 
 func TestShouldAutoCompactTokens(t *testing.T) {
-	t.Run("fires only past window minus reserve", func(t *testing.T) {
+	t.Run("fires only past the effective window minus buffer", func(t *testing.T) {
 		state := NewAutoCompactionState()
-		if ShouldAutoCompactTokens(floatPtrForTest(180_000), 200_000, state, AutoCompactionOptions{}) {
-			t.Error("180k on 200k should not fire")
+		if ShouldAutoCompactTokens(floatPtrForTest(167_000), 200_000, state, AutoCompactionOptions{}) {
+			t.Error("167k on 200k should not fire")
 		}
-		if !ShouldAutoCompactTokens(floatPtrForTest(180_001), 200_000, state, AutoCompactionOptions{}) {
-			t.Error("180001 on 200k should fire")
+		if !ShouldAutoCompactTokens(floatPtrForTest(167_001), 200_000, state, AutoCompactionOptions{}) {
+			t.Error("167001 on 200k should fire")
 		}
 		if ShouldAutoCompactTokens(floatPtrForTest(180_001), 1_000_000, state, AutoCompactionOptions{}) {
 			t.Error("180001 on 1M should not fire")

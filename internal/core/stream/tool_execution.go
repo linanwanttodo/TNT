@@ -259,6 +259,43 @@ func permissionStateOf(ctx context.Context, execution *ToolExecutionOptions) per
 	return permissions.ToolPermissions{}
 }
 
+// orderedResultGate 让并发执行的结果按工具调用顺序回填。
+type orderedResultGate struct {
+	mu   sync.Mutex
+	cond *sync.Cond
+	next int
+	done []bool
+}
+
+func newOrderedResultGate(total int) *orderedResultGate {
+	gate := &orderedResultGate{done: make([]bool, total)}
+	gate.cond = sync.NewCond(&gate.mu)
+	return gate
+}
+
+// waitTurn 阻塞到轮到自己这个下标回填。
+func (g *orderedResultGate) waitTurn(index int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for g.next != index {
+		g.cond.Wait()
+	}
+}
+
+// markDone 标记一个下标的结果已回填并推进可回填的下标。
+func (g *orderedResultGate) markDone(index int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if index < 0 || index >= len(g.done) {
+		return
+	}
+	g.done[index] = true
+	for g.next < len(g.done) && g.done[g.next] {
+		g.next++
+	}
+	g.cond.Broadcast()
+}
+
 type approveAndDispatchCallOptions struct {
 	Ctx            context.Context
 	Index          int
@@ -270,9 +307,12 @@ type approveAndDispatchCallOptions struct {
 	IsHeadless     bool
 	EntriesByIndex map[int]ToolResultWithStatus
 	// EntriesMu 保护并行执行时对结果表的并发写入（Go map 并发写会致命崩溃）。
-	EntriesMu     *sync.Mutex
-	ExecDones     []chan struct{}
-	OnToolOutcome ToolOutcomeHandler
+	EntriesMu      *sync.Mutex
+	ExecDones      []chan struct{}
+	OnToolOutcome  ToolOutcomeHandler
+	PublishGate    *orderedResultGate
+	StartGate      <-chan struct{}
+	CancelSiblings func()
 }
 
 type approvalOutcome struct {
@@ -451,6 +491,9 @@ func approveAndDispatchCall(options approveAndDispatchCallOptions) (result appro
 			OnToolOutcome:  options.OnToolOutcome,
 			Signal:         execSignal,
 			ContextWindow:  contextWindow,
+			PublishGate:    options.PublishGate,
+			StartGate:      options.StartGate,
+			CancelSiblings: options.CancelSiblings,
 		})
 	}()
 	return approvalOutcome{rejected: false}
@@ -506,18 +549,46 @@ func ExecuteStreamedToolCalls(
 		ctx = context.Background()
 	}
 	// 权限按顺序逐个检查：拒绝必须在其相邻调用开始之前可见。
-	plan := specs.PlanToolCalls(preprocessedCalls,
-		func(call tools.PreprocessedToolCall) string { return call.Name },
-		func(call tools.PreprocessedToolCall) map[string]any { return toolCallArguments(call) },
-	)
+	plan := specs.PlanToolCallsUsing(preprocessedCalls, concurrencyClaimForCall)
 	plannedByIndex := make(map[int]specs.PlannedToolCall[tools.PreprocessedToolCall], len(plan.All))
 	for _, planned := range plan.All {
 		plannedByIndex[planned.Index] = planned
 	}
 
+	// 同批兄弟取消：任一调用失败时取消其它仍在进行的调用。
+	baseSignal := ctx
+	if execution != nil && execution.Signal != nil {
+		baseSignal = execution.Signal
+	}
+	batchSignal, cancelSiblings := context.WithCancel(baseSignal)
+	defer cancelSiblings()
+	batchExecution := &ToolExecutionOptions{Permissions: nil, Signal: batchSignal}
+	if execution != nil {
+		copied := *execution
+		copied.Signal = batchSignal
+		batchExecution = &copied
+	}
+
+	// 步骤启动闸门：独占调用单独成步，必须等前一步全部结束才开始，
+	// 因此写工具与任何其它调用都不重叠，只读工具同一步内并行。
+	stepStart := make([]chan struct{}, len(plan.Steps))
+	for i := range stepStart {
+		stepStart[i] = make(chan struct{})
+	}
+	if len(stepStart) > 0 {
+		close(stepStart[0])
+	}
+	indexStep := make(map[int]int, len(plan.All))
+	for stepIndex, step := range plan.Steps {
+		for _, planned := range step.Calls {
+			indexStep[planned.Index] = stepIndex
+		}
+	}
+
 	entriesByIndex := map[int]ToolResultWithStatus{}
 	entriesMu := &sync.Mutex{}
 	execDones := make([]chan struct{}, len(preprocessedCalls))
+	publishGate := newOrderedResultGate(len(preprocessedCalls))
 	hasRejection := false
 	stopStream := false
 
@@ -533,6 +604,7 @@ func ExecuteStreamedToolCalls(
 				},
 				Status: "canceled",
 			}
+			publishGate.markDone(index)
 			if callbacks != nil && callbacks.OnToolResult != nil {
 				callbacks.OnToolResult(message, call.Name, "canceled", call.ID, nil)
 			}
@@ -554,14 +626,20 @@ func ExecuteStreamedToolCalls(
 			Call:           call,
 			PlannedKeys:    keys,
 			ParallelCount:  parallelCount,
-			Execution:      execution,
+			Execution:      batchExecution,
 			Callbacks:      callbacks,
 			IsHeadless:     isHeadless,
 			EntriesByIndex: entriesByIndex,
 			EntriesMu:      entriesMu,
 			ExecDones:      execDones,
 			OnToolOutcome:  onToolOutcome,
+			PublishGate:    publishGate,
+			StartGate:      stepStart[indexStep[index]],
+			CancelSiblings: cancelSiblings,
 		})
+		if execDones[index] == nil {
+			publishGate.markDone(index)
+		}
 		if outcome.rejected {
 			hasRejection = true
 		}
@@ -570,34 +648,22 @@ func ExecuteStreamedToolCalls(
 		}
 	}
 
-	// 按计划顺序推进：无槽位调用同组并跑，占槽调用要等前面的全部结束。
-	// 每个调用独立完成，单个失败不丢弃已完成的其它结果。
-	for _, step := range plan.Steps {
-		var waitGroup sync.WaitGroup
-		for _, planned := range step.Calls {
-			if planned.Index >= 0 && planned.Index < len(execDones) && execDones[planned.Index] != nil {
-				waitGroup.Add(1)
-				done := execDones[planned.Index]
-				go func() {
-					defer waitGroup.Done()
-					<-done
-				}()
+	// 每步的全部调用结束后才放行下一步，执行闸门只负责同一槽位内的先后顺序。
+	stepsDone := make(chan struct{})
+	go func() {
+		defer close(stepsDone)
+		for stepIndex := range plan.Steps {
+			for _, planned := range plan.Steps[stepIndex].Calls {
+				if planned.Index >= 0 && planned.Index < len(execDones) && execDones[planned.Index] != nil {
+					<-execDones[planned.Index]
+				}
+			}
+			if stepIndex+1 < len(stepStart) {
+				close(stepStart[stepIndex+1])
 			}
 		}
-		waitGroup.Wait()
-	}
-	var waitGroup sync.WaitGroup
-	for _, done := range execDones {
-		if done != nil {
-			waitGroup.Add(1)
-			channel := done
-			go func() {
-				defer waitGroup.Done()
-				<-channel
-			}()
-		}
-	}
-	waitGroup.Wait()
+	}()
+	<-stepsDone
 
 	// 按原始顺序组装最终条目。
 	chatHistoryEntries := make([]ToolResultWithStatus, 0, len(preprocessedCalls))
@@ -606,9 +672,47 @@ func ExecuteStreamedToolCalls(
 			chatHistoryEntries = append(chatHistoryEntries, entry)
 		}
 	}
+
+	// 单条消息总预算：超出时按最旧优先落盘替换，并把新内容同步回会话历史。
+	toolNamesByCallID := make(map[string]string, len(preprocessedCalls))
+	for _, call := range preprocessedCalls {
+		toolNamesByCallID[call.ID] = call.Name
+	}
+	contextWindow := (*int)(nil)
+	if execution != nil {
+		contextWindow = execution.ContextWindow
+	}
+	budgeted, replacements := ApplyToolResultBudget(chatHistoryEntries, toolNamesByCallID, contextWindow)
+	if len(replacements) > 0 {
+		replacedByID := make(map[string]ToolResultWithStatus, len(replacements))
+		for _, entry := range budgeted {
+			replacedByID[entry.ToolCallID] = entry
+		}
+		for _, record := range replacements {
+			if entry, ok := replacedByID[record.ToolCallID]; ok {
+				addSessionToolResult(ctx, record.ToolCallID, resultContentText(entry), string(entry.Status))
+			}
+		}
+		chatHistoryEntries = budgeted
+	}
+
 	return ExecuteStreamedToolCallsResult{
 		HasRejection:       hasRejection,
 		StopStream:         stopStream,
 		ChatHistoryEntries: chatHistoryEntries,
 	}
+}
+
+// concurrencyClaimForCall 按工具自身的并发安全标记给出并发声明：
+// 只读工具并行（仍可带路径键串行同一文件），写工具独占全局槽。
+func concurrencyClaimForCall(call tools.PreprocessedToolCall) specs.ConcurrencyClaim {
+	args := toolCallArguments(call)
+	if !call.Tool.IsConcurrencySafe(args) {
+		return specs.ConcurrencyClaim{Exclusive: true, Keys: []string{specs.GlobalSlot}}
+	}
+	claim := specs.ClaimForToolCall(call.Name, args)
+	if claim.Exclusive {
+		return specs.ConcurrencyClaim{Keys: nil}
+	}
+	return claim
 }

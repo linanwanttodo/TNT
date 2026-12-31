@@ -20,6 +20,7 @@ type SessionTreeNode struct {
 	Compaction    bool    `json:"compaction"`
 	BranchSummary bool    `json:"branchSummary"`
 	Hidden        bool    `json:"hidden"`
+	Prunable      bool    `json:"prunable,omitempty"`
 }
 
 // SessionTreeView 是树视图。
@@ -57,6 +58,7 @@ type treeEntry struct {
 	compaction    bool
 	branchSummary bool
 	hidden        bool
+	prunable      bool
 }
 
 const previewLimit = 120
@@ -240,6 +242,79 @@ func (t *SessionTreeTracker) MarkBranchSummary(id string) {
 	}
 }
 
+// explorationSplit 把 checkpoint 之后的条目分成两段：紧跟 checkpoint 的同批工具结果
+// 留在保留分支上，其余才是可剪枝的探索条目。
+func (t *SessionTreeTracker) explorationSplit(checkpointID *string) (keptSiblings []string, branch []string) {
+	if checkpointID == nil {
+		return nil, nil
+	}
+	abandoned := AbandonedIDS(ParentsOf(t.View()), t.LeafID(), checkpointID)
+	keep := 0
+	for keep < len(abandoned) {
+		entry := t.entries[abandoned[keep]]
+		if entry == nil || entry.role != "tool" {
+			break
+		}
+		keep++
+	}
+	return abandoned[:keep], abandoned[keep:]
+}
+
+// ExplorationBranch 返回 checkpointID 之后可剪枝的探索条目（最旧在前）。
+func (t *SessionTreeTracker) ExplorationBranch(checkpointID *string) []string {
+	_, branch := t.explorationSplit(checkpointID)
+	return branch
+}
+
+// MarkExplorationPrunable 把 checkpoint 之后的探索分支标记为可剪枝，返回被标记的条目。
+func (t *SessionTreeTracker) MarkExplorationPrunable(checkpointID *string) []string {
+	branch := t.ExplorationBranch(checkpointID)
+	for _, id := range branch {
+		if entry, ok := t.entries[id]; ok {
+			entry.prunable = true
+		}
+	}
+	return branch
+}
+
+// PruneExploration 剪掉 checkpoint 之后的探索分支：探索条目标记为可剪枝并隐藏，
+// 分支摘要节点重挂到保留分支末尾成为新叶子；同批兄弟工具结果留在保留分支上。
+// 返回被剪掉的条目 id（最旧在前）。
+func (t *SessionTreeTracker) PruneExploration(checkpointID *string, summaryID string) []string {
+	keptSiblings, branch := t.explorationSplit(checkpointID)
+	pruned := make([]string, 0, len(branch))
+	for _, id := range branch {
+		if id == summaryID {
+			continue
+		}
+		if entry, ok := t.entries[id]; ok {
+			entry.prunable = true
+			entry.hidden = true
+		}
+		pruned = append(pruned, id)
+	}
+	branch = pruned
+	parent := checkpointID
+	if len(keptSiblings) > 0 {
+		last := keptSiblings[len(keptSiblings)-1]
+		parent = &last
+	}
+	if summaryID != "" {
+		if entry, ok := t.entries[summaryID]; ok {
+			entry.parentID = parent
+			entry.branchSummary = true
+			value := summaryID
+			t.currentLeaf = &value
+		}
+		return branch
+	}
+	if parent != nil {
+		value := *parent
+		t.currentLeaf = &value
+	}
+	return branch
+}
+
 func (t *SessionTreeTracker) add(id string, parentID *string, item core.ChatHistoryItem, timestamp string) {
 	var parent *string
 	if parentID != nil {
@@ -366,6 +441,7 @@ func (t *SessionTreeTracker) View() SessionTreeView {
 			Compaction:    entry.compaction,
 			BranchSummary: entry.branchSummary,
 			Hidden:        entry.hidden,
+			Prunable:      entry.prunable,
 		})
 	}
 	return SessionTreeView{Nodes: nodes, LeafID: t.LeafID()}

@@ -686,6 +686,14 @@ func resultReason(command any, basePermission, narrowed PermissionPolicy, bounda
 	return ""
 }
 
+// policyJustification 在允许命中且没有别的说明时，把规则作者写下的理由回给模型。
+func policyJustification(matchedPolicy *ToolPermissionPolicy, narrowed PermissionPolicy, reason string) string {
+	if reason == "" && narrowed == PermissionAllow && matchedPolicy != nil {
+		return matchedPolicy.Justification
+	}
+	return reason
+}
+
 func narrowReadOnlyAllow(tool *PermissionToolInfo, matchedPolicy *ToolPermissionPolicy, basePermission PermissionPolicy, evaluatedPolicy ToolPolicyVerdict) PermissionPolicy {
 	if basePermission != PermissionAllow || evaluatedPolicy != ToolPolicyAllowedWithPermission {
 		return basePermission
@@ -840,7 +848,7 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 		return PermissionCheckResult{
 			Permission:    narrowed,
 			MatchedPolicy: matchedPolicy,
-			Reason:        resultReason(toolCallCommand(toolCall), basePermission, narrowed, boundary),
+			Reason:        policyJustification(matchedPolicy, narrowed, resultReason(toolCallCommand(toolCall), basePermission, narrowed, boundary)),
 		}
 	}
 
@@ -869,6 +877,6 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 	return PermissionCheckResult{
 		Permission:    narrowed,
 		MatchedPolicy: matchedPolicy,
-		Reason:        resultReason(command, basePermission, narrowed, boundary),
+		Reason:        policyJustification(matchedPolicy, narrowed, resultReason(command, basePermission, narrowed, boundary)),
 	}
 }

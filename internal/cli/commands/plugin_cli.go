@@ -7,6 +7,9 @@ package commands
 import (
 	"fmt"
 	"os"
+
+	"github.com/linanwanttodo/TNT/internal/cli/output"
+	"github.com/linanwanttodo/TNT/internal/core/plugins"
 )
 
 // pluginActionSummaries 是各 action 的帮助文案，顺序与 TS 一致。
@@ -52,12 +55,42 @@ func pluginUsage() string {
 	for _, entry := range pluginActionSummaries {
 		out += fmt.Sprintf("  %-10s %s\n", entry.action, entry.summary)
 	}
-	out += "\nOptions:\n  --yes, -y  Confirm the install without the interactive source prompt\n"
+	out += "\nOptions:\n  --yes, -y   Confirm the install without the interactive source prompt\n  --json      Machine-readable JSON (list)\n  -q, --quiet Print only plugin ids (list)\n"
+	out += "\nExamples:\n  tnt plugin list --json\n  tnt plugin list -q\n  tnt plugin install <name> --yes\n  tnt plugin marketplace list\n"
 	return out
+}
+
+// pluginListJSON 与 pluginListQuiet 共用插件页快照，只渲染列表结果。
+func pluginListStructured(format output.Format) (int, bool) {
+	if format != output.JSON && format != output.Quiet {
+		return 0, false
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1, true
+	}
+	snapshot, err := plugins.ListInstalledPlugins(cwd)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1, true
+	}
+	if format == output.Quiet {
+		for _, plugin := range snapshot.Plugins {
+			fmt.Println(plugin.ID)
+		}
+		return 0, true
+	}
+	if err := output.WriteJSON(os.Stdout, snapshot); err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1, true
+	}
+	return 0, true
 }
 
 // RunPluginCommand 解析参数并执行插件动作；返回进程退出码。
 func RunPluginCommand(args []string) int {
+	args, outFlags := output.Split(args)
 	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
 		fmt.Print(pluginUsage())
 		return 0
@@ -66,7 +99,13 @@ func RunPluginCommand(args []string) int {
 	if !ok {
 		fmt.Fprintf(os.Stderr, "unknown command '%s'\n", args[0])
 		fmt.Fprint(os.Stderr, pluginUsage())
+		output.Hintf(os.Stderr, "tnt plugin list  # see installed plugins")
 		return 1
+	}
+	if action == "list" {
+		if code, handled := pluginListStructured(outFlags.Effective()); handled {
+			return code
+		}
 	}
 
 	yes := false

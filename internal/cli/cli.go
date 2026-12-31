@@ -17,6 +17,7 @@ import (
 	"time"
 
 	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -32,7 +33,9 @@ Usage:
 
 Options:
   -p, --print            Run non-interactively and print the final response
-  --format <format>      Output format for headless runs (json, stream-json, agent)
+  --format <format>      Output format: human (default), json, quiet; headless runs also take stream-json / agent
+  --json                 Shorthand for --format json on subcommands
+  -q, --quiet            Shorthand for --format quiet (one id per line) on subcommands
   --prompt <prompt>      Prompt text to run (repeatable)
   --config <path>        Path to the config file
   --resume               Resume a previous session
@@ -43,7 +46,13 @@ Options:
   -v, --version          Print the version
 
 Commands:
-  ls, schedule, goals, remote, usage, stats, models, session, debug, auth, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, voice
+  ls, schedule, goals, remote, usage, stats, models, session, debug, auth, ssh, serve, checks, review, audit, doctor, storage, uninstall, plugin, mcp, voice, graph, subagent, config, trust, skills
+
+Examples:
+  tnt -p "summarize the current diff"
+  tnt ls --json | jq '.sessions[].id'
+  tnt schedule list -q
+  tnt skills preview
 `
 
 var (
@@ -143,8 +152,50 @@ func RegisterCommand(name string, handler CommandHandler) {
 	registeredCommands[name] = handler
 }
 
+// consumeLeadingOutputFlags 取出写在子命令前面的全局输出选项（`tnt --format json ls`、`tnt -q ls`），
+// 返回剩余参数与全局格式；根命令调用（`-p` 等）保持原参数，由根解析器自己处理。
+func consumeLeadingOutputFlags(args []string) ([]string, output.Format) {
+	format := output.Human
+	explicit := false
+	index := 0
+	for ; index < len(args); index++ {
+		arg := args[index]
+		switch {
+		case arg == "--json":
+			format, explicit = output.JSON, true
+		case arg == "-q" || arg == "--quiet":
+			format, explicit = output.Quiet, true
+		case arg == "--format" && index+1 < len(args):
+			parsed, ok := output.ParseFormat(args[index+1])
+			if !ok {
+				return args, output.Human
+			}
+			format, explicit = parsed, true
+			index++
+		case strings.HasPrefix(arg, "--format="):
+			parsed, ok := output.ParseFormat(strings.TrimPrefix(arg, "--format="))
+			if !ok {
+				return args, output.Human
+			}
+			format, explicit = parsed, true
+		default:
+			if !explicit {
+				return args, output.Human
+			}
+			rest := args[index:]
+			if len(rest) == 0 || strings.HasPrefix(rest[0], "-") {
+				return args, output.Human
+			}
+			return rest, format
+		}
+	}
+	return args, output.Human
+}
+
 // Run 执行 CLI 并返回进程退出码。
 func Run(args []string, stdout, stderr io.Writer) int {
+	args, format := consumeLeadingOutputFlags(args)
+	output.SetGlobal(format)
 	agentEnv := startup.DetectAgentEnv()
 	nonInteractive := startup.NonInteractive()
 	if agentEnv.IsAgent || nonInteractive {
@@ -195,6 +246,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, startup.AgentPrefix()+i18n.T("common.unknownCommand", map[string]any{"command": strings.Join(args, " ")}))
 	fmt.Fprint(stderr, usageText)
+	output.Hintf(stderr, "tnt skills preview  # full command list with flags and examples")
 	return 1
 }
 

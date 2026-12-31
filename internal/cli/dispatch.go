@@ -13,6 +13,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/acp"
 	"github.com/linanwanttodo/TNT/internal/cli/commands"
 	"github.com/linanwanttodo/TNT/internal/cli/config"
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/cli/utils"
 	corecommands "github.com/linanwanttodo/TNT/internal/core/commands"
@@ -439,36 +440,46 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunDebugCLI(args, stdout, stderr), true
 	case "auth":
 		return commands.RunAuthCLI(args, stdout, stderr), true
+	case "skills":
+		return RunSkillsCLI(args, stdout, stderr), true
 	}
 	return 0, false
 }
 
+// scheduleHelpExamples 是 `tnt schedule --help` 末尾的可复制示例。
+const scheduleHelpExamples = `
+Examples:
+  tnt schedule list -q
+  tnt schedule add --name nightly --task-prompt "run tests" --every 1h
+  tnt schedule history <task-id> --json
+`
+
 func runLS(args []string, stdout, stderr io.Writer) int {
+	_, flags := output.Split(args)
 	format := ""
-	for i := 0; i < len(args); i++ {
-		switch {
-		case args[i] == "--json":
-			format = "json"
-		case strings.HasPrefix(args[i], "--format="):
-			if strings.TrimPrefix(args[i], "--format=") == "json" {
-				format = "json"
-			}
-		case args[i] == "--format" && i+1 < len(args):
-			i++
-			if args[i] == "json" {
-				format = "json"
-			}
-		}
+	switch flags.Effective() {
+	case output.JSON:
+		format = "json"
+	case output.Quiet:
+		format = "quiet"
 	}
 	if err := commands.ListSessionsCommand(commands.ListSessionsOptions{Format: format}); err != nil {
 		fmt.Fprintln(stderr, err.Error())
+		output.Hintf(stderr, "tnt ls --json  # machine-readable session list")
 		return 1
 	}
 	return 0
 }
 
 func runSchedule(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	options := commands.ScheduleOptions{}
+	switch outFlags.Effective() {
+	case output.JSON:
+		options.JSON = true
+	case output.Quiet:
+		options.Quiet = true
+	}
 	positional := []string{}
 	valueFlags := map[string]*string{
 		"--name":        &options.Name,
@@ -492,7 +503,7 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 		case arg == "--code-mode":
 			options.CodeMode = true
 		case arg == "--help" || arg == "-h":
-			fmt.Fprintln(stdout, i18n.T("schedule.usage", nil))
+			fmt.Fprintln(stdout, i18n.T("schedule.usage", nil)+scheduleHelpExamples)
 			return 0
 		case strings.HasPrefix(arg, "--"):
 			name := arg
@@ -517,13 +528,14 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 				continue
 			}
 			fmt.Fprintf(stderr, "error: unknown option '%s'\n", name)
+			output.Hintf(stderr, "tnt schedule --help  # actions, flags and examples")
 			return 1
 		default:
 			positional = append(positional, arg)
 		}
 	}
 	if len(positional) == 0 {
-		fmt.Fprintln(stderr, i18n.T("schedule.usage", nil))
+		fmt.Fprintln(stderr, i18n.T("schedule.usage", nil)+scheduleHelpExamples)
 		return 1
 	}
 	return commands.RunScheduleCommand(positional[0], positional[1:], options)

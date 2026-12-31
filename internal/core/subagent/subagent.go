@@ -53,6 +53,19 @@ var SUBAGENT_TOOL_META = tools.Tool{
 				Enum:        []string{"worktree"},
 				Description: "Run filesystem and shell tools in a temporary git worktree. The worktree is removed when the run ends.",
 			},
+			"fork": {
+				Type:        "boolean",
+				Description: "Derive this subagent as a fork: it inherits the parent system prompt prefix and recent conversation history (trimmed to a token budget), and by default keeps only the read-only tools from the parent pool.",
+			},
+			"output_schema": {
+				Type:        "object",
+				Description: "Optional JSON schema the subagent's final report must validate against.",
+			},
+			"schema_mode": {
+				Type:        "string",
+				Enum:        []string{"strict", "permissive"},
+				Description: "How strictly output_schema is enforced: strict (default) retries once and then fails the delegation; permissive keeps the raw report and adds a warning.",
+			},
 		},
 	},
 	Run: emptyRun,

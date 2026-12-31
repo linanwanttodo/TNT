@@ -58,6 +58,12 @@ func AdjudicateVerdict(report string, ledger *evidence.Ledger) (VerdictAdjudicat
 	if !ok {
 		return VerdictAdjudication{}, false
 	}
+	return AdjudicateClaimedVerdict(claimed, ledger), true
+}
+
+// AdjudicateClaimedVerdict 用宿主回执复核调用方给出的结论，
+// 与文本 VERDICT 行走同一套降级规则。
+func AdjudicateClaimedVerdict(claimed SubAgentVerdict, ledger *evidence.Ledger) VerdictAdjudication {
 	if ledger == nil {
 		ledger = evidence.NewLedger()
 	}
@@ -76,7 +82,7 @@ func AdjudicateVerdict(report string, ledger *evidence.Ledger) (VerdictAdjudicat
 			out.FalseCompletion = true
 		}
 	}
-	return out, true
+	return out
 }
 
 // LedgerFromHistory 把子转录里的工具调用与结果还原成宿主回执账本。

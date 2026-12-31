@@ -21,6 +21,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	"github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 // DEFAULT_TEAM_MEMBER_TIMEOUT_MS 是团队成员的墙钟预算：允许真正的实现+测试周期，
@@ -28,6 +29,9 @@ import (
 const DEFAULT_TEAM_MEMBER_TIMEOUT_MS int64 = 15 * 60 * 1000
 
 const MAX_TEAMMATE_IDLE_BLOCKS = 3
+
+// structuredOutputMaxRetries 是 strict 契约失败后补问一次的次数。
+const structuredOutputMaxRetries = 1
 
 // CANCELLED_NOTICE 是用户停止后留在子转录里的宿主提示。
 const CANCELLED_NOTICE = "Subagent execution was cancelled by the user."
@@ -338,9 +342,24 @@ type SubAgentResult struct {
 	Error    string
 	Usage    *SubagentUsageReport
 	Verdict  *SubAgentVerdict
+	// Structured 是给了 outputSchema 时的校验结果；没有 schema 时为 nil。
+	Structured *StructuredOutput
 	// FalseCompletion 报告子代理自称完成但被宿主证据账本拒绝。
 	FalseCompletion bool
 	ChildSessionID  string
+}
+
+// ForkRequest 是 fork 子代理时继承父上下文的输入。
+type ForkRequest struct {
+	// ParentSystemMessage 缺省时用父运行上下文的系统提示。
+	ParentSystemMessage string
+	ParentHistory       []core.ChatHistoryItem
+	MaxContextTokens    int
+	RecentTurns         int
+	Model               utils.ModelConfig
+	Summary             string
+	// AllowWrites 为 true 时 fork 子代理保留父工具池的写权限；默认只读。
+	AllowWrites bool
 }
 
 // SubAgentExecutionOptions 是执行子 agent 的选项。
@@ -367,6 +386,11 @@ type SubAgentExecutionOptions struct {
 	Skills             []string
 	Isolation          *string
 	WorkspaceRoot      *string
+	// Fork 非空时子 agent 继承父系统提示前缀与最近历史（按预算截断）。
+	Fork *ForkRequest
+	// OutputSchema 非空时按 schema 校验子 agent 报告，SchemaMode 默认 strict。
+	OutputSchema json.RawMessage
+	SchemaMode   SchemaMode
 }
 
 // TeamMemberTimeoutMs 返回环境变量配置的成员超时（毫秒）；非法值回退默认。
@@ -738,6 +762,21 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	}
 
 	chatHistory = initialChatHistory(options.Prompt, options.InitialHistory)
+	forkSystemParent := ""
+	if options.Fork != nil {
+		forkSystemParent = options.Fork.ParentSystemMessage
+		if strings.TrimSpace(forkSystemParent) == "" {
+			forkSystemParent = resolvedParent.SystemMessage
+		}
+		forked := BuildForkContext(options.Fork.ParentHistory, options.Prompt, ForkContextOptions{
+			ParentSystemMessage: forkSystemParent,
+			MaxContextTokens:    options.Fork.MaxContextTokens,
+			RecentTurns:         options.Fork.RecentTurns,
+			Model:               options.Fork.Model,
+			Summary:             options.Fork.Summary,
+		})
+		chatHistory = forked.History
+	}
 	escapeHandler = func() {
 		if options.AbortCancel != nil {
 			options.AbortCancel()
@@ -815,25 +854,39 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	if mode == nil {
 		mode = &resolvedParent.Mode
 	}
-	var systemMessage string
+	var baseSystemMessage string
 	if workspaceRoot != nil {
-		systemMessage = util.RunInWorkspaceScope(ctx, *workspaceRoot, func(scoped context.Context) string {
+		baseSystemMessage = util.RunInWorkspaceScope(ctx, *workspaceRoot, func(scoped context.Context) string {
 			return buildAgentSystemMessage(scoped, agent, string(*mode), dispatchablePrompt, options.Skills)
 		})
 	} else {
-		systemMessage = buildAgentSystemMessage(ctx, agent, string(*mode), dispatchablePrompt, options.Skills)
+		baseSystemMessage = buildAgentSystemMessage(ctx, agent, string(*mode), dispatchablePrompt, options.Skills)
+	}
+	systemMessage := baseSystemMessage
+	if options.Fork != nil {
+		prefix := forkSystemParent
+		persona := dispatchablePrompt
+		if strings.TrimSpace(prefix) == "" {
+			prefix = baseSystemMessage
+			persona = ""
+		}
+		systemMessage = ForkSystemMessage(prefix, persona)
 	}
 
 	runAbortCtx, runCancel := createRunAbortContext(abortCtx, teamMember != nil)
 	defer runCancel()
 	detachAbort = func() {}
 
+	callerRestriction := options.Restriction
+	if options.Fork != nil {
+		callerRestriction = ForkRestriction(callerRestriction, options.Fork.AllowWrites)
+	}
 	childContext := CreateChildContext(resolvedParent, ChildContextOverrides{
 		ID:              fmt.Sprintf("%s:%d:%s", resolvedParent.ID, childDepth, agentType),
 		DelegationDepth: childDepth,
 		SystemMessage:   systemMessage,
 		AbortSignal:     runAbortCtx,
-		Restriction:     narrowerRestriction(definitionRestriction, options.Restriction),
+		Restriction:     narrowerRestriction(definitionRestriction, callerRestriction),
 		DeniedTools:     mergeDeniedTools(definitionDenied, options.DeniedTools),
 		AllowedTools:    options.AllowedTools,
 		PermissionMode:  options.PermissionMode,
@@ -960,11 +1013,31 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 		}
 		return run(turnCtx)
 	}
+	runTurnWithOutputSchema := func(runCtx context.Context, turn func(context.Context) error) error {
+		if err := turn(runCtx); err != nil {
+			return err
+		}
+		if len(options.OutputSchema) == 0 || EffectiveSchemaMode(options.SchemaMode) == SchemaModePermissive {
+			return nil
+		}
+		for attempt := 0; attempt < structuredOutputMaxRetries; attempt++ {
+			last := lastAssistantContent(childHistory.GetHistory())
+			parsed := ParseStructuredOutput(last, options.OutputSchema, options.SchemaMode)
+			if parsed.Valid {
+				return nil
+			}
+			childHistory.AddUserMessage(StructuredRetryPrompt(strings.TrimSpace(string(options.OutputSchema)), parsed.Error))
+			if err := turn(runCtx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	runErr := func() error {
 		var err error
 		RunInDispatchScope(ctx, DispatchScope{Context: childContext, MaxDelegationDepth: maxDelegationDepth, Runtime: options.Runtime}, func(scoped context.Context) {
 			if teamMember == nil {
-				err = runTurn(scoped)
+				err = runTurnWithOutputSchema(scoped, runTurn)
 				return
 			}
 			idleBlocks := 0
@@ -1020,6 +1093,17 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	}
 	util.GetLogger().Debug("Subagent execution completed", map[string]any{"agent": agent.Model.Name, "responseLength": len(response)})
 
+	var structured *StructuredOutput
+	if len(options.OutputSchema) > 0 {
+		parsed := ParseStructuredOutput(response, options.OutputSchema, options.SchemaMode)
+		structured = &parsed
+		if parsed.StrictFailure() {
+			result := fail(errors.New("subagent output does not match the required schema: "+parsed.Error), nextSeq, emitWrapped)
+			result.Structured = structured
+			return result
+		}
+	}
+
 	var child *SessionSnapshot
 	if childSessionID != nil {
 		child = UpdateSubagentSession(*childSessionID, SubagentSessionPatch{
@@ -1054,11 +1138,19 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 	_ = hooks.FireSubagentStop(ctx, agentID, agentType, response)
 	var verdict *SubAgentVerdict
 	adjudication := VerdictAdjudication{}
-	if adjudicated, ok := AdjudicateVerdict(response, LedgerFromHistory(childHistory.GetHistory())); ok {
+	claimedVerdict, hasClaim := SubAgentVerdict(""), false
+	if structured != nil {
+		claimedVerdict, hasClaim = StructuredVerdict(*structured)
+	}
+	if !hasClaim {
+		claimedVerdict, hasClaim = ParseVerdict(response)
+	}
+	if hasClaim {
+		adjudicated := AdjudicateClaimedVerdict(claimedVerdict, LedgerFromHistory(childHistory.GetHistory()))
 		adjudication = adjudicated
 		value := adjudicated.Verdict
 		verdict = &value
-		// 模型写下的 VERDICT 行只是声明：被宿主回执拒绝时记账并留在日志里。
+		// 模型写下的结论只是声明：被宿主回执拒绝时记账并留在日志里。
 		if adjudicated.FalseCompletion {
 			util.SessionLog.Warn("Subagent completion claim refused by host evidence", map[string]any{
 				"agentName":        agentType,
@@ -1096,10 +1188,23 @@ func ExecuteSubAgent(ctx context.Context, options SubAgentExecutionOptions) *Sub
 		Success:         true,
 		Response:        response,
 		Verdict:         verdict,
+		Structured:      structured,
 		FalseCompletion: adjudication.FalseCompletion,
 		ChildSessionID:  stringValue(childSessionID),
 		Usage:           usage,
 	}
+}
+
+func lastAssistantContent(history []core.ChatHistoryItem) string {
+	for i := len(history) - 1; i >= 0; i-- {
+		if history[i].Message.Role != "assistant" {
+			continue
+		}
+		if text, ok := history[i].Message.Content.(string); ok {
+			return text
+		}
+	}
+	return ""
 }
 
 func stringValue(value *string) string {

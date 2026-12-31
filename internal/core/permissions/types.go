@@ -116,6 +116,8 @@ type ToolPermissionPolicy struct {
 	DocsOnly         bool             `json:"docsOnly,omitempty"`
 	WorkspaceOnly    bool             `json:"workspaceOnly,omitempty"`
 	AllowUnsafeCalls bool             `json:"allowUnsafeCalls,omitempty"`
+	// Justification 是规则作者写下的理由，命中时作为判定说明回给模型。
+	Justification string `json:"justification,omitempty"`
 }
 
 // ToolPermissions 是按顺序求值的策略列表，首个匹配生效。

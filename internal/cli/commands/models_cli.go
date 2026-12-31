@@ -7,6 +7,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 )
 
@@ -14,7 +15,12 @@ const modelsCLIUsage = `Usage: tnt models [options]
 
 Options:
   --json                     Emit machine-readable JSON
+  -q, --quiet                Print only model names
   -h, --help                 Show this help
+
+Examples:
+  tnt models -q
+  tnt models --json
 `
 
 type cliModelEntry struct {
@@ -84,7 +90,8 @@ func collectConfiguredModels() cliModelsDocument {
 
 // RunModelsCLI 是 models 子命令入口。
 func RunModelsCLI(args []string, stdout, stderr io.Writer) int {
-	jsonOut := false
+	args, outFlags := output.Split(args)
+	jsonOut := outFlags.Effective() == output.JSON
 	for _, arg := range args {
 		switch arg {
 		case "--json":
@@ -100,6 +107,12 @@ func RunModelsCLI(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	doc := collectConfiguredModels()
+	if outFlags.Quiet {
+		for _, model := range doc.Models {
+			_, _ = fmt.Fprintln(stdout, model.Name)
+		}
+		return 0
+	}
 	if jsonOut {
 		return writeDebugJSON(stdout, doc)
 	}

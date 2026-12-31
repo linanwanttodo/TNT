@@ -52,7 +52,7 @@ func TestAsyncCompactionPreparesThenSwapsWithTail(t *testing.T) {
 	ctx := engine.WithEngineServices(context.Background(), &engine.EngineServices{Session: session})
 	llm := delayedSummaryLLM()
 	model := autoCompactionModel()
-	budget, err := compaction.CompactionBudgetForWindow(8192, nil)
+	budget, err := compaction.CompactionBudgetForWindow(8192, nil, 2048)
 	if err != nil {
 		t.Fatalf("budget: %v", err)
 	}

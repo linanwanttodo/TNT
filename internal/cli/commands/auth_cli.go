@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 )
 
@@ -24,7 +25,13 @@ Actions:
 
 Options:
   --json                     Emit machine-readable JSON
+  -q, --quiet                Print only credential ids
   -h, --help                 Show this help
+
+Examples:
+  tnt auth list
+  tnt auth list -q
+  tnt auth switch <provider> <id>
 `
 
 type authAccountView struct {
@@ -56,6 +63,7 @@ type authListDocument struct {
 
 // RunAuthCLI 是 auth 子命令入口。
 func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
+	args, outFlags := output.Split(args)
 	action := ""
 	jsonOut := false
 	positionals := []string{}
@@ -87,8 +95,14 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "error: %v\n", loadErr)
 		return 1
 	}
+	if outFlags.Effective() == output.JSON {
+		jsonOut = true
+	}
 	switch action {
 	case "list", "ls", "status":
+		if outFlags.Quiet {
+			return authListQuiet(store, stdout)
+		}
 		return authListShow(store, jsonOut, stdout)
 	case "switch":
 		if len(positionals) != 2 {
@@ -136,8 +150,17 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 	default:
 		_, _ = fmt.Fprintf(stderr, "error: unknown auth action '%s'\n", action)
 		_, _ = fmt.Fprint(stderr, authCLIUsage)
+		output.Hintf(stderr, "tnt auth list  # show saved accounts and credentials")
 		return 2
 	}
+}
+
+// authListQuiet 只打印凭证 id（每行一个），方便脚本串联。
+func authListQuiet(store *auth.CredentialStore, stdout io.Writer) int {
+	for _, cred := range store.List("") {
+		_, _ = fmt.Fprintln(stdout, cred.ID)
+	}
+	return 0
 }
 
 func authListShow(store *auth.CredentialStore, jsonOut bool, stdout io.Writer) int {
