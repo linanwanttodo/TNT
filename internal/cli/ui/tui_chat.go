@@ -109,6 +109,8 @@ type TUIChat struct {
 	OnQuizAnswer         func(requestID, answer string, isCustomAnswer bool, answers []coreservices.QuizItemAnswer)
 	OnCommandInputAnswer func(requestID, value string)
 	OnCommandInputCancel func(requestID string)
+	OnSessionSelect      func(sessionID string)
+	OnTreeEntry          func(entryID, mode string)
 
 	lastEscape   time.Time
 	following    bool
@@ -690,7 +692,11 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 	}
 	if c.ActiveScreen() {
 		if key.Escape {
-			c.CloseScreen()
+			// 先交给屏幕（ProviderSetup 等需要清理后台请求），未自行关闭再兜底关闭。
+			c.navModel.HandleKey(input, key)
+			if c.ActiveScreen() {
+				c.CloseScreen()
+			}
 			return
 		}
 		c.navModel.HandleKey(input, key)

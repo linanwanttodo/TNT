@@ -36,6 +36,10 @@ type ChatBridge struct {
 	OpenScreen func(id string)
 	// ShowStatusMessage 显示会过期的状态消息（由 TUI 模型实现）。
 	ShowStatusMessage func(message string)
+	// SelectSession 切换当前会话（会话选择器的选中动作）。
+	SelectSession func(sessionID string)
+	// TreeEntry 把对话移动到会话树条目（树选择器的选中动作）。
+	TreeEntry func(entryID, mode string)
 }
 
 // ChatBridgeFactory 由 wire 包装配。
@@ -114,6 +118,16 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 	chat.OnCommandInputCancel = func(requestID string) {
 		if bridge != nil && bridge.CommandInputCancel != nil {
 			bridge.CommandInputCancel(requestID)
+		}
+	}
+	chat.OnSessionSelect = func(sessionID string) {
+		if bridge != nil && bridge.SelectSession != nil {
+			bridge.SelectSession(sessionID)
+		}
+	}
+	chat.OnTreeEntry = func(entryID, mode string) {
+		if bridge != nil && bridge.TreeEntry != nil {
+			bridge.TreeEntry(entryID, mode)
 		}
 	}
 	return model

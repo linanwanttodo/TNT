@@ -45,6 +45,10 @@ type ScreenProps struct {
 	CloseCurrentScreen func()
 	HandleUserMessage  func(message string)
 	ShowSystemMessage  func(message string)
+	// 以下为导航接线补充：打开子屏幕、切换会话与移动会话树条目。
+	OpenScreen      func(id string)
+	SelectSession   func(sessionID string)
+	SelectTreeEntry func(entryID, mode string)
 }
 
 // ScreenDefinition 是表里一条屏幕定义。

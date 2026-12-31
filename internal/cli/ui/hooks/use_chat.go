@@ -1221,6 +1221,17 @@ func (c *ChatController) appendSystemLine(content string) {
 	c.setChatHistory(appendSystemItem(content))
 }
 
+// HandleSessionSelect 切换当前会话（对应 TS handleSessionSelect 的加载部分）。
+func (c *ChatController) HandleSessionSelect(sessionID string) {
+	loaded := coreSession.SelectSession(sessionID)
+	if loaded == nil {
+		util.Logger.Error("Session " + sessionID + " could not be loaded.")
+		return
+	}
+	c.setChatHistoryValue(loaded.History)
+	c.CurrentSession = *loaded
+}
+
 // HandleTreeEntry 把对话移动到会话树的另一个条目。
 func (c *ChatController) HandleTreeEntry(targetID string, mode string) {
 	c.mu.Lock()

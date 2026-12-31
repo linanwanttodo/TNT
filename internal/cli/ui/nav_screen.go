@@ -35,6 +35,19 @@ func (c *TUIChat) OpenScreen(id string) {
 			}
 		},
 		ShowSystemMessage: func(message string) { c.SetStatusMessage(message) },
+		OpenScreen:        c.OpenScreen,
+		SelectSession: func(sessionID string) {
+			c.CloseScreen()
+			if c.OnSessionSelect != nil {
+				c.OnSessionSelect(sessionID)
+			}
+		},
+		SelectTreeEntry: func(entryID, mode string) {
+			c.CloseScreen()
+			if c.OnTreeEntry != nil {
+				c.OnTreeEntry(entryID, mode)
+			}
+		},
 	})
 	model, ok := view.(navScreenModel)
 	if !ok || model == nil {
@@ -64,7 +77,8 @@ type usageNavModel struct {
 
 func (m *usageNavModel) Render() string { return strings.Join(m.screen.Lines(), "\n") }
 
-func (m *usageNavModel) HandleKey(input string, key lo18Key) {
+// navInputKey 把导航按键转换成 composer 使用的 InputKey（树选择器等旧接口）。
+func navInputKey(input string, key lo18Key) InputKey {
 	converted := InputKey{
 		Name:       key.Input,
 		Ctrl:       key.Ctrl,
@@ -75,6 +89,8 @@ func (m *usageNavModel) HandleKey(input string, key lo18Key) {
 	switch {
 	case key.Escape:
 		converted.Name = "escape"
+	case key.Return:
+		converted.Name = "enter"
 	case key.LeftArrow:
 		converted.Name = "left"
 	case key.RightArrow:
@@ -88,7 +104,11 @@ func (m *usageNavModel) HandleKey(input string, key lo18Key) {
 	case input != "":
 		converted.Name = input
 	}
-	m.screen.HandleKey(input, converted)
+	return converted
+}
+
+func (m *usageNavModel) HandleKey(input string, key lo18Key) {
+	m.screen.HandleKey(input, navInputKey(input, key))
 }
 
 func usageSessionLines() []string {

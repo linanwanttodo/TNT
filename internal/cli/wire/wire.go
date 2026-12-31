@@ -497,6 +497,8 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			}
 			chat.SetActiveModals(permission, quiz, commandInput)
 		},
+		SelectSession: controller.HandleSessionSelect,
+		TreeEntry:     controller.HandleTreeEntry,
 	}
 	return bridge
 }
