@@ -34,6 +34,10 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
+    // 手机本地 SSH 监控采集（不经过服务端）
+    implementation("com.github.mwiede:jsch:0.2.21")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 android {

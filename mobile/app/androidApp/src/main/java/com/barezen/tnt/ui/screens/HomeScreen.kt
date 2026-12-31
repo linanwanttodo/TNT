@@ -1044,7 +1044,7 @@ private fun CloudBottomComposer(store: TntStore) {
 
 @Composable
 private fun DataHome(store: TntStore) {
-    // 顶部三段切换：费用 / Token / 限额，每个子页面独立设计
+    // 顶部四段切换：费用 / Token / 余额 / SSH（第 4 项为并列入口，原三项保持不变）
     var view by remember { mutableStateOf(1) }
     var windowDays by remember { mutableStateOf(7) }
     Column(Modifier.fillMaxSize()) {
@@ -1054,6 +1054,7 @@ private fun DataHome(store: TntStore) {
                     stringResource(R.string.data_view_cost),
                     stringResource(R.string.data_view_tokens),
                     stringResource(R.string.data_view_limits),
+                    stringResource(R.string.data_view_ssh),
                 ),
                 selectedIndex = view,
                 onSelect = { view = it },
@@ -1064,7 +1065,8 @@ private fun DataHome(store: TntStore) {
             when (view) {
                 0 -> DataCostView(windowDays) { windowDays = it }
                 1 -> DataTokensView(windowDays) { windowDays = it }
-                else -> DataBalanceView(store)
+                2 -> DataBalanceView(store)
+                else -> DataSshView(store)
             }
         }
     }

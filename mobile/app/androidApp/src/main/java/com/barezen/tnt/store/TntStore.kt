@@ -136,6 +136,9 @@ class TntStore(context: Context) {
         .replaceFirst("wss://", "https://")
     // 配对、反馈、版本控制、附件、通知等客户端与任务句柄。
     private val pairingClient = PairingClient(serverBaseUrl)
+    // 手机本地 SSH 监控：主机配置仓库（凭证 Keystore 加密）与上一帧网络计数（用于算速率）。
+    private val sshRepository = com.barezen.tnt.ssh.SshHostRepository(appContext)
+    private val sshNetSamples = mutableMapOf<String, Triple<Long, Long, Long>>()
     private val feedbackClient = com.barezen.tnt.protocol.FeedbackClient(serverBaseUrl)
     private val vcsClient = VcsClient(serverBaseUrl)
     private var reviewJob: Job? = null
@@ -178,6 +181,7 @@ class TntStore(context: Context) {
     // 初始化：恢复本地快照、建立实时连接并刷新主机列表。
     init {
         scope.launch { runCatching { persistence.load()?.let { snapshot -> state = LocalPersistence.applyTo(state, snapshot) } } }
+        runCatching { sshRepository.list() }.getOrNull()?.let { state = state.copy(sshHosts = it) }
         connectLive()
         scope.launch { refreshHosts() }
     }
@@ -2179,6 +2183,87 @@ class TntStore(context: Context) {
     }
 
     fun openManageHosts() = navigate(Route.ManageHosts)
+    /** 打开手机本地 SSH 主机监控详情页。 */
+    fun openSshHost(hostId: String) = navigate(Route.SshHostDetail(hostId))
+
+    /** 新增本地 SSH 主机：只写入本机加密存储，并立即开始采集。 */
+    fun addSshHost(name: String, address: String, port: Int, username: String, authType: String, secret: String) {
+        val trimmedHost = address.trim()
+        val trimmedUser = username.trim()
+        if (trimmedHost.isBlank() || trimmedUser.isBlank() || secret.isBlank()) return
+        val host = com.barezen.tnt.ssh.SshHost(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().ifBlank { trimmedHost },
+            host = trimmedHost,
+            port = port,
+            username = trimmedUser,
+            authType = authType,
+        )
+        runCatching { sshRepository.add(host, secret) }.onFailure {
+            showSnackbar(it.message ?: "Failed to save host")
+            return
+        }
+        state = state.copy(sshHosts = sshRepository.list())
+        refreshSshHost(host.id)
+    }
+
+    /** 删除本地 SSH 主机及其加密凭证。 */
+    fun deleteSshHost(hostId: String) {
+        runCatching { sshRepository.remove(hostId) }
+        sshNetSamples.remove(hostId)
+        state = state.copy(
+            sshHosts = sshRepository.list(),
+            sshData = state.sshData - hostId,
+            routes = state.routes.filterNot { it is Route.SshHostDetail && it.hostId == hostId }.ifEmpty { listOf(Route.Home) },
+        )
+    }
+
+    /** 刷新单台本地 SSH 主机的采集结果。 */
+    fun refreshSshHost(hostId: String) {
+        val host = state.sshHosts.firstOrNull { it.id == hostId } ?: return
+        val current = state.sshData[hostId]
+        if (current?.loading == true) return
+        state = state.copy(sshData = state.sshData + (hostId to (current ?: com.barezen.tnt.ssh.SshHostData()).copy(loading = true, error = null)))
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val secret = sshRepository.secret(hostId).orEmpty()
+                    com.barezen.tnt.ssh.SshCollector.collect(host, secret)
+                }
+            }
+            result.fold(
+                onSuccess = { metrics ->
+                    val now = System.currentTimeMillis()
+                    val prev = sshNetSamples[hostId]
+                    val secs = if (prev != null && now > prev.first) (now - prev.first) / 1000.0 else 0.0
+                    val rxRate = if (prev != null && secs > 0 && metrics.netRxBytes >= prev.second) ((metrics.netRxBytes - prev.second) / secs).toLong() else 0L
+                    val txRate = if (prev != null && secs > 0 && metrics.netTxBytes >= prev.third) ((metrics.netTxBytes - prev.third) / secs).toLong() else 0L
+                    sshNetSamples[hostId] = Triple(now, metrics.netRxBytes, metrics.netTxBytes)
+                    state = state.copy(
+                        sshData = state.sshData + (hostId to com.barezen.tnt.ssh.SshHostData(
+                            metrics = metrics,
+                            sampledAt = now,
+                            rxRate = rxRate,
+                            txRate = txRate,
+                        )),
+                    )
+                },
+                onFailure = { err ->
+                    state = state.copy(
+                        sshData = state.sshData + (hostId to (state.sshData[hostId] ?: com.barezen.tnt.ssh.SshHostData()).copy(
+                            loading = false,
+                            error = err.message ?: err.javaClass.simpleName,
+                        )),
+                    )
+                },
+            )
+        }
+    }
+
+    /** 刷新全部本地 SSH 主机。 */
+    fun refreshAllSshHosts() {
+        state.sshHosts.forEach { refreshSshHost(it.id) }
+    }
     /** 打开对应功能页面。 */
     fun openAutomations() = navigate(Route.Automations)
     /** 打开对应功能页面。 */

@@ -410,6 +410,45 @@
     <string name="data_view_tokens">Token</string>
 
     <string name="data_view_limits">余额</string>
+    <string name="data_view_ssh">SSH</string>
+
+    <string name="ssh_title">SSH 监控</string>
+    <string name="ssh_local_only_hint">主机与凭证仅存在本机，采集由 App 直接连接 SSH 完成。</string>
+    <string name="ssh_add_host">添加主机</string>
+    <string name="ssh_refresh_all">刷新全部</string>
+    <string name="ssh_refresh">刷新</string>
+    <string name="ssh_empty_title">还没有 SSH 主机</string>
+    <string name="ssh_empty_body">添加一台主机后即可在手机上查看 CPU、内存、磁盘、负载、网络与运行时长。</string>
+    <string name="ssh_host_name">名称</string>
+    <string name="ssh_host_address">主机或 IP</string>
+    <string name="ssh_port">端口</string>
+    <string name="ssh_username">用户名</string>
+    <string name="ssh_password">密码</string>
+    <string name="ssh_private_key">私钥（PEM）</string>
+    <string name="ssh_auth_password">密码</string>
+    <string name="ssh_auth_key">私钥</string>
+    <string name="ssh_save">保存</string>
+    <string name="ssh_cancel">取消</string>
+    <string name="ssh_delete_host">删除主机</string>
+    <string name="ssh_delete_confirm">删除 %1$s 及其保存的凭证？</string>
+    <string name="ssh_port_invalid">端口需在 1–65535 之间</string>
+    <string name="ssh_host_required">主机与用户名不能为空</string>
+    <string name="ssh_secret_required">请填写密码或私钥</string>
+    <string name="ssh_cpu">CPU</string>
+    <string name="ssh_memory">内存</string>
+    <string name="ssh_disk">磁盘</string>
+    <string name="ssh_load">负载</string>
+    <string name="ssh_uptime">运行时长</string>
+    <string name="ssh_network">网络</string>
+    <string name="ssh_total_traffic">累计流量</string>
+    <string name="ssh_system">系统</string>
+    <string name="ssh_sampled_at">采样时间</string>
+    <string name="ssh_online">在线</string>
+    <string name="ssh_offline">离线</string>
+    <string name="ssh_loading">采集中…</string>
+    <string name="ssh_no_metrics">暂无数据，点击刷新。</string>
+    <string name="ssh_host_missing_title">未找到主机</string>
+    <string name="ssh_host_missing_body">该主机已被删除或未保存在本机。</string>
 
     <string name="data_total_cost">总费用</string>
 

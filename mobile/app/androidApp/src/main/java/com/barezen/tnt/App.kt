@@ -47,6 +47,7 @@ import com.barezen.tnt.ui.screens.OnboardingScreen
 import com.barezen.tnt.ui.screens.ProjectScreen
 import com.barezen.tnt.ui.screens.SearchScreen
 import com.barezen.tnt.ui.screens.SettingsScreen
+import com.barezen.tnt.ui.screens.SshHostDetailScreen
 import com.barezen.tnt.ui.screens.SubagentChatScreen
 import com.barezen.tnt.ui.screens.TerminalScreen
 import com.barezen.tnt.ui.theme.TntTheme
@@ -165,6 +166,7 @@ fun App(
                         is Route.FileViewer -> FileViewerScreen(store, route)
                         is Route.Terminal -> TerminalScreen(store, route)
                         is Route.Subagent -> SubagentChatScreen(store, route.sessionId, route.subagentId)
+                        is Route.SshHostDetail -> SshHostDetailScreen(store, route.hostId)
                     }
                 }
             }

@@ -3308,6 +3308,45 @@
     <string name="data_view_tokens">Tokens</string>
 
     <string name="data_view_limits">Balances</string>
+    <string name="data_view_ssh">SSH</string>
+
+    <string name="ssh_title">SSH monitoring</string>
+    <string name="ssh_local_only_hint">Hosts and credentials stay on this phone; collection connects directly from the app.</string>
+    <string name="ssh_add_host">Add host</string>
+    <string name="ssh_refresh_all">Refresh all</string>
+    <string name="ssh_refresh">Refresh</string>
+    <string name="ssh_empty_title">No SSH hosts yet</string>
+    <string name="ssh_empty_body">Add a host to monitor its CPU, memory, disk, load, network and uptime from this phone.</string>
+    <string name="ssh_host_name">Name</string>
+    <string name="ssh_host_address">Host or IP</string>
+    <string name="ssh_port">Port</string>
+    <string name="ssh_username">User</string>
+    <string name="ssh_password">Password</string>
+    <string name="ssh_private_key">Private key (PEM)</string>
+    <string name="ssh_auth_password">Password</string>
+    <string name="ssh_auth_key">Private key</string>
+    <string name="ssh_save">Save</string>
+    <string name="ssh_cancel">Cancel</string>
+    <string name="ssh_delete_host">Delete host</string>
+    <string name="ssh_delete_confirm">Delete %1$s and its stored credential?</string>
+    <string name="ssh_port_invalid">Port must be 1–65535</string>
+    <string name="ssh_host_required">Host and user are required</string>
+    <string name="ssh_secret_required">Password or private key is required</string>
+    <string name="ssh_cpu">CPU</string>
+    <string name="ssh_memory">Memory</string>
+    <string name="ssh_disk">Disk</string>
+    <string name="ssh_load">Load</string>
+    <string name="ssh_uptime">Uptime</string>
+    <string name="ssh_network">Network</string>
+    <string name="ssh_total_traffic">Total traffic</string>
+    <string name="ssh_system">System</string>
+    <string name="ssh_sampled_at">Sampled</string>
+    <string name="ssh_online">Online</string>
+    <string name="ssh_offline">Offline</string>
+    <string name="ssh_loading">Collecting…</string>
+    <string name="ssh_no_metrics">No metrics yet. Tap refresh.</string>
+    <string name="ssh_host_missing_title">Host not found</string>
+    <string name="ssh_host_missing_body">This host was deleted or is not stored on this phone.</string>
 
     <string name="data_total_cost">Total cost</string>
 

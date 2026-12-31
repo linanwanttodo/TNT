@@ -42,6 +42,8 @@ sealed interface Route {
     data class Terminal(val terminalId: String, val title: String = "") : Route
     /** 子代理只读对话页路由：父会话 ID 与子代理 ID。 */
     data class Subagent(val sessionId: String, val subagentId: String) : Route
+    /** 手机本地 SSH 主机监控详情页。 */
+    data class SshHostDetail(val hostId: String) : Route
 }
 
 /** 会话配置弹层的分页：主设置、智能体、模型、模式。 */
@@ -197,6 +199,9 @@ data class TntState(
     val reviewLoaded: Boolean = false,
     val reviewError: String? = null,
     val hosts: List<PairedHost> = emptyList(),
+    // 手机本地 SSH 监控主机配置与实时采集结果（仅本机存储，不经过服务端）。
+    val sshHosts: List<com.barezen.tnt.ssh.SshHost> = emptyList(),
+    val sshData: Map<String, com.barezen.tnt.ssh.SshHostData> = emptyMap(),
     /** 当前选中的已配对主机 ID。 */
     val selectedHostId: String? = null,
     val discoveredHosts: List<DiscoveredHost> = emptyList(),
