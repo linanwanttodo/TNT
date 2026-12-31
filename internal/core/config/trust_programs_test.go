@@ -27,7 +27,7 @@ func TestTrustLedgerListAndUntrust(t *testing.T) {
 		t.Fatalf("TrustProjectIn: %v", err)
 	}
 	list := ListTrustedProjects(globalDir)
-	if len(list) != 1 || list[0].Status != "trusted" || list[0].Path != project {
+	if len(list) != 1 || list[0].Status != "trusted" || list[0].Path != projectKey(project) {
 		t.Fatalf("unexpected trusted list: %+v", list)
 	}
 	if len(list[0].ConfigFiles) != 1 || list[0].ConfigFiles[0] != filepath.Join(".tnt", "settings.json") {

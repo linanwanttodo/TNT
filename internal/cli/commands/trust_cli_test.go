@@ -77,7 +77,16 @@ func TestTrustCLITrustListProgramsAndUntrust(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &listResult); err != nil {
 		t.Fatalf("invalid list JSON: %v\n%s", err, out)
 	}
-	if len(listResult.Projects) != 1 || listResult.Projects[0].Path != project || listResult.Projects[0].Status != "trusted" || len(listResult.Projects[0].Approved) != 2 || len(listResult.Projects[0].Pending) != 0 {
+	// 账本按目录真实路径记录（macOS 的 /private/var、Windows 的临时目录短名都会改写路径）。
+	wantProject := project
+	if resolved, err := filepath.EvalSymlinks(project); err == nil {
+		if abs, err := filepath.Abs(resolved); err == nil {
+			wantProject = abs
+		} else {
+			wantProject = resolved
+		}
+	}
+	if len(listResult.Projects) != 1 || listResult.Projects[0].Path != wantProject || listResult.Projects[0].Status != "trusted" || len(listResult.Projects[0].Approved) != 2 || len(listResult.Projects[0].Pending) != 0 {
 		t.Fatalf("unexpected list result: %+v", listResult)
 	}
 

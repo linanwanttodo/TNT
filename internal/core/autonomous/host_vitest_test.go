@@ -82,6 +82,22 @@ func runOneTick(t *testing.T, store *AutonomousGoalStore, nowMs *int64, dir stri
 	host.Stop()
 }
 
+// 宿主首次 tick 在独立协程里执行，慢机器上固定等待不一定够，轮询到目标状态出现为止。
+func waitForGoal(t *testing.T, store *AutonomousGoalStore, id string, ready func(*AutonomousGoal) bool) *AutonomousGoal {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		goal := store.GetGoal(id)
+		if goal != nil && ready(goal) {
+			return goal
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("goal did not reach expected state: %+v", goal)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestAutonomousHostCanRestartAfterStopAndRunTicksAgain(t *testing.T) {
 	nowMs := time.Date(2026, 12, 20, 10, 0, 0, 0, time.UTC).UnixMilli()
 	store, dir := newHostTestStore(t, &nowMs)
@@ -232,7 +248,12 @@ func TestAutonomousHostPausesGoalOnceBudgetExhausted(t *testing.T) {
 	if !host.Start() {
 		t.Fatal("start failed")
 	}
-	time.Sleep(80 * time.Millisecond)
+	waitForGoal(t, store, runBudgeted.ID, func(goal *AutonomousGoal) bool {
+		return goal.Status == GoalStatusPaused && len(goal.Blockers) > 0
+	})
+	waitForGoal(t, store, tokenBudgeted.ID, func(goal *AutonomousGoal) bool {
+		return goal.Status == GoalStatusPaused && len(goal.Blockers) > 0
+	})
 	host.Stop()
 	runsGoal := store.GetGoal(runBudgeted.ID)
 	if runsGoal == nil || runsGoal.Status != GoalStatusPaused || len(runsGoal.Blockers) == 0 || runsGoal.Blockers[0] != "run budget exhausted" {
@@ -259,7 +280,7 @@ func TestAutonomousHostBacksOffOnFailuresAndPausesAfterThree(t *testing.T) {
 		return AutonomousRunResult{}, errTestFailed
 	}
 	runOneTick(t, store, &nowMs, dir, failing)
-	current := store.GetGoal(goal.ID)
+	current := waitForGoal(t, store, goal.ID, func(goal *AutonomousGoal) bool { return goal.ConsecutiveFailures >= 1 })
 	if current == nil || current.Status != GoalStatusActive || current.ConsecutiveFailures != 1 {
 		t.Fatalf("current = %+v", current)
 	}
@@ -269,7 +290,7 @@ func TestAutonomousHostBacksOffOnFailuresAndPausesAfterThree(t *testing.T) {
 	next, _ := ParseISOMillis(*current.NextRunAt)
 	nowMs = next
 	runOneTick(t, store, &nowMs, dir, failing)
-	current = store.GetGoal(goal.ID)
+	current = waitForGoal(t, store, goal.ID, func(goal *AutonomousGoal) bool { return goal.ConsecutiveFailures >= 2 })
 	if current == nil || current.ConsecutiveFailures != 2 {
 		t.Fatalf("current = %+v", current)
 	}
@@ -279,7 +300,7 @@ func TestAutonomousHostBacksOffOnFailuresAndPausesAfterThree(t *testing.T) {
 	next, _ = ParseISOMillis(*current.NextRunAt)
 	nowMs = next
 	runOneTick(t, store, &nowMs, dir, failing)
-	current = store.GetGoal(goal.ID)
+	current = waitForGoal(t, store, goal.ID, func(goal *AutonomousGoal) bool { return goal.Status == GoalStatusPaused })
 	if current == nil || current.Status != GoalStatusPaused || current.ConsecutiveFailures != 3 {
 		t.Fatalf("current = %+v", current)
 	}

@@ -27,7 +27,8 @@ func TestNormalizeWritePaths(t *testing.T) {
 		t.Fatal("claim should allow descendants of declared directory")
 	}
 
-	for _, raw := range [][]string{{""}, {"*.go"}, {"../outside.txt"}, {"/etc/passwd"}} {
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	for _, raw := range [][]string{{""}, {"*.go"}, {"../outside.txt"}, {outside}} {
 		if _, err := NormalizeWritePaths(root, raw); err == nil {
 			t.Fatalf("expected error for %v", raw)
 		}
