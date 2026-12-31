@@ -446,6 +446,8 @@
     <string name="ssh_online">在线</string>
     <string name="ssh_offline">离线</string>
     <string name="ssh_loading">采集中…</string>
+    <string name="ssh_sampling">采样中…</string>
+    <string name="ssh_history_window">最近 %1$d 次采样</string>
     <string name="ssh_no_metrics">暂无数据，点击刷新。</string>
     <string name="ssh_host_missing_title">未找到主机</string>
     <string name="ssh_host_missing_body">该主机已被删除或未保存在本机。</string>

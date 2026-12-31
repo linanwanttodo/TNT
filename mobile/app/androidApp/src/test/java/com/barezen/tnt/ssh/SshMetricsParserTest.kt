@@ -33,4 +33,14 @@ class SshMetricsParserTest {
         assertEquals(654321L, m.netTxBytes)
         assertEquals(50f, m.cpuPercent, 0.01f)
     }
+
+    @Test
+    fun historyKeepsLatestSamples() {
+        val base = SshSample(cpu = 1f)
+        var history = emptyList<SshSample>()
+        for (i in 1..70) history = appendSshHistory(history, base.copy(cpu = i.toFloat()))
+        assertEquals(SSH_HISTORY_LIMIT, history.size)
+        assertEquals(11f, history.first().cpu)
+        assertEquals(70f, history.last().cpu)
+    }
 }

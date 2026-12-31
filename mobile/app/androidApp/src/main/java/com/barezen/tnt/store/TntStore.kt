@@ -181,7 +181,12 @@ class TntStore(context: Context) {
     // 初始化：恢复本地快照、建立实时连接并刷新主机列表。
     init {
         scope.launch { runCatching { persistence.load()?.let { snapshot -> state = LocalPersistence.applyTo(state, snapshot) } } }
-        runCatching { sshRepository.list() }.getOrNull()?.let { state = state.copy(sshHosts = it) }
+        runCatching { sshRepository.list() }.getOrNull()?.let { hosts ->
+            state = state.copy(
+                sshHosts = hosts,
+                sshHistory = hosts.associate { it.id to sshRepository.history(it.id) }.filterValues { it.isNotEmpty() },
+            )
+        }
         connectLive()
         scope.launch { refreshHosts() }
     }
@@ -2214,6 +2219,7 @@ class TntStore(context: Context) {
         state = state.copy(
             sshHosts = sshRepository.list(),
             sshData = state.sshData - hostId,
+            sshHistory = state.sshHistory - hostId,
             routes = state.routes.filterNot { it is Route.SshHostDetail && it.hostId == hostId }.ifEmpty { listOf(Route.Home) },
         )
     }
@@ -2239,6 +2245,15 @@ class TntStore(context: Context) {
                     val rxRate = if (prev != null && secs > 0 && metrics.netRxBytes >= prev.second) ((metrics.netRxBytes - prev.second) / secs).toLong() else 0L
                     val txRate = if (prev != null && secs > 0 && metrics.netTxBytes >= prev.third) ((metrics.netTxBytes - prev.third) / secs).toLong() else 0L
                     sshNetSamples[hostId] = Triple(now, metrics.netRxBytes, metrics.netTxBytes)
+                    val sample = com.barezen.tnt.ssh.SshSample(
+                        t = now,
+                        cpu = metrics.cpuPercent,
+                        mem = percent(metrics.memUsedKb, metrics.memTotalKb),
+                        disk = percent(metrics.diskUsedKb, metrics.diskTotalKb),
+                        rx = rxRate,
+                        tx = txRate,
+                    )
+                    val history = runCatching { sshRepository.appendHistory(hostId, sample) }.getOrDefault(emptyList())
                     state = state.copy(
                         sshData = state.sshData + (hostId to com.barezen.tnt.ssh.SshHostData(
                             metrics = metrics,
@@ -2246,6 +2261,7 @@ class TntStore(context: Context) {
                             rxRate = rxRate,
                             txRate = txRate,
                         )),
+                        sshHistory = if (history.isNotEmpty()) state.sshHistory + (hostId to history) else state.sshHistory,
                     )
                 },
                 onFailure = { err ->
@@ -2264,6 +2280,8 @@ class TntStore(context: Context) {
     fun refreshAllSshHosts() {
         state.sshHosts.forEach { refreshSshHost(it.id) }
     }
+
+    private fun percent(used: Long, total: Long): Float = if (total > 0) used.toFloat() * 100f / total else 0f
     /** 打开对应功能页面。 */
     fun openAutomations() = navigate(Route.Automations)
     /** 打开对应功能页面。 */

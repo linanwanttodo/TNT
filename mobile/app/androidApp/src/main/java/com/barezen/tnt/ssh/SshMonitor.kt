@@ -46,6 +46,24 @@ data class SshMetrics(
     val cpuPercent: Float = 0f,
 )
 
+/** 一条历史采样：时间戳、CPU/内存/磁盘百分比与网络上下行速率（字节/秒）。 */
+@Serializable
+data class SshSample(
+    val t: Long = 0L,
+    val cpu: Float = 0f,
+    val mem: Float = 0f,
+    val disk: Float = 0f,
+    val rx: Long = 0L,
+    val tx: Long = 0L,
+)
+
+/** 单台主机保留的历史采样条数。 */
+const val SSH_HISTORY_LIMIT = 60
+
+/** 追加一条采样并只保留最近 [limit] 条。 */
+fun appendSshHistory(existing: List<SshSample>, sample: SshSample, limit: Int = SSH_HISTORY_LIMIT): List<SshSample> =
+    (existing + sample).takeLast(limit)
+
 /** 主机在界面上的实时状态：最近一次指标、采样时间、网速、加载与错误。 */
 data class SshHostData(
     val metrics: SshMetrics? = null,
@@ -76,6 +94,20 @@ class SshHostRepository(context: Context) {
         val hosts = list().filterNot { it.id == hostId }
         prefs.edit().putString(KEY_HOSTS, json.encodeToString(hosts)).apply()
         prefs.edit().remove(secretKey(hostId)).apply()
+        prefs.edit().remove(historyKey(hostId)).apply()
+    }
+
+    /** 读取主机最近的历史采样。 */
+    fun history(hostId: String): List<SshSample> {
+        val raw = prefs.getString(historyKey(hostId), null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<SshSample>>(raw) }.getOrDefault(emptyList())
+    }
+
+    /** 追加一条历史采样并返回更新后的列表。 */
+    fun appendHistory(hostId: String, sample: SshSample): List<SshSample> {
+        val updated = appendSshHistory(history(hostId), sample)
+        prefs.edit().putString(historyKey(hostId), json.encodeToString(updated)).apply()
+        return updated
     }
 
     fun secret(hostId: String): String? {
@@ -113,6 +145,8 @@ class SshHostRepository(context: Context) {
     }
 
     private fun secretKey(hostId: String) = "secret_$hostId"
+
+    private fun historyKey(hostId: String) = "history_$hostId"
 
     companion object {
         private const val PREFS_NAME = "tnt_ssh"

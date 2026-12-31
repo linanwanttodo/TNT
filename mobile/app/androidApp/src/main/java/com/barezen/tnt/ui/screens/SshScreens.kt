@@ -2,6 +2,7 @@ package com.barezen.tnt.ui.screens
 
 // 数据板块的 SSH 监控：本地主机卡片列表与详情页，所有采集在手机端直接连 SSH 完成。
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,8 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +49,7 @@ import com.barezen.tnt.R
 import com.barezen.tnt.ssh.SshHost
 import com.barezen.tnt.ssh.SshHostData
 import com.barezen.tnt.ssh.SshMetrics
+import com.barezen.tnt.ssh.SshSample
 import com.barezen.tnt.store.TntStore
 import com.barezen.tnt.ui.components.TntButton
 import com.barezen.tnt.ui.components.TntButtonStyle
@@ -54,6 +62,7 @@ import com.barezen.tnt.ui.components.linkClickable
 import com.barezen.tnt.ui.components.relativeTime
 import com.barezen.tnt.ui.theme.LocalTntColors
 import com.barezen.tnt.ui.theme.TntType
+import kotlinx.coroutines.delay
 
 /** 数据 → SSH 面板：主机卡片列表入口。 */
 @Composable
@@ -62,7 +71,12 @@ internal fun DataSshView(store: TntStore) {
     val state = store.state
     var adding by remember { mutableStateOf(false) }
     LaunchedEffect(state.sshHosts.size) {
-        if (state.sshHosts.isNotEmpty()) store.refreshAllSshHosts()
+        if (state.sshHosts.isNotEmpty()) {
+            while (true) {
+                store.refreshAllSshHosts()
+                delay(SSH_REFRESH_INTERVAL_MS)
+            }
+        }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
@@ -114,7 +128,8 @@ internal fun DataSshView(store: TntStore) {
         } else {
             items(state.sshHosts, key = { it.id }) { host ->
                 val data = state.sshData[host.id] ?: SshHostData()
-                SshHostCard(host, data) { store.openSshHost(host.id) }
+                val history = state.sshHistory[host.id].orEmpty()
+                SshHostCard(host, data, history) { store.openSshHost(host.id) }
             }
         }
     }
@@ -126,8 +141,14 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
     val colors = LocalTntColors.current
     val host = store.state.sshHosts.firstOrNull { it.id == hostId }
     val data = store.state.sshData[hostId] ?: SshHostData()
+    val history = store.state.sshHistory[hostId].orEmpty()
     var confirmingDelete by remember { mutableStateOf(false) }
-    LaunchedEffect(hostId) { store.refreshSshHost(hostId) }
+    LaunchedEffect(hostId) {
+        while (true) {
+            store.refreshSshHost(hostId)
+            delay(SSH_REFRESH_INTERVAL_MS)
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         TntTopBar(
             title = host?.name ?: stringResource(R.string.data_view_ssh),
@@ -164,7 +185,16 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
             val metrics = data.metrics
             if (metrics != null) {
                 SshCard {
+                    if (history.isNotEmpty()) {
+                        TntText(
+                            text = stringResource(R.string.ssh_history_window, history.size),
+                            style = TntType.labelSmall,
+                            color = colors.textSecondary,
+                        )
+                        TntSpacer(height = 8.dp)
+                    }
                     SshMetricBar(stringResource(R.string.ssh_cpu), metrics.cpuPercent.fmtPercent(), metrics.cpuPercent / 100f, cpuColor(metrics.cpuPercent))
+                    SshTrend(history.map { it.cpu }, 100f, listOf(cpuColor(metrics.cpuPercent)))
                     TntSpacer(height = 10.dp)
                     SshMetricBar(
                         stringResource(R.string.ssh_memory),
@@ -172,6 +202,7 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
                         ratio(metrics.memUsedKb, metrics.memTotalKb),
                         colors.accent,
                     )
+                    SshTrend(history.map { it.mem }, 100f, listOf(colors.accent))
                     TntSpacer(height = 10.dp)
                     SshMetricBar(
                         stringResource(R.string.ssh_disk),
@@ -179,6 +210,7 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
                         ratio(metrics.diskUsedKb, metrics.diskTotalKb),
                         colors.warning,
                     )
+                    SshTrend(history.map { it.disk }, 100f, listOf(colors.warning))
                 }
                 SshCard {
                     SshInfoRow(stringResource(R.string.ssh_load), "%.2f  %.2f  %.2f".format(metrics.load1, metrics.load5, metrics.load15))
@@ -186,6 +218,14 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
                     SshInfoRow(
                         stringResource(R.string.ssh_network),
                         "↓ ${formatRate(data.rxRate)}   ↑ ${formatRate(data.txRate)}",
+                    )
+                    val rxSeries = history.map { it.rx.toFloat() }
+                    val txSeries = history.map { it.tx.toFloat() }
+                    SshTrend(
+                        rxSeries,
+                        maxOf(rxSeries.maxOrNull() ?: 0f, txSeries.maxOrNull() ?: 0f, 1024f),
+                        listOf(colors.accent, colors.warning),
+                        second = txSeries,
                     )
                     SshInfoRow(stringResource(R.string.ssh_total_traffic), "↓ ${formatBytes(metrics.netRxBytes)}   ↑ ${formatBytes(metrics.netTxBytes)}")
                     if (metrics.os.isNotBlank()) {
@@ -238,7 +278,7 @@ fun SshHostDetailScreen(store: TntStore, hostId: String) {
 }
 
 @Composable
-private fun SshHostCard(host: SshHost, data: SshHostData, onClick: () -> Unit) {
+private fun SshHostCard(host: SshHost, data: SshHostData, history: List<SshSample>, onClick: () -> Unit) {
     val colors = LocalTntColors.current
     val metrics = data.metrics
     SshCard(Modifier.linkClickable { onClick() }) {
@@ -316,6 +356,15 @@ private fun SshHostCard(host: SshHost, data: SshHostData, onClick: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TntText(text = "↓ ${formatRate(data.rxRate)}", style = TntType.labelSmall, color = colors.textSecondary)
                 TntText(text = "↑ ${formatRate(data.txRate)}", style = TntType.labelSmall, color = colors.textSecondary)
+            }
+            if (history.size >= 2) {
+                TntSpacer(height = 6.dp)
+                SshSparkline(
+                    series = listOf(history.map { it.cpu }),
+                    maxValue = 100f,
+                    colors = listOf(cpuColor(metrics.cpuPercent)),
+                    modifier = Modifier.fillMaxWidth().height(28.dp),
+                )
             }
         }
     }
@@ -525,6 +574,96 @@ private fun SshInfoRow(label: String, value: String) {
         TntText(text = value, style = TntType.bodySmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
     }
 }
+
+/** 详情页单指标趋势图：历史不足两条时显示「采样中…」。 */
+@Composable
+private fun SshTrend(
+    values: List<Float>,
+    maxValue: Float,
+    colors: List<Color>,
+    second: List<Float>? = null,
+) {
+    val muted = LocalTntColors.current.textTertiary
+    if (values.size < 2) {
+        TntText(
+            text = stringResource(R.string.ssh_sampling),
+            style = TntType.labelSmall,
+            color = muted,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        return
+    }
+    val series = if (second != null) listOf(values, second) else listOf(values)
+    SshSparkline(
+        series = series,
+        maxValue = maxValue,
+        colors = colors,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .padding(top = 6.dp),
+    )
+}
+
+/** 画多组平滑折线与渐变面积，纵轴按 0..maxValue 归一。 */
+@Composable
+private fun SshSparkline(
+    series: List<List<Float>>,
+    maxValue: Float,
+    colors: List<Color>,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier) {
+        val safeMax = maxValue.coerceAtLeast(1f)
+        val usable = size.height - 6.dp.toPx()
+        series.forEachIndexed { index, values ->
+            if (values.isEmpty()) return@forEachIndexed
+            val color = colors.getOrElse(index) { colors.last() }
+            val step = if (values.size > 1) size.width / (values.size - 1) else 0f
+            fun point(i: Int): Offset {
+                val x = if (values.size > 1) i * step else size.width / 2f
+                val y = 3.dp.toPx() + usable * (1f - (values[i] / safeMax).coerceIn(0f, 1f))
+                return Offset(x, y)
+            }
+            if (values.size == 1) {
+                drawCircle(color, radius = 3.dp.toPx(), center = point(0))
+                return@forEachIndexed
+            }
+            val line = Path().apply {
+                val first = point(0)
+                moveTo(first.x, first.y)
+                for (i in 1 until values.size) {
+                    val prev = point(i - 1)
+                    val cur = point(i)
+                    val midX = (prev.x + cur.x) / 2f
+                    cubicTo(midX, prev.y, midX, cur.y, cur.x, cur.y)
+                }
+            }
+            val area = Path().apply {
+                addPath(line)
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(
+                area,
+                Brush.verticalGradient(
+                    listOf(color.copy(alpha = 0.30f), color.copy(alpha = 0.02f)),
+                    startY = 0f,
+                    endY = size.height,
+                ),
+            )
+            drawPath(
+                line,
+                color,
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawCircle(color, radius = 2.5.dp.toPx(), center = point(values.lastIndex))
+        }
+    }
+}
+
+private const val SSH_REFRESH_INTERVAL_MS = 30_000L
 
 @Composable
 private fun cpuColor(percent: Float): Color {

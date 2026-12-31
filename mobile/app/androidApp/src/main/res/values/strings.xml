@@ -3344,6 +3344,8 @@
     <string name="ssh_online">Online</string>
     <string name="ssh_offline">Offline</string>
     <string name="ssh_loading">Collecting…</string>
+    <string name="ssh_sampling">Sampling…</string>
+    <string name="ssh_history_window">Last %1$d samples</string>
     <string name="ssh_no_metrics">No metrics yet. Tap refresh.</string>
     <string name="ssh_host_missing_title">Host not found</string>
     <string name="ssh_host_missing_body">This host was deleted or is not stored on this phone.</string>

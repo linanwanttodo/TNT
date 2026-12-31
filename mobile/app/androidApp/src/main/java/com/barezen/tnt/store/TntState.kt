@@ -202,6 +202,8 @@ data class TntState(
     // 手机本地 SSH 监控主机配置与实时采集结果（仅本机存储，不经过服务端）。
     val sshHosts: List<com.barezen.tnt.ssh.SshHost> = emptyList(),
     val sshData: Map<String, com.barezen.tnt.ssh.SshHostData> = emptyMap(),
+    // 手机本地保存的每主机历史采样（最近若干条，用于绘制时序曲线）。
+    val sshHistory: Map<String, List<com.barezen.tnt.ssh.SshSample>> = emptyMap(),
     /** 当前选中的已配对主机 ID。 */
     val selectedHostId: String? = null,
     val discoveredHosts: List<DiscoveredHost> = emptyList(),
