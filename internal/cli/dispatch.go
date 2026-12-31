@@ -478,6 +478,7 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 		"--mode":        &options.Mode,
 		"--cron":        &options.Cron,
 		"--every":       &options.Every,
+		"--event":       &options.Event,
 		"--tz":          &options.Tz,
 		"--missed":      &options.Missed,
 	}
@@ -488,6 +489,8 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 			options.JSON = true
 		case arg == "--disabled":
 			options.Disabled = true
+		case arg == "--code-mode":
+			options.CodeMode = true
 		case arg == "--help" || arg == "-h":
 			fmt.Fprintln(stdout, i18n.T("schedule.usage", nil))
 			return 0

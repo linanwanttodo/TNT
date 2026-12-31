@@ -37,10 +37,16 @@ func TestLightweightSubcommandsJSON(t *testing.T) {
 				t.Fatalf("pipe: %v", err)
 			}
 			os.Stdout = writer
+			// Windows 的管道缓冲很小，必须边跑边读，否则写满后 Run 会卡住。
+			done := make(chan []byte, 1)
+			go func() {
+				data, _ := io.ReadAll(reader)
+				done <- data
+			}()
 			code := Run(tc.args, &out, &errOut)
 			_ = writer.Close()
 			os.Stdout = original
-			piped, _ := io.ReadAll(reader)
+			piped := <-done
 			_ = reader.Close()
 			if code != 0 {
 				t.Fatalf("exit code = %d, stderr = %s", code, errOut.String())

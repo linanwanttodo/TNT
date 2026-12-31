@@ -34,10 +34,12 @@ type ScheduleOptions struct {
 	Mode       string
 	Cron       string
 	Every      string
+	Event      string
 	Tz         string
 	Missed     string
 	JSON       bool
 	Disabled   bool
+	CodeMode   bool
 }
 
 type scheduleTailWriter struct {
@@ -72,6 +74,9 @@ func ExecuteScheduledTask(task scheduled.ScheduledTask) (scheduled.TaskExecution
 	cmd := exec.Command(entry, args...)
 	cmd.Dir = task.Workspace
 	cmd.Env = append(os.Environ(), "TNT_SCHEDULED_TASK_ID="+task.ID)
+	if task.CodeMode != nil && *task.CodeMode {
+		cmd.Env = append(cmd.Env, "TNT_CODE_MODE=1")
+	}
 	tail := &scheduleTailWriter{limit: 4000}
 	cmd.Stdout = tail
 	cmd.Stderr = tail
@@ -91,6 +96,9 @@ func ExecuteScheduledTask(task scheduled.ScheduledTask) (scheduled.TaskExecution
 func scheduleFormatTrigger(task scheduled.ScheduledTask) string {
 	if task.Cron != nil && *task.Cron != "" {
 		return i18n.T("schedule.triggerCron", map[string]any{"cron": *task.Cron, "timeZone": task.TimeZone})
+	}
+	if task.Event != nil && *task.Event != "" {
+		return fmt.Sprintf("event %s", *task.Event)
 	}
 	minutes := 0.0
 	if task.IntervalMinutes != nil {
@@ -207,6 +215,8 @@ func scheduleUpsertInput(task scheduled.ScheduledTask, enabled bool) scheduled.S
 		Enabled:         &enabled,
 		Cron:            task.Cron,
 		IntervalMinutes: task.IntervalMinutes,
+		Event:           task.Event,
+		CodeMode:        task.CodeMode,
 		TimeZone:        &task.TimeZone,
 		MissedPolicy:    &missed,
 	}
@@ -251,6 +261,14 @@ func scheduleRunAdd(store *scheduled.ScheduledStore, options ScheduleOptions) in
 		if interval, err := strconv.ParseFloat(options.Every, 64); err == nil {
 			input.IntervalMinutes = &interval
 		}
+	}
+	if options.Event != "" {
+		event := options.Event
+		input.Event = &event
+	}
+	if options.CodeMode {
+		codeMode := true
+		input.CodeMode = &codeMode
 	}
 	if options.Tz != "" {
 		tz := options.Tz

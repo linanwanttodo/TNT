@@ -166,6 +166,13 @@ func runStreamChatResponse(
 		toolOverrides = model.ChatOptions.ToolOverrides
 	}
 	rawTools = tools.ApplyChatCompletionToolOverrides(rawTools, toolOverrides)
+	codeMode := tools.IsCodeModeEnabled()
+	rawTools = tools.ApplyModelToolPolicy(rawTools, tools.ResolveModelToolPolicy(model.Provider, model.Model, codeMode))
+	rawTools = tools.ApplyToolTransforms(rawTools, tools.ToolTransformContext{
+		Provider: model.Provider,
+		Model:    model.Model,
+		CodeMode: codeMode,
+	})
 	toolDefs := coreToolsToChatTools(rawTools)
 
 	// finish 结束回合、告诉调用方原因并返回已产出的文本；每个出口都经过这里，不会静默结束。

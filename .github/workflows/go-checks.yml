@@ -29,6 +29,14 @@ jobs:
         if: runner.os == 'Linux'
         run: test -z "$(gofmt -l .)"
 
+      - name: Generated artifact consistency
+        if: runner.os == 'Linux'
+        run: |
+          go test -count=1 ./internal/cli/tools -run TestBuiltInNameListPermissionSweepReads
+          go test -count=1 ./internal/core/i18n -run 'TestPlaceholdersMatchAcrossLocales|TestLiteralKeysExistInDictionary'
+          go test -count=1 ./internal/core/llm/llms -run TestProviderListMatchesLLMRegistry
+          go test -count=1 ./internal/core/test -run TestRecorder
+
       - name: Vet
         run: go vet ./...
 

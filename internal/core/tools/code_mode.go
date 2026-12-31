@@ -1,5 +1,5 @@
 // 文件用途：Code Mode 只读试点：一个 Code 工具，脚本在 workflow 沙箱里组合只读工具；
-// 默认关闭（settings.codeMode 或 TNT_CODE_MODE=1），每次 tools.* 调用重新走权限流程。
+// 默认开启（settings.codeMode=false 或 TNT_CODE_MODE=0 回退关闭），每次 tools.* 调用重新走权限流程。
 //
 // 来源：core/tools/codeMode.ts
 package tools
@@ -36,22 +36,36 @@ var CodeModeTools = []*Tool{
 	CheckBackgroundJobTool,
 }
 
-// IsCodeModeEnabled 判断是否启用 Code Mode。
+// IsCodeModeEnabled 判断是否启用 Code Mode：环境变量优先，其次设置项，默认开启。
 func IsCodeModeEnabled() bool {
 	if fromEnv, ok := os.LookupEnv("TNT_CODE_MODE"); ok {
-		return fromEnv == "1" || strings.ToLower(fromEnv) == "true"
+		return codeModeValue(fromEnv, true, nil, false)
 	}
 	defer func() { _ = recover() }()
 	settings := config.LoadSettings(workspaceRoot())
-	if value, ok := settings["codeMode"].(bool); ok {
-		return value
+	if value, ok := settings["codeMode"]; ok {
+		return codeModeValue("", false, value, true)
 	}
 	if experimental, ok := settings["experimental"].(map[string]any); ok {
-		if value, ok := experimental["codeMode"].(bool); ok {
-			return value
+		if value, ok := experimental["codeMode"]; ok {
+			return codeModeValue("", false, value, true)
 		}
 	}
-	return false
+	return codeModeValue("", false, nil, false)
+}
+
+// codeModeValue 解析开关：环境变量接受 1/true，设置项只接受布尔值，两者都未给出时默认开启。
+func codeModeValue(env string, hasEnv bool, setting any, hasSetting bool) bool {
+	if hasEnv {
+		value := strings.ToLower(strings.TrimSpace(env))
+		return value == "1" || value == "true"
+	}
+	if hasSetting {
+		if enabled, ok := setting.(bool); ok {
+			return enabled
+		}
+	}
+	return true
 }
 
 func recordCodeModeMetrics(result codemode.CodeModeResult) {

@@ -150,10 +150,12 @@ func GetAllAvailableTools(ctx context.Context, isHeadless bool, canDelegate bool
 		tools = append(tools, *taskOutputTool(), *taskStopTool())
 	}
 
+	codeModeEnabled, codeModeTool := IsCodeModeEnabled(), CodeModeTool
 	if codeModeHook != nil {
-		if enabled, tool := codeModeHook(); enabled && tool != nil {
-			tools = append(tools, *tool)
-		}
+		codeModeEnabled, codeModeTool = codeModeHook()
+	}
+	if codeModeEnabled && codeModeTool != nil {
+		tools = append(tools, *codeModeTool)
 	}
 
 	if IsImageGenerationEnabled() {

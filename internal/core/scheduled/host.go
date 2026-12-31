@@ -32,6 +32,9 @@ func SpawnCliExecutor() TaskExecutor {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = task.Workspace
 		cmd.Env = append(os.Environ(), "TNT_SCHEDULED_TASK_ID="+task.ID)
+		if task.CodeMode != nil && *task.CodeMode {
+			cmd.Env = append(cmd.Env, "TNT_CODE_MODE=1")
+		}
 		var buf bytes.Buffer
 		cmd.Stdout = &tailWriter{buf: &buf, limit: 4000}
 		cmd.Stderr = &tailWriter{buf: &buf, limit: 4000}

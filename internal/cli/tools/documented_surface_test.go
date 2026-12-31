@@ -87,7 +87,7 @@ var t247GatedTools = map[string]string{
 	"Status":         "--id names an agent",
 	"ReportFailure":  "--id names an agent",
 	"UploadArtifact": "the beta upload flag",
-	"Code":           "the Code Mode opt-in switch",
+	"Code":           "the Code Mode switch",
 	"GenerateImage":  "the image generation opt-in switch",
 }
 

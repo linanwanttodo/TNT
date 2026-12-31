@@ -38,15 +38,18 @@ type ScheduledTask struct {
 	KernelID       *string `json:"kernelId,omitempty"`
 	PermissionMode string  `json:"permissionMode"`
 	Enabled        bool    `json:"enabled"`
-	// Cron 与 IntervalMinutes 恰好有一个。
-	Cron            *string      `json:"cron,omitempty"`
-	IntervalMinutes *float64     `json:"intervalMinutes,omitempty"`
-	TimeZone        string       `json:"timeZone"`
-	MissedPolicy    MissedPolicy `json:"missedPolicy"`
-	CreatedAt       string       `json:"createdAt"`
-	UpdatedAt       string       `json:"updatedAt"`
-	LastRunAt       *string      `json:"lastRunAt,omitempty"`
-	NextRunAt       *string      `json:"nextRunAt,omitempty"`
+	// Cron、IntervalMinutes 与 Event 三者恰好有一个。
+	Cron            *string  `json:"cron,omitempty"`
+	IntervalMinutes *float64 `json:"intervalMinutes,omitempty"`
+	Event           *string  `json:"event,omitempty"`
+	// CodeMode 是任务级 Code Mode 开关；nil 表示沿用宿主默认。
+	CodeMode     *bool        `json:"codeMode,omitempty"`
+	TimeZone     string       `json:"timeZone"`
+	MissedPolicy MissedPolicy `json:"missedPolicy"`
+	CreatedAt    string       `json:"createdAt"`
+	UpdatedAt    string       `json:"updatedAt"`
+	LastRunAt    *string      `json:"lastRunAt,omitempty"`
+	NextRunAt    *string      `json:"nextRunAt,omitempty"`
 }
 
 // RunRecord 是一次任务运行记录。
@@ -100,8 +103,19 @@ func NormalizePermissionMode(value any) string {
 func validateTrigger(input *ScheduledTaskInput) error {
 	hasCron := input.Cron != nil && strings.TrimSpace(*input.Cron) != ""
 	hasInterval := input.IntervalMinutes != nil
-	if hasCron == hasInterval {
-		return errors.New("task needs exactly one of cron expression or intervalMinutes")
+	hasEvent := input.Event != nil && strings.TrimSpace(*input.Event) != ""
+	triggerCount := 0
+	if hasCron {
+		triggerCount++
+	}
+	if hasInterval {
+		triggerCount++
+	}
+	if hasEvent {
+		triggerCount++
+	}
+	if triggerCount != 1 {
+		return errors.New("task needs exactly one of cron expression, intervalMinutes or event")
 	}
 	if hasCron {
 		if _, err := ParseCron(*input.Cron); err != nil {
@@ -112,6 +126,11 @@ func validateTrigger(input *ScheduledTaskInput) error {
 		value := *input.IntervalMinutes
 		if value != value || value < 1 { // NaN 检测与 >= 1 校验
 			return errors.New("intervalMinutes must be >= 1")
+		}
+	}
+	if hasEvent {
+		if err := ValidateEventName(*input.Event); err != nil {
+			return err
 		}
 	}
 	if input.TimeZone != nil && *input.TimeZone != "" && !IsValidTimeZone(*input.TimeZone) {
@@ -132,6 +151,8 @@ type ScheduledTaskInput struct {
 	Enabled         *bool
 	Cron            *string
 	IntervalMinutes *float64
+	Event           *string
+	CodeMode        *bool
 	TimeZone        *string
 	MissedPolicy    *string
 }
@@ -162,6 +183,10 @@ func ValidateTaskInput(input *ScheduledTaskInput) error {
 
 // ComputeNextRun 计算任务下一次运行时间。
 func ComputeNextRun(task *ScheduledTask, from time.Time) time.Time {
+	if IsEventTask(task) {
+		// 事件任务没有时间槽位，由事件触发推进。
+		return from
+	}
 	if task.Cron != nil && *task.Cron != "" {
 		spec, err := ParseCron(*task.Cron)
 		if err != nil {
@@ -421,6 +446,14 @@ func (s *ScheduledStore) Upsert(input ScheduledTaskInput) (*ScheduledTask, error
 			if task.Cron != nil {
 				taskCron = strings.TrimSpace(*task.Cron)
 			}
+			taskEvent := ""
+			if task.Event != nil {
+				taskEvent = strings.TrimSpace(*task.Event)
+			}
+			inputEvent := ""
+			if input.Event != nil {
+				inputEvent = strings.TrimSpace(*input.Event)
+			}
 			inputPrompt := ""
 			if input.Prompt != nil {
 				inputPrompt = *input.Prompt
@@ -434,7 +467,8 @@ func (s *ScheduledStore) Upsert(input ScheduledTaskInput) (*ScheduledTask, error
 				inputName = strings.TrimSpace(*input.Name)
 			}
 			if task.Name == inputName && task.Prompt == inputPrompt && task.Workspace == inputWorkspace &&
-				taskCron == cronTrimmed && floatPtrEqual(task.IntervalMinutes, input.IntervalMinutes) {
+				taskCron == cronTrimmed && floatPtrEqual(task.IntervalMinutes, input.IntervalMinutes) &&
+				taskEvent == inputEvent {
 				existing = task
 				break
 			}
@@ -491,6 +525,8 @@ func (s *ScheduledStore) Upsert(input ScheduledTaskInput) (*ScheduledTask, error
 		Enabled:         enabled,
 		Cron:            trimmedOrNil(input.Cron),
 		IntervalMinutes: input.IntervalMinutes,
+		Event:           trimmedOrNil(input.Event),
+		CodeMode:        input.CodeMode,
 		TimeZone:        timeZone,
 		MissedPolicy:    missedPolicy,
 		CreatedAt:       createdAt,
@@ -502,7 +538,7 @@ func (s *ScheduledStore) Upsert(input ScheduledTaskInput) (*ScheduledTask, error
 			task.LastRunAt = &last
 		}
 	}
-	if task.Enabled {
+	if task.Enabled && !IsEventTask(&task) {
 		next := formatTimeISO(ComputeNextRun(&task, now))
 		task.NextRunAt = &next
 	}
@@ -554,6 +590,8 @@ type ScheduledTaskPatch struct {
 	Enabled         *bool
 	Cron            *string
 	IntervalMinutes *float64
+	Event           *string
+	CodeMode        *bool
 	TimeZone        *string
 	MissedPolicy    *string
 	LastRunAt       *string
@@ -606,6 +644,14 @@ func (s *ScheduledStore) Patch(id string, patch ScheduledTaskPatch) (*ScheduledT
 	if patch.IntervalMinutes != nil {
 		value := *patch.IntervalMinutes
 		target.IntervalMinutes = &value
+	}
+	if patch.Event != nil {
+		value := *patch.Event
+		target.Event = &value
+	}
+	if patch.CodeMode != nil {
+		value := *patch.CodeMode
+		target.CodeMode = &value
 	}
 	if patch.TimeZone != nil {
 		target.TimeZone = *patch.TimeZone

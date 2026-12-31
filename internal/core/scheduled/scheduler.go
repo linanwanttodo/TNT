@@ -39,6 +39,10 @@ type SchedulerOptions struct {
 	OnRunFinished func(record RunRecord)
 	TickMs        *int64
 	Now           func() time.Time
+	// AllowBypassPermissions 放行 bypassPermissions 模式；默认关闭。
+	AllowBypassPermissions bool
+	// DefaultCodeMode 是任务未配置 Code Mode 时采用的默认开关。
+	DefaultCodeMode bool
 }
 
 // Scheduler 是本地定时任务调度器。
@@ -55,6 +59,8 @@ type Scheduler struct {
 	running    map[string]bool
 	activeRuns map[uint64]chan struct{}
 	runSeq     uint64
+	// triggerDepth 记录正在运行的任务数，非零时拒绝事件触发以防止递归。
+	triggerDepth int
 }
 
 // NewScheduler 构造调度器。
@@ -207,7 +213,7 @@ func (s *Scheduler) recoverMissed() {
 		return
 	}
 	for _, task := range tasks {
-		if !task.Enabled || task.NextRunAt == nil || *task.NextRunAt == "" {
+		if !task.Enabled || IsEventTask(&task) || task.NextRunAt == nil || *task.NextRunAt == "" {
 			continue
 		}
 		due, err := time.Parse(time.RFC3339Nano, *task.NextRunAt)
@@ -256,7 +262,7 @@ func (s *Scheduler) Tick() error {
 		return err
 	}
 	for _, task := range tasks {
-		if !task.Enabled {
+		if !task.Enabled || IsEventTask(&task) {
 			continue
 		}
 		s.mu.Lock()
@@ -348,6 +354,13 @@ func (s *Scheduler) runTask(task ScheduledTask, trigger string) (RunRecord, erro
 	return s.executeTask(task, trigger), nil
 }
 
+func (s *Scheduler) authorizationPolicy() ScheduledAuthorizationPolicy {
+	return ScheduledAuthorizationPolicy{
+		AllowBypassPermissions: s.opts.AllowBypassPermissions,
+		DefaultCodeMode:        s.opts.DefaultCodeMode,
+	}
+}
+
 func (s *Scheduler) executeTask(task ScheduledTask, trigger string) RunRecord {
 	startedAt := s.now()
 	startedIso := formatTimeISO(startedAt)
@@ -383,13 +396,27 @@ func (s *Scheduler) executeTask(task ScheduledTask, trigger string) RunRecord {
 				s.opts.OnRunFinished(record)
 			}
 		}()
+		authorization, authErr := AuthorizeScheduledRun(task, s.authorizationPolicy())
+		if authErr != nil {
+			record.Status = "failed"
+			message := authErr.Error()
+			record.Error = &message
+			return
+		}
+		task.PermissionMode = authorization.PermissionMode
+		codeMode := authorization.CodeMode
+		task.CodeMode = &codeMode
 		if s.opts.Execute == nil {
 			record.Status = "succeeded"
 			zero := 0
 			record.ExitCode = &zero
 			return
 		}
-		result, err := s.opts.Execute(task, trigger)
+		result, err := func() (TaskExecutionResult, error) {
+			s.beginTrigger()
+			defer s.endTrigger()
+			return s.opts.Execute(task, trigger)
+		}()
 		if err != nil {
 			record.Status = "failed"
 			message := err.Error()
