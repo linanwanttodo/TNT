@@ -271,6 +271,10 @@ func nowMillis() int64 { return time.Now().UnixMilli() }
 
 // HasIndex 报告这个目录是否已经有可用的全文索引。
 func (s *RetrievalService) HasIndex(ctx context.Context) bool {
+	// 从没建过索引时 sqlite 文件不存在；直接打开会顺手创建空库，把“查一下有没有索引”变成落盘。
+	if _, err := os.Stat(util.GetIndexSqlitePath()); err != nil {
+		return false
+	}
 	branch := s.branch(ctx)
 	rows, err := SqliteQueryHook(ctx,
 		"SELECT 1 FROM tag_catalog WHERE artifactId = ? AND dir = ? AND branch = ? LIMIT 1",

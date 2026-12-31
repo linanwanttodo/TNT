@@ -95,8 +95,9 @@ func goalsFingerprint(store *AutonomousGoalStore) string {
 		if goal.NextRunAt != nil {
 			next = *goal.NextRunAt
 		}
-		parts = append(parts, fmt.Sprintf("%s|%s|%d|%d|%s|%d|%v",
-			goal.ID, goal.Status, goal.Spent.Runs, goal.ConsecutiveFailures, next, goal.ConsecutiveNoProgress, goal.Blockers))
+		// 只取 tick 结算后才会变的字段：Spent.Runs 在领取时就加了，会让轮询在运行结果落定前退出。
+		parts = append(parts, fmt.Sprintf("%s|%s|%d|%s|%d|%v",
+			goal.ID, goal.Status, goal.ConsecutiveFailures, next, goal.ConsecutiveNoProgress, goal.Blockers))
 	}
 	return strings.Join(parts, ";")
 }

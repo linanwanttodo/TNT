@@ -173,11 +173,7 @@ func (p *cmdTerminalProcess) Kill(signal syscall.Signal) error {
 	if p.cmd == nil || p.cmd.Process == nil {
 		return nil
 	}
-	if signal == syscall.SIGKILL {
-		return p.cmd.Process.Kill()
-	}
-	// Windows 上 SIGTERM 由 Signal 返回不支持的错误；忽略，等待后续 Kill。
-	_ = p.cmd.Process.Signal(signal)
+	signalTerminalProcess(p.cmd, signal)
 	return nil
 }
 
@@ -305,6 +301,9 @@ func runTerminalCommandStreaming(
 	cmd := exec.Command(shell, shellArgs...)
 	cmd.Dir = cwd
 	cmd.Env = getColorEnv()
+	if waitForCompletion {
+		prepareTerminalCommand(cmd)
+	}
 
 	streamStatus := ""
 	if !waitForCompletion {
@@ -514,6 +513,7 @@ func runTerminalCommandNonStreaming(
 	cmd := exec.Command(shell, shellArgs...)
 	cmd.Dir = cwd
 	cmd.Env = getColorEnv()
+	prepareTerminalCommand(cmd)
 
 	var stdout, stderr strings.Builder
 	var outMu sync.Mutex
