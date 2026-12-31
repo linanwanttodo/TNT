@@ -544,7 +544,7 @@ private fun ConfigureSheet(store: TntStore, sheet: TntSheet.Configure) {
                         )
                     }
                 }
-                // Ultracode 是开关而不是模式（对应 Air 在模式列表下方的按钮）。
+                // Ultracode 是开关而不是模式。
                 if (agent.id == "claude-code" && acpBooleanOptions.none { it.name.contains("ultra", true) }) {
                     TntDivider(Modifier.padding(horizontal = 16.dp))
                     Row(
@@ -700,12 +700,12 @@ private fun ListOptionsSheet(store: TntStore, projectId: String?) {
     val state = store.state
     val colors = LocalTntColors.current
     val options = state.listOptions
-    val mainTitle = stringResource(R.string.ij_air_session_list_options_title)
-    val filterTitle = stringResource(R.string.ij_air_session_list_options_filter_sessions)
-    val showTitle = stringResource(R.string.ij_air_session_list_options_show)
-    val statusesTitle = stringResource(R.string.ij_air_session_list_options_statuses)
-    val visibleTitle = stringResource(R.string.ij_air_session_list_options_sessions_visible)
-    val groupTitle = stringResource(R.string.ij_air_session_list_options_group_by)
+    val mainTitle = stringResource(R.string.session_list_options_title)
+    val filterTitle = stringResource(R.string.session_list_options_filter_sessions)
+    val showTitle = stringResource(R.string.session_list_options_show)
+    val statusesTitle = stringResource(R.string.session_list_options_statuses)
+    val visibleTitle = stringResource(R.string.session_list_options_sessions_visible)
+    val groupTitle = stringResource(R.string.session_list_options_group_by)
     var page by remember { mutableStateOf(0) }
     val title = when (page) {
         1 -> filterTitle
@@ -715,9 +715,9 @@ private fun ListOptionsSheet(store: TntStore, projectId: String?) {
         5 -> groupTitle
         else -> mainTitle
     }
-    val timeLabel = stringResource(R.string.ij_air_session_list_options_time)
-    val costLabel = stringResource(R.string.ij_air_session_list_options_cost)
-    val changesLabel = stringResource(R.string.ij_air_session_list_options_changes)
+    val timeLabel = stringResource(R.string.session_list_options_time)
+    val costLabel = stringResource(R.string.session_list_options_cost)
+    val changesLabel = stringResource(R.string.session_list_options_changes)
     val activeLabel = stringResource(R.string.session_list_filter_active)
     val archivedLabel = stringResource(R.string.task_list_options_archived)
     val allLabel = stringResource(R.string.session_list_all)
@@ -804,7 +804,7 @@ private fun ListOptionsSheet(store: TntStore, projectId: String?) {
                     }
                 }
                 2 -> {
-                    // 「显示」页：图标 + 名称一行，右侧对勾表示已开启（与原版 Air 一致）
+                    // 「显示」页：图标 + 名称一行，右侧对勾表示已开启
                     val rows = listOf(
                         Triple("clock", timeLabel, options.showTime) to { on: Boolean -> store.updateListOptions { it.copy(showTime = on) } },
                         Triple("cost", costLabel, options.showCost) to { on: Boolean -> store.updateListOptions { it.copy(showCost = on) } },
@@ -1449,11 +1449,11 @@ private fun PairingSheet(store: TntStore, sheet: TntSheet.Pairing) {
     val remaining = ((pairing?.expiresAt ?: (now + 300_000)) - now).coerceAtLeast(0)
     val remainingSeconds = (remaining / 1000).toInt()
     val expiryText = if (remainingSeconds >= 60) {
-        stringResource(R.string.ij_air_pairing_expiry_minutes_seconds, remainingSeconds / 60, remainingSeconds % 60)
+        stringResource(R.string.pairing_expiry_minutes_seconds, remainingSeconds / 60, remainingSeconds % 60)
     } else {
-        stringResource(R.string.ij_air_pairing_expiry_seconds, remainingSeconds)
+        stringResource(R.string.pairing_expiry_seconds, remainingSeconds)
     }
-    TntSheetLayout(title = stringResource(R.string.ij_air_pairing_title), onDismiss = { store.cancelPairing() }) {
+    TntSheetLayout(title = stringResource(R.string.pairing_title), onDismiss = { store.cancelPairing() }) {
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1461,7 +1461,7 @@ private fun PairingSheet(store: TntStore, sheet: TntSheet.Pairing) {
             ScannerViewfinder(onCode = { raw -> store.submitScannedPairingCode(raw) })
             TntSpacer(height = 14.dp)
             TntText(
-                text = stringResource(R.string.ij_air_pairing_description),
+                text = stringResource(R.string.pairing_description),
                 style = TntType.bodySmall,
                 color = colors.textSecondary,
                 textAlign = TextAlign.Center,
@@ -1487,14 +1487,14 @@ private fun PairingSheet(store: TntStore, sheet: TntSheet.Pairing) {
                 Spinner(size = 14.dp, color = colors.accent)
                 TntSpacer(width = 8.dp)
                 TntText(
-                    text = stringResource(R.string.ij_air_pairing_code_expiry, expiryText),
+                    text = stringResource(R.string.pairing_code_expiry, expiryText),
                     style = TntType.labelSmall,
                     color = colors.textSecondary,
                 )
             }
             TntSpacer(height = 18.dp)
             TntButton(
-                text = stringResource(R.string.ij_air_manage_hosts_cancel),
+                text = stringResource(R.string.manage_hosts_cancel),
                 onClick = { store.cancelPairing() },
                 style = TntButtonStyle.Secondary,
                 modifier = Modifier.fillMaxWidth(0.6f),
@@ -1633,7 +1633,7 @@ private fun ProjectsSheet(store: TntStore, selected: String?) {
     var showMore by remember { mutableStateOf(false) }
     val recents = state.projects.filter { it.name != current }
     val visibleRecents = if (showMore) recents else recents.take(5)
-    TntSheetLayout(title = stringResource(R.string.ij_air_projects_title), onDismiss = { store.closeSheet() }) {
+    TntSheetLayout(title = stringResource(R.string.projects_title), onDismiss = { store.closeSheet() }) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -2392,7 +2392,7 @@ private fun RemoteAddSheet(store: TntStore, sheet: TntSheet.RemoteAdd) {
     var hostId by remember { mutableStateOf(sheet.hostId) }
     val hosts = state.hosts
     TntSheetLayout(
-        title = if (kind == "ssh") stringResource(R.string.ij_tnt_manage_hosts_title) else "新建连接",
+        title = if (kind == "ssh") stringResource(R.string.manage_hosts_title) else "新建连接",
         onDismiss = { store.closeSheet() },
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 20.dp)) {
@@ -2443,7 +2443,7 @@ private fun RemoteAddSheet(store: TntStore, sheet: TntSheet.RemoteAdd) {
                 }
                 if (hosts.isEmpty()) {
                     TntText(
-                        text = stringResource(R.string.ij_tnt_manage_hosts_empty_title),
+                        text = stringResource(R.string.manage_hosts_empty_title),
                         style = TntType.bodySmall,
                         color = colors.textSecondary,
                         modifier = Modifier.padding(16.dp),

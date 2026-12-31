@@ -81,9 +81,9 @@ fun SettingsScreen(store: TntStore) {
     val state = store.state
     val colors = LocalTntColors.current
     val uriHandler = LocalUriHandler.current
-    val resetPairingsTitle = stringResource(R.string.ij_air_manage_hosts_reset_title)
-    val resetPairingsMessage = stringResource(R.string.ij_air_manage_hosts_reset_message)
-    val resetPairingsConfirm = stringResource(R.string.ij_air_manage_hosts_reset_confirm)
+    val resetPairingsTitle = stringResource(R.string.manage_hosts_reset_title)
+    val resetPairingsMessage = stringResource(R.string.manage_hosts_reset_message)
+    val resetPairingsConfirm = stringResource(R.string.manage_hosts_reset_confirm)
     val logOutTitle = stringResource(R.string.settings_log_out)
     val logOutMessage = stringResource(R.string.settings_log_out_confirmation)
     val systemLabel = stringResource(R.string.settings_appearance_system)
@@ -296,7 +296,7 @@ fun SettingsScreen(store: TntStore) {
             TntSpacer(height = 2.dp)
             SettingsRow(
                 icon = "desktop",
-                title = stringResource(R.string.ij_tnt_manage_hosts_title),
+                title = stringResource(R.string.manage_hosts_title),
                 subtitle = stringResource(R.string.settings_hosts_subtitle),
                 onClick = { store.openManageHosts() },
             )
@@ -593,12 +593,12 @@ private fun NotificationRow(title: String, description: String, checked: Boolean
 fun ManageHostsScreen(store: TntStore) {
     val state = store.state
     val colors = LocalTntColors.current
-    val resetTitle = stringResource(R.string.ij_air_manage_hosts_reset_title)
-    val resetMessage = stringResource(R.string.ij_air_manage_hosts_reset_message)
-    val resetConfirm = stringResource(R.string.ij_air_manage_hosts_reset_confirm)
+    val resetTitle = stringResource(R.string.manage_hosts_reset_title)
+    val resetMessage = stringResource(R.string.manage_hosts_reset_message)
+    val resetConfirm = stringResource(R.string.manage_hosts_reset_confirm)
     Column(Modifier.fillMaxSize()) {
         TntTopBar(
-            title = stringResource(R.string.ij_air_manage_hosts_title),
+            title = stringResource(R.string.manage_hosts_title),
             onBack = { store.back() },
             backContentDescription = stringResource(R.string.page_header_back),
             actions = {
@@ -609,7 +609,7 @@ fun ManageHostsScreen(store: TntStore) {
                     size = 40.dp,
                     iconSize = 22.dp,
                     tint = colors.textPrimary,
-                    contentDescription = stringResource(R.string.ij_air_manage_hosts_add),
+                    contentDescription = stringResource(R.string.manage_hosts_add),
                 )
             },
         )
@@ -624,14 +624,14 @@ fun ManageHostsScreen(store: TntStore) {
             if (state.hosts.isEmpty()) {
                 TntEmptyState(
                     icon = "remote_machine_offline",
-                    title = stringResource(R.string.ij_air_manage_hosts_empty_title),
-                    message = stringResource(R.string.ij_air_manage_hosts_empty_text),
+                    title = stringResource(R.string.manage_hosts_empty_title),
+                    message = stringResource(R.string.manage_hosts_empty_text),
                 )
             } else {
                 state.hosts.forEach { host ->
-                    val forgetTitle = stringResource(R.string.ij_air_manage_hosts_forget_title)
-                    val forgetMessage = stringResource(R.string.ij_air_manage_hosts_forget_message, host.ideName)
-                    val forgetLabel = stringResource(R.string.ij_air_manage_hosts_forget)
+                    val forgetTitle = stringResource(R.string.manage_hosts_forget_title)
+                    val forgetMessage = stringResource(R.string.manage_hosts_forget_message, host.ideName)
+                    val forgetLabel = stringResource(R.string.manage_hosts_forget)
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -669,7 +669,7 @@ fun ManageHostsScreen(store: TntStore) {
                             }
                         }
                         TntTextButton(
-                            text = stringResource(R.string.ij_air_manage_hosts_forget),
+                            text = stringResource(R.string.manage_hosts_forget),
                             color = colors.danger,
                             onClick = {
                                 store.openDialog(
@@ -688,7 +688,7 @@ fun ManageHostsScreen(store: TntStore) {
                 }
                 TntSpacer(height = 16.dp)
                 TntButton(
-                    text = stringResource(R.string.ij_air_manage_hosts_reset),
+                    text = stringResource(R.string.manage_hosts_reset),
                     onClick = {
                         store.openDialog(
                             TntDialog.Confirm(

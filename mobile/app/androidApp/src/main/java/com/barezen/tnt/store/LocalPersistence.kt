@@ -33,7 +33,7 @@ data class PersistedQueuedMessage(
     val id: String,
     val text: String,
     val steering: Boolean = false,
-    // 以下为 Air QueuedMessage 的持久化重试状态字段。
+    // 以下为排队消息的持久化重试状态字段。
     val status: String = "pending",
     val attemptCount: Int = 0,
     val nextAttemptAt: Long? = null,
@@ -80,7 +80,7 @@ data class TntSnapshot(
 class LocalPersistence(context: Context) {
     // 共享偏好存储、IO 协程作用域和 JSON 序列化配置。
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    // 细粒度文件目录：按 Air 的文件命名分别落盘草稿与出站队列。
+    // 细粒度文件目录：按文件粒度分别落盘草稿与出站队列。
     private val stateDir = File(context.applicationContext.filesDir, "state")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json {
@@ -97,7 +97,7 @@ class LocalPersistence(context: Context) {
         withContext(Dispatchers.IO) {
             val encoded = runCatching { json.encodeToString(snapshot) }.getOrNull() ?: return@withContext
             prefs.edit().putString(KEY_SNAPSHOT, encoded).apply()
-            // 同时按 Air 的文件粒度写入草稿与出站队列，便于按文件恢复和排查。
+            // 同时按文件粒度写入草稿与出站队列，便于按文件恢复和排查。
             runCatching {
                 stateDir.mkdirs()
                 File(stateDir, FILE_DRAFTS).writeText(json.encodeToString(snapshot.chatDrafts))
@@ -153,7 +153,7 @@ class LocalPersistence(context: Context) {
         const val PREFS_NAME = "tnt_prefs"
         const val KEY_SNAPSHOT = "tnt_state_snapshot"
         private const val THROTTLE_MS = 400L
-        // 文件粒度状态文件名：与 Air 的 session_drafts / outgoing_messages 对应。
+        // 文件粒度状态文件名：
         private const val FILE_DRAFTS = "session_drafts.json"
         private const val FILE_OUTGOING = "outgoing_messages.json"
 
@@ -287,7 +287,7 @@ class LocalPersistence(context: Context) {
 }
 
 
-/** 把排队消息转为持久化结构，保留 Air 的全部重试状态字段。 */
+/** 把排队消息转为持久化结构，保留全部重试状态字段。 */
 fun QueuedMessage.toPersisted(): PersistedQueuedMessage = PersistedQueuedMessage(
     id = id,
     text = text,

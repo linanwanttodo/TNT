@@ -28,8 +28,6 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.0.0")
     // 后台离线队列刷新（网络恢复后自动重发）
     implementation("androidx.work:work-runtime-ktx:2.11.2")
-    // FCM 接收；未配置 google-services.json 时仅在运行时降级，不影响编译
-    implementation("com.google.firebase:firebase-messaging:25.1.3")
     // 配对页相机扫码：CameraX 预览 + ML Kit 条码识别
     implementation("androidx.camera:camera-core:1.4.1")
     implementation("androidx.camera:camera-camera2:1.4.1")

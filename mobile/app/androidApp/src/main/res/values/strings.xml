@@ -1,1855 +1,3625 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+
     <string name="abc_action_bar_up_description">Navigate up</string>
+
     <string name="abc_action_mode_done">Done</string>
+
     <string name="abc_capital_off">OFF</string>
+
     <string name="abc_capital_on">ON</string>
+
     <string name="abc_menu_alt_shortcut_label">Alt+</string>
+
     <string name="abc_menu_ctrl_shortcut_label">Ctrl+</string>
+
     <string name="abc_menu_delete_shortcut_label">delete</string>
+
     <string name="abc_menu_enter_shortcut_label">enter</string>
+
     <string name="abc_menu_function_shortcut_label">Function+</string>
+
     <string name="abc_menu_meta_shortcut_label">Meta+</string>
+
     <string name="abc_menu_shift_shortcut_label">Shift+</string>
+
     <string name="abc_menu_space_shortcut_label">space</string>
+
     <string name="abc_menu_sym_shortcut_label">Sym+</string>
+
     <string name="abc_prepend_shortcut_label">Menu+</string>
+
     <string name="abc_search_hint">Search…</string>
+
     <string name="abc_searchview_description_clear">Clear query</string>
+
     <string name="abc_searchview_description_search">Search</string>
+
     <string name="abc_searchview_description_submit">Submit query</string>
+
     <string name="abc_searchview_description_voice">Voice search</string>
+
     <string name="abc_toolbar_collapse_description">Collapse</string>
+
     <string name="account_button_open_settings">Open settings</string>
+
     <string name="acp_session_logs_share">Share ACP session logs</string>
+
     <string name="agent_notifications_approval_channel_description">Get notified when the agent needs your approval for a tool call or command</string>
+
     <string name="agent_notifications_approval_channel_name">Approval needed</string>
+
     <string name="agent_notifications_failed">Agent failed to continue</string>
+
     <string name="agent_notifications_failed_channel_description">Get notified when the agent failed to continue the work on the task</string>
+
     <string name="agent_notifications_failed_channel_name">Agent failed</string>
+
     <string name="agent_notifications_finished">Agent finished</string>
+
     <string name="agent_notifications_finished_channel_description">Get notified when the agent finished working on the task</string>
+
     <string name="agent_notifications_finished_channel_name">Agent finished</string>
+
     <string name="agent_notifications_input_channel_description">Get notified when the agent needs your input to continue</string>
+
     <string name="agent_notifications_input_channel_name">Input required</string>
+
     <string name="agent_notifications_input_required">User input required</string>
+
     <string name="agent_selector_agent">Agent</string>
+
     <string name="agent_selector_model">Model</string>
+
     <string name="agent_selector_model_details">%1$s (%2$s)</string>
+
     <string name="agent_selector_select_agent">Select agent</string>
+
     <string name="agent_selector_title">Configure</string>
+
     <string name="ai_credit_limits_amount">AI credits per month</string>
+
     <string name="ai_credit_limits_available">AI credits available</string>
+
     <string name="ai_credit_limits_available_unknown">—</string>
+
     <string name="ai_credit_limits_available_unknown_description">Unavailable</string>
+
     <string name="ai_credit_limits_change_title">Change limit</string>
+
     <string name="ai_credit_limits_clear_search">Clear Search</string>
+
     <string name="ai_credit_limits_custom">Custom individual limit</string>
+
     <string name="ai_credit_limits_custom_description">An individual limit has higher priority than the default limit and any assigned custom policy.</string>
+
     <string name="ai_credit_limits_empty">No users with AI access</string>
+
     <string name="ai_credit_limits_inherit">Inherit from policy</string>
+
     <string name="ai_credit_limits_inherit_description">Inherit the limit from the default policy if no custom policy is assigned. Otherwise, inherit the highest limit value out of all assigned custom policies.</string>
+
     <string name="ai_credit_limits_load_error">Couldn\'t load users</string>
+
     <string name="ai_credit_limits_loading">Loading users…</string>
+
     <string name="ai_credit_limits_no_results">No users found</string>
+
     <string name="ai_credit_limits_percent">%1$d%%</string>
+
     <string name="ai_credit_limits_problem_decimals">The limit can have up to 2 decimal places.</string>
+
     <string name="ai_credit_limits_problem_negative">Enter a limit of 0 or higher.</string>
+
     <string name="ai_credit_limits_problem_not_a_number">Please enter a valid number.</string>
+
     <string name="ai_credit_limits_problem_too_large">The limit can\'t be greater than 1,000,000 AI credits.</string>
+
     <string name="ai_credit_limits_refresh">Refresh</string>
+
     <string name="ai_credit_limits_reset_failed">Failed to reset limit</string>
+
     <string name="ai_credit_limits_row_subtitle">%1$s · %2$s</string>
+
     <string name="ai_credit_limits_save">Save limit</string>
+
     <string name="ai_credit_limits_save_failed">Failed to update monthly limit of AI credits</string>
+
     <string name="ai_credit_limits_search">Search users</string>
+
     <string name="ai_credit_limits_source_default">Default</string>
+
     <string name="ai_credit_limits_source_individual">Individual</string>
+
     <string name="ai_credit_limits_source_policy">Policy</string>
+
     <string name="ai_credit_limits_source_prompt">Choose the source of this user limit</string>
+
     <string name="ai_credit_limits_title">AI access</string>
+
     <string name="ai_credit_limits_usage">%1$s of %2$s AI credits</string>
+
     <string name="ai_credit_limits_usage_no_limit">%1$s AI credits</string>
+
     <string name="ai_credit_limits_users_heading">Users</string>
+
     <string name="ai_credit_limits_users_heading_partial">First %1$d of %2$d users</string>
-    <string name="air_file_patch_stats_binary">binary</string>
-    <string name="air_file_patch_stats_image">image</string>
-    <string name="air_file_patch_stats_moved">moved</string>
+
+    <string name="file_patch_stats_binary">binary</string>
+
+    <string name="file_patch_stats_image">image</string>
+
+    <string name="file_patch_stats_moved">moved</string>
+
     <string name="all_repositories_connect">Connect Repositories</string>
+
     <string name="all_repositories_empty">No environments or repositories yet</string>
+
     <string name="all_repositories_empty_description">They show up here once your workspace has some</string>
+
     <string name="all_repositories_no_results">No environments or repositories found</string>
+
     <string name="all_repositories_no_results_description">Check for typos or try different keywords</string>
+
     <string name="all_repositories_search">Search environments and repositories</string>
+
     <string name="all_repositories_title">All Repositories</string>
+
     <string name="androidx_compose_foundation_autofill">Autofill</string>
+
     <string name="androidx_startup">androidx.startup</string>
+
     <string name="app_name">TNT</string>
+
     <string name="app_tab_switch_cloud">Review</string>
+
     <string name="app_tab_switch_remote">Remote</string>
+
     <string name="attached_file_remove">Remove %1$s</string>
+
     <string name="automation_action_failed">Couldn\'t do that. Try again.</string>
+
     <string name="automation_active">Active</string>
+
     <string name="automation_active_description">Triggers start runs while the automation is active</string>
+
     <string name="automation_agent">Agent</string>
+
     <string name="automation_details_heading">Details</string>
+
     <string name="automation_load_error">Couldn\'t load this automation</string>
+
     <string name="automation_loading">Loading…</string>
+
     <string name="automation_output_as_instructed">As the instructions say</string>
+
     <string name="automation_output_create_pr">Create a PR</string>
+
     <string name="automation_output_push_to_new_branch">Push to new branch</string>
+
     <string name="automation_output_push_to_source">Push to source branch</string>
+
     <string name="automation_output_read_only">No code changes</string>
+
     <string name="automation_prompt">Instructions</string>
+
     <string name="automation_repository">Repository</string>
+
     <string name="automation_repository_branch">%1$s on %2$s</string>
+
     <string name="automation_run_no_session">The transcript of this run isn\'t available</string>
+
     <string name="automation_run_now">Run now…</string>
+
     <string name="automation_run_now_branch">Branch</string>
+
     <string name="automation_run_now_cancel">Cancel</string>
+
     <string name="automation_run_now_context">Context</string>
+
     <string name="automation_run_now_context_hint">An issue link, a pull request, or event details</string>
+
     <string name="automation_run_now_output">Code changes</string>
+
     <string name="automation_run_now_start">Run</string>
+
     <string name="automation_run_now_title">Run now</string>
+
     <string name="automation_run_open">Open transcript</string>
+
     <string name="automation_run_started">Run started</string>
+
     <string name="automation_run_status_action_needed">Input required</string>
+
     <string name="automation_run_status_archived">Archived</string>
+
     <string name="automation_run_status_cancelled">Canceled</string>
+
     <string name="automation_run_status_completed">Done</string>
+
     <string name="automation_run_status_failed">Problem</string>
+
     <string name="automation_run_status_running">Running</string>
+
     <string name="automation_run_status_starting">Starting</string>
+
     <string name="automation_run_status_waiting">Waiting</string>
+
     <string name="automation_run_stop">Stop</string>
+
     <string name="automation_run_subtitle">%1$s · %2$s</string>
+
     <string name="automation_run_trigger_event">Event</string>
+
     <string name="automation_run_trigger_manual">Manual</string>
+
     <string name="automation_run_trigger_scheduled">Scheduled</string>
+
     <string name="automation_run_trigger_unknown">Unknown trigger</string>
+
     <string name="automation_run_trigger_webhook">Webhook</string>
+
     <string name="automation_runs_empty">No runs yet</string>
+
     <string name="automation_runs_error">Couldn\'t load the runs</string>
+
     <string name="automation_runs_heading">Runs</string>
+
     <string name="automation_trigger_disabled">Off</string>
+
     <string name="automation_trigger_event">%1$s event</string>
+
     <string name="automation_trigger_other">Other trigger</string>
+
     <string name="automation_trigger_schedule">Schedule</string>
+
     <string name="automation_trigger_schedule_value">%1$s (%2$s)</string>
+
     <string name="automation_trigger_webhook">Webhook</string>
+
     <string name="automation_triggers_heading">Triggers</string>
+
     <string name="automations_empty">No automations yet</string>
+
     <string name="automations_empty_message">Create them in TNT on the web</string>
+
     <string name="automations_last_run">%1$s %2$s ago</string>
+
     <string name="automations_load_error">Couldn\'t load automations</string>
+
     <string name="automations_loading">Loading…</string>
+
     <string name="automations_never_run">Never run</string>
+
     <string name="automations_paused">Paused</string>
+
     <string name="automations_personal_heading">Personal</string>
+
     <string name="automations_projects_heading">Projects</string>
+
     <string name="automations_row_subtitle">%1$s · %2$s</string>
+
     <string name="automations_title">Automations</string>
-    <string name="background_work_notifications_channel_description">Shows while Air finishes work in the background</string>
+
+    <string name="background_work_notifications_channel_description">Shows while TNT finishes work in the background</string>
+
     <string name="background_work_notifications_channel_name">Background work</string>
+
     <string name="background_work_pairing_with_ide">Pairing with IDE</string>
+
     <string name="background_work_starting_task">Starting task</string>
+
     <string name="background_work_uploading_files">Uploading files</string>
+
     <string name="banner_dismiss">Dismiss</string>
+
     <string name="branch_picker_empty_message">This repository has no branches</string>
+
     <string name="branch_picker_empty_title">No branches</string>
+
     <string name="branch_picker_load_failed">Couldn\'t load branches</string>
+
     <string name="branch_picker_no_branches">No branches found</string>
+
     <string name="branch_picker_refresh">Refresh</string>
+
     <string name="branch_picker_search_hint">Search branches</string>
+
     <string name="branch_picker_title">Branches</string>
+
     <string name="branch_picker_try_again">Try Again</string>
+
     <string name="branch_selector_fetching">Fetching</string>
+
     <string name="branch_selector_select_branch">Select branch</string>
+
     <string name="changes_on_commit_range_empty">No changes</string>
+
     <string name="changes_on_commit_range_empty_message">These commits changed no files</string>
+
     <string name="chat_input_attachments_attached_image">Attached image</string>
+
     <string name="chat_input_attachments_remove_image">Remove image</string>
+
     <string name="chat_input_attachments_upload_failed">Upload failed. It is sent with the message instead.</string>
+
     <string name="chat_input_buttons_add_to_queue">Add to Queue</string>
+
     <string name="chat_input_buttons_discard_recording">Discard recording</string>
+
     <string name="chat_input_buttons_queue_voice">Add voice message to queue</string>
+
     <string name="chat_input_buttons_record_voice">Record voice message</string>
+
     <string name="chat_input_buttons_send">Send</string>
+
     <string name="chat_input_buttons_send_options">Other ways to send</string>
+
     <string name="chat_input_buttons_send_voice">Send voice message</string>
+
     <string name="chat_input_buttons_stop">Stop</string>
+
     <string name="chat_input_buttons_stop_recording">Stop recording</string>
+
     <string name="chat_input_command_picker_builtins_unavailable">Built-in commands unavailable</string>
+
     <string name="chat_input_image_sources_camera">Camera</string>
+
     <string name="chat_input_image_sources_file_too_large">%1$s is larger than %2$d MB, so it can\'t be attached.</string>
+
     <string name="chat_input_image_sources_files">Files</string>
+
     <string name="chat_input_image_sources_image_read_error">One image couldn\'t be read. Please try selecting it again.</string>
+
     <string name="chat_input_image_sources_photo_read_error">That photo couldn\'t be read. Please try taking it again.</string>
+
     <string name="chat_input_image_sources_photos">Photos</string>
+
     <string name="chat_input_image_sources_picker_error">Couldn\'t open the image picker. Please try another image source.</string>
+
     <string name="chat_input_mention_picker_loading_error">Couldn\'t load suggestions</string>
+
     <string name="chat_input_mention_picker_no_matches">No matches</string>
+
     <string name="chat_input_mention_picker_searching">Searching…</string>
+
     <string name="chat_input_mention_picker_type_file_name">Type a file name</string>
+
     <string name="chat_input_transcribing">Transcribing your voice…</string>
+
     <string name="chat_input_voice_capture_failed_message">Try again. If microphone access is disabled, allow it in Settings.</string>
+
     <string name="chat_input_voice_capture_failed_ok">OK</string>
+
     <string name="chat_input_voice_capture_failed_open_settings">Open Settings</string>
+
     <string name="chat_input_voice_capture_failed_title">Couldn\'t Record Audio</string>
+
     <string name="cloud_file_failed_title">Couldn\'t load this file</string>
-    <string name="cloud_file_missing">Air couldn\'t find this file in the repository or the task\'s uploads</string>
+
+    <string name="cloud_file_missing">TNT couldn\'t find this file in the repository or the task\'s uploads</string>
+
     <string name="cloud_file_missing_title">File isn\'t available yet</string>
+
     <string name="cloud_file_too_large_title">This file is too large to open here</string>
+
     <string name="cloud_file_try_again">Try Again</string>
+
     <string name="cloud_tasks_disabled">Cloud tasks are disabled\nfor your account</string>
+
     <string name="cloud_tasks_disabled_contact_admin">Contact your organization admin</string>
+
     <string name="cloud_tasks_no_organization">Cloud tasks are only available with an organization account</string>
+
     <string name="cloud_tasks_no_organization_log_out">Log Out</string>
-    <string name="com.google.firebase.crashlytics.mapping_file_id">5d8ab644ffb04c38ae9288434d9b619e</string>
-    <string name="com.google.firebase.crashlytics.version_control_info">repositories {\n  system: GIT\n  local_root_path: \"$PROJECT_DIR\"\n  revision: \"efe0af9f0e759dd389b20fd0e3d9cfe2c19d8dde\"\n}\n</string>
+
     <string name="commit_details_author">Author</string>
+
     <string name="commit_details_authored">Authored</string>
+
     <string name="commit_details_changes">Changes</string>
+
     <string name="commit_details_commit">Commit</string>
+
     <string name="commit_details_committed">Committed</string>
+
     <string name="commit_details_date">Date</string>
+
     <string name="commit_details_initial_commit">Initial commit — nothing to compare against</string>
+
     <string name="commit_details_view_session">View session</string>
+
     <string name="commit_range_commits_back_to_diff">Back to diff</string>
+
     <string name="commit_range_commits_empty">No commits</string>
+
     <string name="commit_range_commits_empty_message">This range has no commits</string>
+
     <string name="commit_range_commits_title">Commits</string>
+
     <string name="commit_row_agent_author">Authored by an agent session</string>
+
     <string name="common_google_play_services_enable_button">Enable</string>
+
     <string name="common_google_play_services_enable_text">%1$s won\'t work unless you enable Google Play services.</string>
+
     <string name="common_google_play_services_enable_title">Enable Google Play services</string>
+
     <string name="common_google_play_services_install_button">Install</string>
+
     <string name="common_google_play_services_install_text">%1$s won\'t run without Google Play services, which are missing from your device.</string>
+
     <string name="common_google_play_services_install_title">Get Google Play services</string>
+
     <string name="common_google_play_services_notification_channel_name">Google Play services availability</string>
+
     <string name="common_google_play_services_notification_ticker">Google Play services error</string>
+
     <string name="common_google_play_services_unknown_issue">%1$s is having trouble with Google Play services. Please try again.</string>
+
     <string name="common_google_play_services_unsupported_text">%1$s won\'t run without Google Play services, which are not supported by your device.</string>
+
     <string name="common_google_play_services_update_button">Update</string>
+
     <string name="common_google_play_services_update_text">%1$s won\'t run unless you update Google Play services.</string>
+
     <string name="common_google_play_services_update_title">Update Google Play services</string>
+
     <string name="common_google_play_services_updating_text">%1$s won\'t run without Google Play services, which are currently updating.</string>
+
     <string name="common_google_play_services_wear_update_text">New version of Google Play services needed. It will update itself shortly.</string>
+
     <string name="common_open_on_phone">Open on phone</string>
+
     <string name="configure_sheet_section_title">%1$s:</string>
+
     <string name="connect_repository_authorization_failed">Authorization failed. Try again.</string>
+
     <string name="connect_repository_configure_later">Configure Later</string>
+
     <string name="connect_repository_github">GitHub</string>
+
     <string name="connect_repository_gitlab">GitLab</string>
+
     <string name="connect_repository_self_hosted">Using a self-hosted GitHub Enterprise Server or GitLab? Ask your organization admin to register it in Central Console.</string>
+
     <string name="connect_repository_sheet_connect">Connect</string>
+
     <string name="connect_repository_sheet_title">Connect Repositories</string>
+
     <string name="connect_repository_space">Space</string>
+
     <string name="connect_repository_start_failed">Couldn\'t start authorization. Try again.</string>
+
     <string name="connect_repository_title">Connect Repositories</string>
+
     <string name="contact_support_app_version">App Version</string>
+
     <string name="contact_support_close">Close</string>
+
     <string name="contact_support_description">The TNT support form opens in your browser with the details below prefilled. Describe the problem and submit it there.</string>
+
     <string name="contact_support_environment">Environment</string>
+
     <string name="contact_support_open">Open in Browser</string>
+
     <string name="contact_support_os_version">OS Version</string>
+
     <string name="contact_support_title">Contact Support</string>
+
     <string name="copyable_invocation_copy_arguments">Copy arguments</string>
+
     <string name="copyable_invocation_copy_command">Copy command</string>
+
     <string name="copyable_invocation_copy_invocation">Copy invocation</string>
+
     <string name="default_popup_window_title">Pop-Up Window</string>
+
     <string name="delete_task_dialog_cancel">Cancel</string>
+
     <string name="delete_task_dialog_delete">Delete</string>
+
     <string name="delete_task_dialog_message">Are you sure you want to delete %1$s %2$s? This action cannot be undone</string>
+
     <string name="delete_task_dialog_task_noun">task</string>
+
     <string name="delete_task_dialog_title">Delete %1$s</string>
+
     <string name="effort_selector_title">Effort</string>
+
     <string name="elicitation_card_back">Back</string>
+
     <string name="elicitation_card_integers_only">Whole numbers only</string>
+
     <string name="elicitation_card_invalid_format">Not in the expected format</string>
+
     <string name="elicitation_card_max_choices">Choose at most %1$d</string>
+
     <string name="elicitation_card_maximum">At most %1$s</string>
+
     <string name="elicitation_card_min_choices">Choose at least %1$d</string>
+
     <string name="elicitation_card_minimum">At least %1$s</string>
+
     <string name="elicitation_card_multiple_choice">Multiple choice is possible</string>
+
     <string name="elicitation_card_next">Next</string>
+
     <string name="elicitation_card_note_placeholder">Add a note to your answer (optional)</string>
+
     <string name="elicitation_card_numbers_only">Numbers only</string>
+
     <string name="elicitation_card_other_option">Other</string>
+
     <string name="elicitation_card_required">Required</string>
+
     <string name="elicitation_card_send_again">Send again</string>
+
     <string name="elicitation_card_skip">Skip</string>
+
     <string name="elicitation_card_skipped">Skipped</string>
+
     <string name="elicitation_card_step_counter">%1$d of %2$d</string>
+
     <string name="elicitation_card_submit">Submit</string>
+
     <string name="elicitation_card_submitted">Submitted</string>
+
     <string name="elicitation_card_submitted_answers">Submitted: %1$s</string>
+
     <string name="elicitation_card_unsupported_form">This form needs an answer the app cannot collect. Answer it on the host, or skip it.</string>
+
     <string name="entry_header_profile">Profile</string>
+
     <string name="execute_detail_no_output">No output captured.</string>
+
     <string name="execute_detail_result">Result</string>
+
     <string name="execute_detail_terminal_reference">[terminal %1$s]</string>
+
     <string name="factory_inbox_age_now">Just now</string>
+
     <string name="factory_inbox_ago">%1$s ago</string>
+
     <string name="factory_inbox_answer_and_approve">Answer and Approve</string>
-    <string name="factory_inbox_answer_on_web">Open this item in Air to answer it</string>
+
+    <string name="factory_inbox_answer_on_web">Open this item in TNT to answer it</string>
+
     <string name="factory_inbox_answered_by">Answered by %1$s with an approval</string>
+
     <string name="factory_inbox_approvals_progress">%1$d of %2$d approvals · waiting for %3$d more</string>
+
     <string name="factory_inbox_approvals_progress_from">%1$d of %2$d approvals · waiting for %3$d more from %4$s</string>
+
     <string name="factory_inbox_approvals_yours">Waiting for your approval</string>
+
     <string name="factory_inbox_approve">Approve</string>
+
     <string name="factory_inbox_artifact_binary">The file is not shown because it is binary.</string>
+
     <string name="factory_inbox_artifact_cannot_load">Cannot load %1$s</string>
+
     <string name="factory_inbox_artifact_failed">Could not read the file</string>
+
     <string name="factory_inbox_artifact_gone">Session gone</string>
+
     <string name="factory_inbox_artifact_loading">Loading file…</string>
+
     <string name="factory_inbox_artifact_no_access">No access</string>
+
     <string name="factory_inbox_artifact_too_large">Too large to show here</string>
+
     <string name="factory_inbox_artifact_unsupported">The file is not shown because it has unsupported type and encoding, and might be binary.</string>
+
     <string name="factory_inbox_artifacts_failed">Could not load the files.</string>
+
     <string name="factory_inbox_cancel_confirm">Cancel Run</string>
+
     <string name="factory_inbox_cancel_hint">Why are you cancelling?</string>
+
     <string name="factory_inbox_cancel_keep">Keep Run</string>
+
     <string name="factory_inbox_cancel_line">This ends the run for everyone. If you give a reason, your team and later runs of this pipeline can read it.</string>
+
     <string name="factory_inbox_cancel_line_required">This ends the run for everyone. Give a reason: your team and later runs of this pipeline read it.</string>
+
     <string name="factory_inbox_cancel_run_menu">Cancel Run…</string>
+
     <string name="factory_inbox_cancel_title">Cancel run</string>
+
     <string name="factory_inbox_changed_gone">This changed while you were looking: %1$s no longer waits on anyone. Someone answered it, or the run moved on.</string>
+
     <string name="factory_inbox_changed_other_people">other people</string>
+
     <string name="factory_inbox_changed_taking_over">This changed while you were looking: %1$s is taking %2$s over in a task.</string>
+
     <string name="factory_inbox_changed_waits_on">This changed while you were looking: %1$s waits on %2$s now.</string>
+
     <string name="factory_inbox_changes_cancel">Cancel</string>
+
     <string name="factory_inbox_changes_hint">What should change?</string>
+
     <string name="factory_inbox_changes_hint_optional">What should change? Optional.</string>
+
     <string name="factory_inbox_changes_line">The agent reworks %1$s with what you write</string>
+
     <string name="factory_inbox_changes_missing">Say what should change, so the agent knows what to rework</string>
+
     <string name="factory_inbox_changes_previous_step">the previous step</string>
+
     <string name="factory_inbox_changes_send_back_to">Send the run back to</string>
+
     <string name="factory_inbox_changes_submit">Submit</string>
+
     <string name="factory_inbox_changes_title">Request changes</string>
+
     <string name="factory_inbox_customize_title">Customize Inbox</string>
+
     <string name="factory_inbox_diff_empty_text">There are no changed files yet</string>
+
     <string name="factory_inbox_diff_empty_title">No changes</string>
+
     <string name="factory_inbox_diff_failed">Could not read the files</string>
+
     <string name="factory_inbox_diff_lines">+%1$d −%2$d</string>
+
     <string name="factory_inbox_discussion_cancelled_run">cancelled the run</string>
+
     <string name="factory_inbox_discussion_cancelled_run_tag">Read by later runs</string>
+
     <string name="factory_inbox_discussion_deleted">Comment deleted by %1$s</string>
+
     <string name="factory_inbox_discussion_edited">%1$s · edited</string>
+
     <string name="factory_inbox_discussion_load_error">Couldn\'t load the discussion</string>
-    <string name="factory_inbox_discussion_reply">Reply in Air</string>
+
+    <string name="factory_inbox_discussion_reply">Reply in TNT</string>
+
     <string name="factory_inbox_discussion_sent_back">sent it back</string>
+
     <string name="factory_inbox_discussion_sent_back_tag">Instruction to the agent</string>
+
     <string name="factory_inbox_empty_all_text">A gate you review, a step you do, a question an agent asks you and a run that pauses in a factory you own appear here</string>
+
     <string name="factory_inbox_empty_all_title">Nothing waits on you</string>
+
     <string name="factory_inbox_empty_answered_text">The gates you decided, the steps you submitted, the questions you answered and the pauses you resolved appear here</string>
+
     <string name="factory_inbox_empty_answered_title">Nothing answered yet</string>
+
     <string name="factory_inbox_empty_failed_text">When a run in a factory you own pauses, the item appears here</string>
+
     <string name="factory_inbox_empty_failed_title">No failed runs</string>
+
     <string name="factory_inbox_empty_in_project">%1$s in %2$s</string>
+
     <string name="factory_inbox_empty_questions_text">When an agent asks you something, the item appears here</string>
+
     <string name="factory_inbox_empty_questions_title">No questions</string>
+
     <string name="factory_inbox_empty_reviews_text">When a gate waits on your decision, the item appears here</string>
+
     <string name="factory_inbox_empty_reviews_title">No reviews</string>
+
     <string name="factory_inbox_empty_unread_text">You have opened everything that waits on you</string>
+
     <string name="factory_inbox_empty_unread_title">No unread items</string>
+
     <string name="factory_inbox_empty_work_text">When a step of a run waits for you to do it, the item appears here</string>
+
     <string name="factory_inbox_empty_work_title">No work</string>
+
     <string name="factory_inbox_evidence_artifacts">Artifacts</string>
+
     <string name="factory_inbox_evidence_diff">Diff</string>
+
     <string name="factory_inbox_evidence_discussion">Discussion</string>
-    <string name="factory_inbox_factory_off">Air Factory is not on for this organization</string>
+
+    <string name="factory_inbox_factory_off">TNT Factory is not on for this organization</string>
+
     <string name="factory_inbox_failure_already_answered">You already answered this. Your new answer was not recorded.</string>
+
     <string name="factory_inbox_failure_changed">This changed while you were looking. Your answer was not recorded.</string>
+
     <string name="factory_inbox_failure_comment_required">This answer needs a comment</string>
+
     <string name="factory_inbox_failure_invalid">This answer can\'t be sent</string>
+
     <string name="factory_inbox_failure_not_allowed">You can\'t answer this item</string>
+
     <string name="factory_inbox_failure_not_found">This item is no longer there</string>
+
     <string name="factory_inbox_failure_unavailable">The answer did not go through. Try again.</string>
+
     <string name="factory_inbox_filter">Filter</string>
+
     <string name="factory_inbox_filter_all">All</string>
+
     <string name="factory_inbox_filter_all_projects">All projects</string>
+
     <string name="factory_inbox_filter_all_types">All</string>
+
     <string name="factory_inbox_filter_answered">Answered</string>
+
     <string name="factory_inbox_filter_clear">Clear Filters</string>
+
     <string name="factory_inbox_filter_count">%1$s %2$d</string>
+
     <string name="factory_inbox_filter_failed">Failed</string>
+
     <string name="factory_inbox_filter_project">Project</string>
+
     <string name="factory_inbox_filter_questions">Questions</string>
+
     <string name="factory_inbox_filter_remove">Remove filter %1$s</string>
+
     <string name="factory_inbox_filter_reviews">Reviews</string>
+
     <string name="factory_inbox_filter_type">Type</string>
+
     <string name="factory_inbox_filter_unread">Unread</string>
+
     <string name="factory_inbox_filter_work">Work</string>
+
     <string name="factory_inbox_gallery_accepted">Accepted as is</string>
+
     <string name="factory_inbox_gallery_answered_one">Answered, one question</string>
+
     <string name="factory_inbox_gallery_answered_partly">Answered, some questions skipped</string>
+
     <string name="factory_inbox_gallery_answered_several">Answered, several questions</string>
+
     <string name="factory_inbox_gallery_approved">Approved</string>
+
     <string name="factory_inbox_gallery_approved_answers">Approved with answers</string>
+
     <string name="factory_inbox_gallery_approved_nobody">Approved, person not known</string>
+
     <string name="factory_inbox_gallery_approved_other">Approved by another person</string>
+
     <string name="factory_inbox_gallery_cancelled">Run cancelled with a reason</string>
+
     <string name="factory_inbox_gallery_cancelled_other">Run cancelled by another person, no reason</string>
+
     <string name="factory_inbox_gallery_changes">Changes requested</string>
+
     <string name="factory_inbox_gallery_changes_no_text">Changes requested with no text</string>
+
     <string name="factory_inbox_gallery_changes_other">Changes requested by another person, step not known</string>
+
     <string name="factory_inbox_gallery_gate">Gate</string>
+
     <string name="factory_inbox_gallery_gate_approvals">Gate with an approvals line</string>
+
     <string name="factory_inbox_gallery_gate_earlier_answers">Gate with answers of an earlier approval</string>
+
     <string name="factory_inbox_gallery_gate_questions">Gate with open questions</string>
+
     <string name="factory_inbox_gallery_gate_refused">Gate, answer refused</string>
+
     <string name="factory_inbox_gallery_gate_sending">Gate, sending Approve</string>
+
     <string name="factory_inbox_gallery_gate_your_approval">Gate, waiting for your approval</string>
+
     <string name="factory_inbox_gallery_group_answered">Answered</string>
+
     <string name="factory_inbox_gallery_group_asks">Asks for an answer</string>
+
     <string name="factory_inbox_gallery_group_busy">Sending and refused</string>
+
     <string name="factory_inbox_gallery_group_waits">Waits for other people</string>
+
     <string name="factory_inbox_gallery_long">Long question and long answer</string>
+
     <string name="factory_inbox_gallery_one_more_round">Running one more round, with a note and a log</string>
+
     <string name="factory_inbox_gallery_paused">Paused run</string>
+
     <string name="factory_inbox_gallery_paused_newer">Paused run on an older pipeline version</string>
+
     <string name="factory_inbox_gallery_paused_one_answer">Paused run with one answer</string>
+
     <string name="factory_inbox_gallery_paused_refused">Paused run, answer did not go through</string>
+
     <string name="factory_inbox_gallery_paused_sending">Paused run, sending One More Round</string>
+
     <string name="factory_inbox_gallery_policy">Answered by the policy of the gate</string>
+
     <string name="factory_inbox_gallery_question_one">Round of one question</string>
+
     <string name="factory_inbox_gallery_questions">Round of questions</string>
+
     <string name="factory_inbox_gallery_questions_refused">Round of questions, already answered</string>
+
     <string name="factory_inbox_gallery_questions_sending">Round of questions, sending</string>
+
     <string name="factory_inbox_gallery_running_again">Running again</string>
+
     <string name="factory_inbox_gallery_skipped_all">Skipped, several questions</string>
+
     <string name="factory_inbox_gallery_skipped_one">Skipped, one question</string>
+
     <string name="factory_inbox_gallery_step_skipped">Step skipped</string>
+
     <string name="factory_inbox_gallery_submitted">Submitted</string>
+
     <string name="factory_inbox_gallery_title">Factory Inbox widgets</string>
+
     <string name="factory_inbox_gallery_unknown">Answered, the app does not know how</string>
+
     <string name="factory_inbox_gallery_waiting_answer">Questions that another person answers</string>
+
     <string name="factory_inbox_gallery_waiting_names">Gate waits for its reviewers, by name</string>
+
     <string name="factory_inbox_gallery_waiting_no_names">Gate waits for its reviewers, no names</string>
+
     <string name="factory_inbox_gallery_waiting_one">Waiting for one more approval</string>
+
     <string name="factory_inbox_gallery_waiting_owner">Questions that a factory owner answers</string>
+
     <string name="factory_inbox_gallery_waiting_resume">Paused run that another person answers</string>
+
     <string name="factory_inbox_gallery_waiting_taking_over">Gate that a person takes over</string>
+
     <string name="factory_inbox_gallery_waiting_two">Waiting for two more approvals, another person approved</string>
+
     <string name="factory_inbox_gallery_waiting_web">Item of a kind that the app does not know</string>
+
     <string name="factory_inbox_gallery_work">Human step</string>
+
     <string name="factory_inbox_gallery_work_feedback">Human step that a gate sent back</string>
+
     <string name="factory_inbox_history_earlier_questions">Earlier asked questions %1$d</string>
+
     <string name="factory_inbox_history_failed">Failed</string>
+
     <string name="factory_inbox_history_information">Information</string>
+
     <string name="factory_inbox_history_log">Log</string>
+
     <string name="factory_inbox_history_log_description">Log, %1$s</string>
+
     <string name="factory_inbox_history_passed">Passed</string>
+
     <string name="factory_inbox_history_previous_rounds">Previous rounds %1$d</string>
+
     <string name="factory_inbox_item_context">%1$s · %2$s</string>
+
     <string name="factory_inbox_item_gone_text">Someone answered it, or the run moved on</string>
+
     <string name="factory_inbox_item_gone_title">This item is no longer in your inbox</string>
+
     <string name="factory_inbox_item_issue_description">Issue %1$s</string>
+
     <string name="factory_inbox_item_link_state_description">%1$s, %2$s</string>
+
     <string name="factory_inbox_item_load_error">Couldn\'t load this inbox item</string>
+
     <string name="factory_inbox_item_loading">Loading the item…</string>
+
     <string name="factory_inbox_item_merge_request">MR</string>
+
     <string name="factory_inbox_item_merge_request_description">Merge request %1$d</string>
+
     <string name="factory_inbox_item_merge_request_number">!%1$d</string>
+
     <string name="factory_inbox_item_next">Next Item</string>
+
     <string name="factory_inbox_item_pull_request">PR</string>
+
     <string name="factory_inbox_item_pull_request_description">Pull request %1$d</string>
+
     <string name="factory_inbox_item_pull_request_number">#%1$d</string>
+
     <string name="factory_inbox_item_report_none">No summary</string>
+
     <string name="factory_inbox_item_report_round">Round %1$d</string>
+
     <string name="factory_inbox_item_reports_heading">Step summaries</string>
-    <string name="factory_inbox_item_web_open">Open in Air</string>
+
+    <string name="factory_inbox_item_web_open">Open in TNT</string>
+
     <string name="factory_inbox_kind_failed">Failed</string>
+
     <string name="factory_inbox_kind_question">Question</string>
+
     <string name="factory_inbox_kind_review">Review</string>
+
     <string name="factory_inbox_kind_work">Your step</string>
+
     <string name="factory_inbox_load_error">Couldn\'t load your inbox</string>
+
     <string name="factory_inbox_load_retry_text">Try again in a moment</string>
+
     <string name="factory_inbox_loading">Loading your inbox…</string>
+
     <string name="factory_inbox_mark_read">Mark as Read</string>
+
     <string name="factory_inbox_mark_unread">Mark as Unread</string>
+
     <string name="factory_inbox_more">More actions</string>
+
     <string name="factory_inbox_names_separator">, </string>
+
     <string name="factory_inbox_names_two">%1$s and %2$s</string>
+
     <string name="factory_inbox_only_others_answer">Only %1$s can answer these questions</string>
+
     <string name="factory_inbox_only_others_resume">Only %1$s can decide how this run goes on</string>
+
     <string name="factory_inbox_only_owner">a factory owner</string>
+
     <string name="factory_inbox_page_image">An image of the report</string>
+
     <string name="factory_inbox_page_load_error">Couldn\'t load the page</string>
+
     <string name="factory_inbox_page_loading">Loading the page…</string>
-    <string name="factory_inbox_page_unreadable">Air can\'t show this page here</string>
+
+    <string name="factory_inbox_page_unreadable">TNT can\'t show this page here</string>
+
     <string name="factory_inbox_pause_accept">Accept as Is</string>
+
     <string name="factory_inbox_pause_accept_line">Take the result of the step as it is</string>
+
     <string name="factory_inbox_pause_hide_log">Hide Log</string>
-    <string name="factory_inbox_pause_newer_version">%1$s is on v%2$d now. Move the run to it in Air on the web.</string>
+
+    <string name="factory_inbox_pause_newer_version">%1$s is on v%2$d now. Move the run to it in TNT on the web.</string>
+
     <string name="factory_inbox_pause_note_hint">What should the agent do differently at %1$s?</string>
+
     <string name="factory_inbox_pause_one_more_round">One More Round</string>
+
     <string name="factory_inbox_pause_one_more_round_line">Give the step one more round</string>
+
     <string name="factory_inbox_pause_run_again">Run Again</string>
+
     <string name="factory_inbox_pause_run_again_line">Run the step again</string>
+
     <string name="factory_inbox_pause_show_log">Show Log</string>
+
     <string name="factory_inbox_pause_skip_step">Skip Step</string>
+
     <string name="factory_inbox_pause_skip_step_line">Go on without the result of this step</string>
+
     <string name="factory_inbox_pull_request_closed">closed</string>
+
     <string name="factory_inbox_pull_request_draft">draft</string>
+
     <string name="factory_inbox_pull_request_merged">merged</string>
+
     <string name="factory_inbox_pull_request_open">open</string>
+
     <string name="factory_inbox_question_missing">Answer this question</string>
+
     <string name="factory_inbox_question_missing_announcement">Answer every question first</string>
+
     <string name="factory_inbox_question_recommended">Recommended</string>
+
     <string name="factory_inbox_question_skip_all">Skip All</string>
+
     <string name="factory_inbox_question_skip_all_line">Leave every question to the agent</string>
+
     <string name="factory_inbox_question_skipped">Skipped</string>
+
     <string name="factory_inbox_refresh">Refresh</string>
+
     <string name="factory_inbox_reply">Reply</string>
+
     <string name="factory_inbox_report_missing">This report is no longer there</string>
+
     <string name="factory_inbox_report_no_summary">This step has no summary</string>
+
     <string name="factory_inbox_report_title">Report</string>
+
     <string name="factory_inbox_request_changes">Request Changes</string>
+
     <string name="factory_inbox_result_accepted">Accepted as is</string>
+
     <string name="factory_inbox_result_answered">Answered</string>
+
     <string name="factory_inbox_result_approved">Approved</string>
+
     <string name="factory_inbox_result_changes_requested">Changes requested</string>
+
     <string name="factory_inbox_result_one_more_round">Running one more round</string>
+
     <string name="factory_inbox_result_run_cancelled">Run cancelled</string>
+
     <string name="factory_inbox_result_running_again">Running again</string>
+
     <string name="factory_inbox_result_skipped">Skipped</string>
+
     <string name="factory_inbox_result_step_skipped">Step skipped</string>
+
     <string name="factory_inbox_result_submitted">Submitted</string>
+
     <string name="factory_inbox_retrying">Retrying…</string>
+
     <string name="factory_inbox_reviewer_approved">Approved</string>
+
     <string name="factory_inbox_reviewer_awaiting">Awaiting review</string>
+
     <string name="factory_inbox_reviewer_changes_requested">Changes requested</string>
+
     <string name="factory_inbox_reviewer_did_not_review">Did not review</string>
+
     <string name="factory_inbox_reviewer_rejected">Cancelled the run</string>
+
     <string name="factory_inbox_reviewer_unknown">Decided</string>
+
     <string name="factory_inbox_row_answered">%1$s %2$s ago · %3$s</string>
+
     <string name="factory_inbox_row_answered_no_age">%1$s · %2$s</string>
+
     <string name="factory_inbox_row_answered_no_place">%1$s %2$s ago</string>
+
     <string name="factory_inbox_share">Share</string>
+
     <string name="factory_inbox_show_more">Show More</string>
+
     <string name="factory_inbox_someone">Someone</string>
+
     <string name="factory_inbox_stale">This page could not refresh and may be out of date</string>
+
     <string name="factory_inbox_status_by_person">by %1$s</string>
+
     <string name="factory_inbox_status_by_you">by you</string>
+
     <string name="factory_inbox_status_person_approved">%1$s approved</string>
+
     <string name="factory_inbox_status_sent_back">Sent back to %1$s</string>
+
     <string name="factory_inbox_status_separator"> · </string>
+
     <string name="factory_inbox_status_skipped_count">%1$d of %2$d skipped</string>
+
     <string name="factory_inbox_status_you_approved">You approved</string>
+
     <string name="factory_inbox_strip_place">%1$s · step %2$d of %3$d</string>
+
     <string name="factory_inbox_strip_step">Step %1$d of %2$d, %3$s</string>
+
     <string name="factory_inbox_tab_reviewers">Reviewers</string>
+
     <string name="factory_inbox_taking_over">%1$s is taking it over in a task</string>
+
     <string name="factory_inbox_title">Factory Inbox</string>
+
     <string name="factory_inbox_title_lines_heading">Message Title</string>
+
     <string name="factory_inbox_title_lines_one">1 Line</string>
+
     <string name="factory_inbox_title_lines_two">2 Lines</string>
+
     <string name="factory_inbox_unread">Unread</string>
+
     <string name="factory_inbox_waiting_for">Waiting for %1$s</string>
+
     <string name="factory_inbox_waiting_for_reviewers">Waiting for its reviewers</string>
+
     <string name="factory_inbox_work_hint">Write the result</string>
+
     <string name="factory_inbox_work_send">Send Answer</string>
+
     <string name="factory_inbox_you">(You)</string>
+
     <string name="feedback_cancel">Cancel</string>
+
     <string name="feedback_comment_hint">What happened?</string>
+
     <string name="feedback_debug_info">Debug info</string>
+
     <string name="feedback_discard">Discard</string>
+
     <string name="feedback_discard_message">Your comment hasn\'t been sent.</string>
+
     <string name="feedback_discard_title">Discard feedback?</string>
+
     <string name="feedback_issue_close">Close</string>
+
     <string name="feedback_issue_created">Created %1$s</string>
+
     <string name="feedback_issue_visibility">Only JetBrains employees and you can see the issue</string>
+
     <string name="feedback_keep_editing">Keep editing</string>
+
     <string name="feedback_open">Send feedback</string>
+
     <string name="feedback_open_issue">Open Issue</string>
+
     <string name="feedback_screenshot">Screenshot</string>
+
     <string name="feedback_send">Send</string>
+
     <string name="feedback_send_error">Couldn\'t send feedback</string>
+
     <string name="feedback_sending">Sending…</string>
+
     <string name="feedback_title">Feedback</string>
+
     <string name="feedback_try_again">Try again</string>
+
     <string name="file_browser_empty">Empty folder</string>
+
     <string name="file_browser_empty_message">This folder has no files</string>
+
     <string name="file_browser_loading_error">Couldn\'t load this folder</string>
+
     <string name="file_diff_header_moved_from">moved from</string>
+
     <string name="file_diff_header_moved_to">moved to</string>
+
     <string name="file_entry_binary_file">Binary file</string>
+
     <string name="file_entry_binary_file_message">This file has nothing to preview</string>
+
     <string name="file_entry_loading_error">Couldn\'t load this file</string>
+
     <string name="file_patch_body_binary_added">Binary file added</string>
+
     <string name="file_patch_body_binary_changed">Binary file changed</string>
+
     <string name="file_patch_body_binary_deleted">Binary file deleted</string>
+
     <string name="file_patch_body_binary_moved">Binary file moved</string>
+
     <string name="file_patch_body_unavailable">File content is unavailable</string>
+
     <string name="frame_rate_overlay_fps">%1$d FPS</string>
+
     <string name="frame_rate_overlay_measuring">Measuring…</string>
+
     <string name="gallery_account_avatar">Account Avatar</string>
+
     <string name="gallery_account_button">Account Button</string>
+
     <string name="gallery_attached_file">Attached file</string>
+
     <string name="gallery_avatars">Avatars</string>
+
     <string name="gallery_banner">Banner</string>
+
     <string name="gallery_banner_compact">Banner Compact</string>
+
     <string name="gallery_brand_styles">Brand Styles</string>
+
     <string name="gallery_button_group">Button Group</string>
+
     <string name="gallery_button_loading">Button Loading</string>
+
     <string name="gallery_button_sizes">Button Sizes</string>
+
     <string name="gallery_button_slots">Button Slots</string>
+
     <string name="gallery_buttons">Buttons</string>
+
     <string name="gallery_chat_input">Chat Input</string>
+
     <string name="gallery_checkbox">Checkbox</string>
+
     <string name="gallery_chips">Chips</string>
+
     <string name="gallery_dialog">Dialog</string>
+
     <string name="gallery_dropdown">Dropdown</string>
+
     <string name="gallery_empty_state">Empty State</string>
+
     <string name="gallery_icon_buttons">Icon Buttons</string>
+
     <string name="gallery_images">Images</string>
+
     <string name="gallery_menu">Menu</string>
+
     <string name="gallery_notification_permission">Notification Permission</string>
+
     <string name="gallery_offline">Offline Notice</string>
+
     <string name="gallery_open_counts_settings_menu">Open settings menu with counts and dots</string>
+
     <string name="gallery_open_empty_settings_menu">Open settings menu with an empty state</string>
+
     <string name="gallery_open_loading_settings_menu">Open settings menu while loading</string>
+
     <string name="gallery_open_placeholder_settings_menu">Open settings menu with a placeholder</string>
+
     <string name="gallery_open_reloading_settings_menu">Open settings menu that reloads rows after a pick</string>
+
     <string name="gallery_open_settings_menu">Open settings menu</string>
+
     <string name="gallery_page_header">Page Header</string>
+
     <string name="gallery_progress_ring">Progress Ring</string>
+
     <string name="gallery_queue_message_number">Queue Message Number</string>
+
     <string name="gallery_reasoning_rows">Reasoning rows</string>
+
     <string name="gallery_remote_host">Remote Host</string>
+
     <string name="gallery_request_subagent_tag">Request Subagent Tag</string>
+
     <string name="gallery_request_widget_surface">Request Widget Surface</string>
+
     <string name="gallery_search_field">Search field</string>
+
     <string name="gallery_settings_menu">Settings Menu</string>
+
     <string name="gallery_settings_section">Settings Section</string>
+
     <string name="gallery_sheet_title_bar">Sheet Title Bar</string>
+
     <string name="gallery_skeleton">Skeleton</string>
+
     <string name="gallery_snackbar">Snackbar</string>
+
     <string name="gallery_step_slider">Step slider</string>
+
     <string name="gallery_tab_bar">Tab Bar</string>
+
     <string name="gallery_task_list">Task List</string>
+
     <string name="gallery_text_input">Text Input</string>
+
     <string name="gallery_text_styles">Text Styles</string>
+
     <string name="gallery_tile_button">Tile Button</string>
+
     <string name="gallery_title">Gallery</string>
+
     <string name="gallery_toggle">Toggle</string>
+
     <string name="gallery_turn_changes_card">Turn changes card</string>
+
     <string name="gallery_user_card">User Card</string>
+
     <string name="gallery_warning_banner">Warning Banner</string>
+
     <string name="gallery_warning_button">Warning Button</string>
-    <string name="ij_air_agent_out_of_date">%1$s is out of date</string>
-    <string name="ij_air_agent_unavailable">Agent unavailable</string>
-    <string name="ij_air_agent_update_in_ide">Open Air in the IDE and update %1$s</string>
-    <string name="ij_air_agent_update_or_switch">Open Air in the IDE and update %1$s, or switch to another agent</string>
-    <string name="ij_air_async_task_output_empty">The task shows its output here when it writes some</string>
-    <string name="ij_air_async_task_output_empty_title">No output yet</string>
-    <string name="ij_air_async_task_output_unavailable">This task\'s output is no longer available</string>
-    <string name="ij_air_async_task_output_unavailable_title">Output unavailable</string>
-    <string name="ij_air_attention_notifications_channel_description">Alerts when an Air session on one of your machines needs you</string>
-    <string name="ij_air_attention_notifications_channel_name">Agent attention</string>
-    <string name="ij_air_chat_input_attachments_file_does_not_fit">%1$s doesn\'t fit in this message. Remove an attachment or send it in another message.</string>
-    <string name="ij_air_chat_input_attachments_file_empty">%1$s is empty, so it can\'t be attached</string>
-    <string name="ij_air_chat_input_attachments_image_does_not_fit">This image doesn\'t fit in this message. Remove an attachment or send it in another message.</string>
-    <string name="ij_air_chat_input_attachments_image_encoding_error">One image couldn\'t be prepared for sending</string>
-    <string name="ij_air_chat_input_attachments_image_read_error">One image couldn\'t be read, so it wasn\'t attached</string>
-    <string name="ij_air_configure_agent">Agent</string>
-    <string name="ij_air_configure_agents_failed">Couldn\'t load the agents</string>
-    <string name="ij_air_configure_loading_agents">Loading agents…</string>
-    <string name="ij_air_configure_no_agent_choice">No agent choice available</string>
-    <string name="ij_air_configure_no_options">The agent offers no options to change</string>
-    <string name="ij_air_configure_preparing_agent">Preparing the agent…</string>
-    <string name="ij_air_configure_refresh_agents">Refresh</string>
-    <string name="ij_air_configure_title">Configure</string>
-    <string name="ij_air_connecting_ide_cancel">Cancel</string>
-    <string name="ij_air_connecting_ide_title">Connecting to %1$s…</string>
-    <string name="ij_air_draft_attachments_lost">Some files or images of this draft could no longer be kept</string>
-    <string name="ij_air_draft_controls_retry">Try Again</string>
-    <string name="ij_air_file_cant_open">Can\'t open %1$s on the phone</string>
-    <string name="ij_air_file_cant_open_retry_text">It did not arrive in time</string>
-    <string name="ij_air_file_cant_open_text">The phone cannot show this kind of file</string>
-    <string name="ij_air_file_not_found">Can\'t find %1$s</string>
-    <string name="ij_air_file_not_found_text">It may have been moved or deleted on the host</string>
-    <string name="ij_air_file_outside_project_cancel">Cancel</string>
-    <string name="ij_air_file_outside_project_open">Open</string>
-    <string name="ij_air_file_outside_project_title">%1$s is not in this project. Open it anyway?</string>
-    <string name="ij_air_file_try_again">Try Again</string>
-    <string name="ij_air_ide_tree_connected">Connected</string>
-    <string name="ij_air_ide_tree_connecting">Connecting…</string>
-    <string name="ij_air_ide_tree_identity_changed">%1$s answered with a different identity key than the one this phone trusts. If it was reset, forget it and pair again.</string>
-    <string name="ij_air_ide_tree_identity_changed_title">Host identity changed</string>
-    <string name="ij_air_ide_tree_image_preparation_error">This image couldn\'t be prepared for sending</string>
-    <string name="ij_air_ide_tree_link_failed_title">Couldn\'t connect</string>
-    <string name="ij_air_ide_tree_no_projects">Open a project in %1$s to work with it from your phone</string>
-    <string name="ij_air_ide_tree_no_projects_title">No open projects</string>
-    <string name="ij_air_ide_tree_no_sessions_found">No sessions found</string>
-    <string name="ij_air_ide_tree_not_now">Not now</string>
-    <string name="ij_air_ide_tree_offline">Offline</string>
-    <string name="ij_air_ide_tree_pairing_rejected_title">Pairing rejected</string>
-    <string name="ij_air_ide_tree_search_hint">Search sessions</string>
-    <string name="ij_air_ide_tree_search_sessions">Search sessions</string>
-    <string name="ij_air_ide_tree_start_failed_ok">OK</string>
-    <string name="ij_air_ide_tree_start_failed_title">Couldn\'t start the session</string>
-    <string name="ij_air_ide_tree_try_again">Try Again</string>
-    <string name="ij_air_ide_tree_unregistered">This IDE is no longer registered for your account</string>
-    <string name="ij_air_ide_tree_unregistered_title">IDE not registered</string>
-    <string name="ij_air_ide_tree_update">Update</string>
-    <string name="ij_air_image_not_an_image">%1$s is not an image</string>
-    <string name="ij_air_image_not_resolved">The IDE did not find %1$s</string>
-    <string name="ij_air_last_seen_now">just now</string>
-    <string name="ij_air_machine_hint_os_linux">Linux</string>
-    <string name="ij_air_machine_hint_os_macos">macOS</string>
-    <string name="ij_air_machine_hint_os_windows">Windows</string>
-    <string name="ij_air_machine_hint_separator">·</string>
-    <string name="ij_air_machines_loading">Looking for your agent hosts…</string>
-    <string name="ij_air_machines_loading_error">Check your internet connection</string>
-    <string name="ij_air_manage_hosts_add">Add Remote</string>
-    <string name="ij_air_manage_hosts_cancel">Cancel</string>
-    <string name="ij_air_manage_hosts_disconnected">%1$s disconnected</string>
-    <string name="ij_air_manage_hosts_empty_text">Pair a JetBrains IDE to control it from this phone</string>
-    <string name="ij_air_manage_hosts_empty_title">No paired remotes</string>
-    <string name="ij_air_manage_hosts_forget">Forget</string>
-    <string name="ij_air_manage_hosts_forget_host">Forget Host</string>
-    <string name="ij_air_manage_hosts_forget_message">%1$s and its IDEs will disconnect until you pair again with a new code</string>
-    <string name="ij_air_manage_hosts_forget_title">Forget host</string>
-    <string name="ij_air_manage_hosts_loading_error_title">Couldn\'t load your agent hosts</string>
-    <string name="ij_air_manage_hosts_newer_format">To manage your paired hosts, update Air on this phone to the latest version</string>
-    <string name="ij_air_manage_hosts_paired_on">Paired on %1$s</string>
-    <string name="ij_air_manage_hosts_reset">Reset Pairings</string>
-    <string name="ij_air_manage_hosts_reset_confirm">Reset</string>
-    <string name="ij_air_manage_hosts_reset_message">This removes every paired host from this phone. You’ll need a new pairing code for each host.</string>
-    <string name="ij_air_manage_hosts_reset_title">Reset all pairings?</string>
-    <string name="ij_air_manage_hosts_reset_trusted_devices">Reset Trusted Devices</string>
-    <string name="ij_air_manage_hosts_this_machine">This machine</string>
-    <string name="ij_air_manage_hosts_title">Manage Hosts</string>
-    <string name="ij_air_manage_hosts_unreadable">Resetting removes all paired hosts from this phone. Pair each host again to open its sessions.</string>
-    <string name="ij_air_manage_hosts_unreadable_title">Couldn\'t read your paired devices</string>
-    <string name="ij_air_named_agent_unavailable">%1$s is unavailable</string>
-    <string name="ij_air_offline_collapsed">Collapsed</string>
-    <string name="ij_air_offline_expanded">Expanded</string>
-    <string name="ij_air_offline_ide_description">Make sure that the desktop app is open and that %1$s setting is checked, then try again</string>
-    <string name="ij_air_offline_ide_retrying">Retrying…</string>
-    <string name="ij_air_offline_ide_title">%1$s is offline</string>
-    <string name="ij_air_offline_ide_try_again">Try Again</string>
-    <string name="ij_air_open_project_empty">No projects to open. Recent projects you trusted in the IDE show up here when they\'re closed.</string>
-    <string name="ij_air_open_project_failed_title">Couldn\'t open the project</string>
-    <string name="ij_air_open_project_link">Open a project</string>
-    <string name="ij_air_open_project_title">Open project</string>
-    <string name="ij_air_other_agents">Other agents</string>
-    <string name="ij_air_pair_ide_allow_remote_connections">Allow remote connections</string>
-    <string name="ij_air_pair_ide_jetbrains_account">JetBrains account</string>
-    <string name="ij_air_pair_ide_no_hosts">No hosts available</string>
-    <string name="ij_air_pair_ide_offline_footer">An offline IDE can be paired once it is running with Allow remote connections on</string>
-    <string name="ij_air_pair_ide_refresh">Refresh</string>
-    <string name="ij_air_pair_ide_settings_instruction">In the IDE, go to Settings &gt; AI &gt; Air &gt; Remote Control, and check </string>
-    <string name="ij_air_pair_ide_setup_heading">Set Up Remote in IDE</string>
-    <string name="ij_air_pair_ide_sign_in_instruction">Sign in to any JetBrains IDE with your </string>
-    <string name="ij_air_pair_ide_title">JetBrains IDEs</string>
-    <string name="ij_air_pairing_code_expiry">Pairing code will expire in %1$s</string>
-    <string name="ij_air_pairing_description">Check that the IDE shows the same code, and approve from desktop</string>
-    <string name="ij_air_pairing_expiry_minutes">%1$dm</string>
-    <string name="ij_air_pairing_expiry_minutes_seconds">%1$dm %2$ds</string>
-    <string name="ij_air_pairing_expiry_seconds">%1$ds</string>
-    <string name="ij_air_pairing_failed_title">Couldn\'t pair</string>
-    <string name="ij_air_pairing_failed_try_again">Try Again</string>
-    <string name="ij_air_pairing_fallback_host_name">Agent host</string>
-    <string name="ij_air_pairing_pair_with">Pair with %1$s</string>
-    <string name="ij_air_pairing_rejected_description">The host rejected this phone</string>
-    <string name="ij_air_pairing_rejected_title">Pairing rejected</string>
-    <string name="ij_air_pairing_timed_out_description">The host did not approve this phone in time</string>
-    <string name="ij_air_pairing_timed_out_title">Pairing timed out</string>
-    <string name="ij_air_pairing_title">Pairing Code</string>
-    <string name="ij_air_pairing_try_again">Try Again</string>
-    <string name="ij_air_pending_thumbnails_attached_image">Attached image</string>
-    <string name="ij_air_pending_thumbnails_image">Image</string>
-    <string name="ij_air_projects_no_matches">No matching projects</string>
-    <string name="ij_air_projects_no_projects">No open projects</string>
-    <string name="ij_air_projects_open_project">Open project</string>
-    <string name="ij_air_projects_search_hint">Search projects</string>
-    <string name="ij_air_projects_title">Projects</string>
-    <string name="ij_air_question_unsupported_form">This form needs an answer the app cannot collect. Answer it in %1$s, or skip it.</string>
-    <string name="ij_air_queue_sheet_edit_all">Edit All</string>
-    <string name="ij_air_queue_sheet_paused">The queue is paused in %1$s.</string>
-    <string name="ij_air_queue_sheet_paused_disconnected">Paused because the agent disconnected</string>
-    <string name="ij_air_queue_sheet_paused_interrupted">Waiting because the last turn did not finish. The queue continues after the next finished turn.</string>
-    <string name="ij_air_queue_sheet_paused_refused">Paused because the IDE could not send the next message</string>
-    <string name="ij_air_queue_sheet_resume">Resume Queue</string>
-    <string name="ij_air_queue_sheet_steering">Steering: %1$s</string>
-    <string name="ij_air_queue_sheet_steering_caption">It goes to the agent during its turn.</string>
-    <string name="ij_air_queue_sheet_title_paused">Queue Paused</string>
-    <string name="ij_air_selected_agent">Selected agent</string>
-    <string name="ij_air_session_attach_failed_title">Couldn\'t open the session</string>
-    <string name="ij_air_session_list_options_changes">Changes</string>
-    <string name="ij_air_session_list_options_cost">Cost</string>
-    <string name="ij_air_session_list_options_filter_sessions">Filter Sessions</string>
-    <string name="ij_air_session_list_options_group_by">Group By</string>
-    <string name="ij_air_session_list_options_session_noun">session</string>
-    <string name="ij_air_session_list_options_sessions_visible">Sessions Visible</string>
-    <string name="ij_air_session_list_options_show">Show</string>
-    <string name="ij_air_session_list_options_statuses">Statuses</string>
-    <string name="ij_air_session_list_options_time">Time</string>
-    <string name="ij_air_session_list_options_title">Customize Session List</string>
-    <string name="ij_air_session_message_hint">Message agent…</string>
-    <string name="ij_air_session_message_hint_working">Draft your next message while the agent is working</string>
-    <string name="ij_air_session_untitled">Untitled session</string>
-    <string name="ij_air_session_usage_context">Context %1$d%% used</string>
-    <string name="ij_air_session_usage_context_and_cost">Context %1$d%% used, cost %2$s</string>
-    <string name="ij_air_session_usage_cost">Cost %1$s</string>
-    <string name="ij_air_session_waiting_for_async_tasks">Waiting for asynchronous tasks…</string>
-    <string name="ij_air_subagent_chat_read_only_notice">Subagent of %1$s · read-only</string>
-    <string name="ij_air_subagent_chat_unavailable">This subagent is no longer available</string>
-    <string name="ij_air_subagent_chat_unavailable_title">Subagent unavailable</string>
-    <string name="ij_air_subagent_chat_unnamed_subagent">Subagent</string>
-    <string name="ij_air_subagents_finished_heading">Finished (%1$d)</string>
-    <string name="ij_air_subagents_running_heading">Running</string>
-    <string name="ij_air_switch_agent">Switch Agent</string>
-    <string name="ij_air_update_app">Update App</string>
-    <string name="ij_air_update_app_required_title">Update required</string>
-    <string name="ij_air_update_available_title">Update available</string>
-    <string name="ij_air_update_both_required_title">Updates required</string>
-    <string name="ij_air_update_ide_required_title">IDE update required</string>
-    <string name="image_display_error">Couldn\'t display image</string>
-    <string name="image_markup_editor_add_label">Add label</string>
-    <string name="image_markup_editor_cancel">Cancel</string>
-    <string name="image_markup_editor_crop_tool">Crop</string>
-    <string name="image_markup_editor_dictate_label">Dictate a label</string>
-    <string name="image_markup_editor_discard_label">Discard label</string>
-    <string name="image_markup_editor_done">Done</string>
-    <string name="image_markup_editor_draw_on_image">Draw on image</string>
-    <string name="image_markup_editor_label_hint">Label text</string>
-    <string name="image_markup_editor_preparing_image">Preparing image…</string>
-    <string name="image_markup_editor_text_tool">Text</string>
-    <string name="image_markup_editor_undo">Undo</string>
-    <string name="image_viewer_back">Back</string>
-    <string name="in_progress">In progress</string>
-    <string name="indeterminate">Partially checked</string>
-    <string name="kit_banner_delete_task_message">This permanently removes the task and its history</string>
-    <string name="kit_banner_pair_message">Pair your phone to work on tasks remotely</string>
-    <string name="kit_banner_remove_pairing_message">Remove the saved pairing before connecting again</string>
-    <string name="kit_banner_update_message">Update Air to get the latest improvements</string>
-    <string name="kit_banner_warning">Warning</string>
-    <string name="kit_banner_warning_message">Open Air in the IDE and update Codex, or switch to another agent</string>
-    <string name="kit_banner_warning_retry">Try Again</string>
-    <string name="kit_banner_warning_switch">Switch Agent</string>
-    <string name="kit_banner_warning_title">Codex is out of date</string>
-    <string name="kit_button_disabled">Disabled</string>
-    <string name="kit_button_label">Button</string>
-    <string name="kit_button_loading">Loading</string>
-    <string name="kit_button_normal">Normal</string>
-    <string name="kit_button_pressed">Pressed</string>
-    <string name="kitchen_sink_acp_logs_bytes">%1$d B</string>
-    <string name="kitchen_sink_acp_logs_clear">Clear</string>
-    <string name="kitchen_sink_acp_logs_empty">No captured sessions yet. Open a session to record its ACP traffic, then come back here to share it.</string>
-    <string name="kitchen_sink_acp_logs_heading">ACP session logs</string>
-    <string name="kitchen_sink_acp_logs_kilobytes">%1$d KB</string>
-    <string name="kitchen_sink_acp_logs_megabytes">%1$s MB</string>
-    <string name="kitchen_sink_acp_logs_share">Share</string>
-    <string name="kitchen_sink_acp_logs_share_all">Share all</string>
-    <string name="kitchen_sink_analytics_analytics_id">Analytics id</string>
-    <string name="kitchen_sink_analytics_copy_description">Copy %1$s</string>
-    <string name="kitchen_sink_analytics_description">Sends %1$s and waits for the server\'s answer. Find it in Amplitude\'s User Look-Up by the device id.</string>
-    <string name="kitchen_sink_analytics_device_id">Device id</string>
-    <string name="kitchen_sink_analytics_heading">Analytics</string>
-    <string name="kitchen_sink_analytics_identity">%1$s: %2$s</string>
-    <string name="kitchen_sink_analytics_inactive">No Amplitude sink is active. Collection may be disabled for this environment, or the build may be missing AMPLITUDE_API_KEY.</string>
-    <string name="kitchen_sink_analytics_none">none</string>
-    <string name="kitchen_sink_analytics_send_event">Send test event</string>
-    <string name="kitchen_sink_analytics_timeout">No answer in %1$d s. The SDK keeps retrying quietly: offline, or the server is failing.</string>
-    <string name="kitchen_sink_analytics_user_id">User id</string>
-    <string name="kitchen_sink_animation_speed">Bottom sheet anim speed</string>
-    <string name="kitchen_sink_animation_speed_duration">%1$d ms</string>
-    <string name="kitchen_sink_animation_speed_fast">Fast (%1$d ms)</string>
-    <string name="kitchen_sink_animation_speed_label">Bottom sheet anim speed:</string>
-    <string name="kitchen_sink_animation_speed_normal">Normal (%1$d ms)</string>
-    <string name="kitchen_sink_animation_speed_slow">Slow (%1$d ms)</string>
-    <string name="kitchen_sink_app_logs_clear">Clear</string>
-    <string name="kitchen_sink_app_logs_empty">No logs captured yet.</string>
-    <string name="kitchen_sink_app_logs_heading">App logs</string>
-    <string name="kitchen_sink_app_logs_search_hint">Search logs…</string>
-    <string name="kitchen_sink_app_logs_toggle_severity_colors">Toggle severity colors</string>
-    <string name="kitchen_sink_app_logs_toggle_tag">Toggle tag</string>
-    <string name="kitchen_sink_app_logs_toggle_time">Toggle time</string>
-    <string name="kitchen_sink_app_logs_view_all">View all %1$d</string>
-    <string name="kitchen_sink_component_gallery">Component gallery</string>
-    <string name="kitchen_sink_crash_app">Crash app with a test message</string>
-    <string name="kitchen_sink_crash_reporting_heading">Crash reporting</string>
-    <string name="kitchen_sink_crossfade_animation">Cross-fade</string>
-    <string name="kitchen_sink_design_system_heading">Design system</string>
-    <string name="kitchen_sink_factory_inbox_heading">Factory Inbox</string>
-    <string name="kitchen_sink_factory_inbox_widgets">Widget states</string>
-    <string name="kitchen_sink_features_heading">Features</string>
-    <string name="kitchen_sink_frame_rate_heading">Frame rate</string>
-    <string name="kitchen_sink_lobby_override_heading">Lobby override</string>
-    <string name="kitchen_sink_no_animation">No content animation</string>
-    <string name="kitchen_sink_platform_unavailable">Not captured on this platform.</string>
-    <string name="kitchen_sink_sessions_in_task">New session in a task</string>
-    <string name="kitchen_sink_sheet_animations_heading">Bottom sheet animations</string>
-    <string name="kitchen_sink_show_fps">Show FPS overlay</string>
-    <string name="kitchen_sink_slide_animation">Slide</string>
-    <string name="kitchen_sink_title">Kitchen Sink</string>
-    <string name="login_browser_store_unavailable">Open your app store and install or update Chrome, then try again.</string>
-    <string name="login_browser_unavailable_cancel">Cancel</string>
-    <string name="login_browser_unavailable_get_chrome">Get Chrome</string>
-    <string name="login_browser_unavailable_message">Install or update Chrome, then return to TNT and try signing in again.</string>
-    <string name="login_browser_unavailable_title">Update your browser to sign in</string>
-    <string name="login_legal">By continuing, you agree to %1$s. TNT will process personal data according to %2$s.</string>
-    <string name="login_legal_privacy">TNT Privacy Notice</string>
-    <string name="login_legal_terms">TNT AI Platform Terms</string>
-    <string name="login_log_in">Log In</string>
-    <string name="login_select_environment">Select environment</string>
-    <string name="login_environment_production">Production</string>
-    <string name="login_environment_staging">Staging</string>
-    <string name="login_environment_preproduction">Pre-production</string>
-    <string name="login_social_or">or continue with</string>
-    <string name="login_social_github">GitHub</string>
-    <string name="login_social_google">Google</string>
-    <string name="login_social_wechat">WeChat</string>
-    <string name="login_social_unavailable">%1$s sign-in is not connected yet</string>
-    <string name="login_session_not_saved">Air couldn\'t save your session on this device. Log in again.</string>
-    <string name="login_subtitle">Steer your agents from anywhere.\nCloud agents and IDE sessions,\nright from your phone.</string>
-    <string name="login_welcome_title">Welcome to TNT</string>
-    <string name="markdown_code_fence_copied">Copied</string>
-    <string name="markdown_code_fence_copy">Copy</string>
-    <string name="markdown_image_retry">Try Again</string>
-    <string name="multi_file_patch_empty">No changes</string>
-    <string name="multi_file_patch_empty_message">There are no changed files here</string>
-    <string name="multi_file_patch_top_bar_close_changes">Close changes</string>
-    <string name="multi_file_patch_top_bar_show_changed_files">Show changed files</string>
-    <string name="multi_file_patch_top_bar_show_commits">Show commits</string>
-    <string name="multi_file_patch_tree_back_to_diff">Back to diff</string>
-    <string name="multi_file_patch_tree_title">Changed files</string>
-    <string name="not_selected">Not selected</string>
-    <string name="notification_permission_banner_cancel">Cancel</string>
-    <string name="notification_permission_banner_subtitle">Get notified when task is ready, requires your input, and more</string>
-    <string name="notification_permission_banner_title">Let Air notify you when task is ready</string>
-    <string name="notification_permission_banner_turn_on">Turn On</string>
-    <string name="notification_settings_agent_failed">Agent failed</string>
-    <string name="notification_settings_agent_failed_description">Get notified when the agent failed to continue the work on the task</string>
-    <string name="notification_settings_agent_finished">Agent finished</string>
-    <string name="notification_settings_agent_finished_description">Get notified when the agent finished working on the task</string>
-    <string name="notification_settings_approval_needed">Approval needed</string>
-    <string name="notification_settings_approval_needed_description">Get notified when the agent needs your approval for a tool call or command</string>
-    <string name="notification_settings_disabled_text">You will not get notifications until you turn them on in OS settings</string>
-    <string name="notification_settings_disabled_title">Notifications are disabled</string>
-    <string name="notification_settings_enable">Enable Notifications</string>
-    <string name="notification_settings_input_required">Input required</string>
-    <string name="notification_settings_input_required_description">Get notified when the agent needs your input to continue</string>
-    <string name="notification_settings_title">Notifications</string>
-    <string name="offline_banner_description">Please check your internet connection</string>
-    <string name="offline_banner_title">You’re offline.</string>
-    <string name="offline_placeholder_message">Check your internet connection and try again</string>
-    <string name="offline_placeholder_title">You’re offline</string>
-    <string name="offline_try_again">Try Again</string>
-    <string name="org_picker_loading_error">Couldn\'t load your organizations</string>
-    <string name="org_picker_title">Choose Organization</string>
-    <string name="org_picker_try_again">Try Again</string>
-    <string name="other_detail_no_output">No output captured.</string>
-    <string name="other_detail_output_not_loaded">Output not loaded.</string>
-    <string name="other_detail_result">Result</string>
-    <string name="other_detail_terminal_reference">[terminal %1$s]</string>
-    <string name="page_header_back">Back</string>
-    <string name="permission_card_answered">Answered: %1$s</string>
-    <string name="permission_card_changes_unavailable">Changes not available.</string>
-    <string name="permission_card_edit_file">Edit %1$s</string>
-    <string name="permission_card_show_all_changes">Show all changes</string>
-    <string name="personal_workspace_title">%1$s (Personal)</string>
-    <string name="placeholder_row_newer_version_required">This item requires a newer app version</string>
-    <string name="placeholder_row_update_description">Update Air Mobile to see it.</string>
-    <string name="plan_approval_close">Close</string>
-    <string name="plan_row_show_plan">Show plan</string>
-    <string name="plan_row_step_done">%1$s, done</string>
-    <string name="plan_row_step_not_done">%1$s, not done</string>
-    <string name="plan_row_title">Plan</string>
-    <string name="progress_ring_lab_absent">Absent</string>
-    <string name="progress_ring_lab_avatar_quota">Avatar quota</string>
-    <string name="progress_ring_lab_failed">Failed</string>
-    <string name="progress_ring_lab_indeterminate">indeterminate</string>
-    <string name="progress_ring_lab_loading">Loading</string>
-    <string name="progress_ring_lab_percentage">%1$d%%</string>
-    <string name="progress_ring_lab_progress_ring">AirProgressRing</string>
-    <string name="progress_ring_lab_quota_absent">absent</string>
-    <string name="progress_ring_lab_quota_failed">failed</string>
-    <string name="progress_ring_lab_quota_loading">loading</string>
-    <string name="progress_ring_lab_quota_used">%1$d%% used</string>
-    <string name="progress_ring_lab_settled_states">Settled states</string>
-    <string name="progress_ring_lab_settled_states_description">the kit\'s own preview</string>
-    <string name="progress_ring_lab_spin">Spin</string>
-    <string name="provider_connection_account">Account</string>
-    <string name="provider_connection_disconnect">Disconnect</string>
-    <string name="provider_connection_disconnect_cancel">Cancel</string>
-    <string name="provider_connection_disconnect_failed">Couldn\'t disconnect. Try again.</string>
-    <string name="provider_connection_disconnect_message">The %1$s account %2$s will be disconnected and its repositories will no longer be available to agents.</string>
-    <string name="provider_connection_disconnect_title">Disconnect %1$s</string>
-    <string name="provider_connection_groups">Groups</string>
-    <string name="provider_connection_manage_access">Manage Access</string>
-    <string name="provider_connection_no_access">It cannot reach any repositories yet.</string>
-    <string name="provider_connection_orgs">Orgs</string>
-    <string name="provider_connection_server">Server</string>
-    <string name="pull_request_button_closed">Closed pull request</string>
-    <string name="pull_request_button_create">Create pull request</string>
-    <string name="pull_request_button_merged">Merged pull request</string>
-    <string name="pull_request_button_open">Open pull request</string>
-    <string name="question_widget_more">More answers</string>
-    <string name="questions_row_cancelled">Cancelled</string>
-    <string name="questions_row_note">Note</string>
-    <string name="questions_row_show_answers">Show answers</string>
-    <string name="questions_row_title">Question</string>
-    <string name="questions_row_title_with_message">Question %1$s</string>
-    <string name="read_detail_agent_view_notice">Shown as the agent read it — not loaded from the repository.</string>
-    <string name="read_detail_file_not_found">File not found.</string>
-    <string name="read_detail_file_system_unavailable">File system not available for this session.</string>
-    <string name="read_detail_partial_agent_view_notice">Shown as the agent read it — may be partial or reformatted, not the file on disk.</string>
-    <string name="read_detail_unresolved_path">Couldn\'t resolve repo path.</string>
-    <string name="reasoning_row_collapsed">Collapsed</string>
-    <string name="reasoning_row_expanded">Expanded</string>
-    <string name="remote_permission_command_caption">Run command?</string>
-    <string name="remote_permission_edit_caption">Make edits?</string>
-    <string name="remote_permission_host_only">Answer this request in %1$s.</string>
-    <string name="remote_permission_mcp_caption">Run MCP tool?</string>
-    <string name="remote_permission_mcp_subject">Run MCP %1$s</string>
-    <string name="remote_permission_more">Show More</string>
-    <string name="remote_permission_plan">Approve plan</string>
-    <string name="remote_permission_plan_ready">Ready to code?</string>
-    <string name="remote_permission_read_file">Read %1$s</string>
-    <string name="remote_permission_requested">Permission requested</string>
-    <string name="remote_permission_tool_input">Tool input</string>
-    <string name="remote_question_answer_hint">Type your answer</string>
-    <string name="remote_question_collapse">Collapse form</string>
-    <string name="remote_question_expand">Expand form</string>
-    <string name="remote_question_next">Next question</string>
-    <string name="remote_question_note_hint">(Optional) Add a note</string>
-    <string name="remote_question_previous">Previous question</string>
-    <string name="remote_question_sending">Sending…</string>
-    <string name="remote_question_skip_requested">Skip requested</string>
-    <string name="remote_question_skipping">Skipping…</string>
-    <string name="remote_question_submitting">Submitting…</string>
-    <string name="remote_question_unsupported_step_last">Air Mobile cannot display this question. You can submit your other answers.</string>
-    <string name="remote_question_unsupported_step_next">Air Mobile cannot display this question. You can continue to the next question.</string>
-    <string name="remote_question_use_off">Use Off</string>
-    <string name="rename_session_dialog_name_hint">New session name</string>
-    <string name="rename_session_dialog_title">Rename Session</string>
-    <string name="rename_task_dialog_cancel">Cancel</string>
-    <string name="rename_task_dialog_confirm">Rename</string>
-    <string name="rename_task_dialog_name_hint">Task name</string>
-    <string name="repo_branch_pill_change_branch">Change branch</string>
-    <string name="repo_branch_pill_loading">Loading branches…</string>
-    <string name="repo_gallery_all_repositories">All Repos</string>
-    <string name="reported_session_changes_notice">Reported by the agent — no mirror to diff against</string>
-    <string name="repository_commits_empty">No commits yet</string>
-    <string name="repository_commits_empty_message">Commits show up here after the first one</string>
-    <string name="repository_commits_load_more_error">Couldn\'t load more — tap to retry</string>
-    <string name="repository_commits_loading_error">Couldn\'t load commits</string>
-    <string name="repository_commits_tab">Commits</string>
-    <string name="repository_files_loading_error">Couldn\'t load repository files</string>
-    <string name="repository_files_tab">Files</string>
-    <string name="repository_not_mirrored_fetch">Fetch Repository</string>
-    <string name="repository_not_mirrored_message">Fetch it to see its files and commits</string>
-    <string name="repository_not_mirrored_title">Repository not mirrored yet</string>
-    <string name="repository_state_try_again">Try Again</string>
-    <string name="repository_tasks_tab">Tasks</string>
-    <string name="request_subagent_tag_attribution">From %1$s</string>
-    <string name="scroll_to_bottom_button_latest">Latest</string>
-    <string name="selected">Selected</string>
-    <string name="send_feedback_attach">Attach screenshot and logs</string>
-    <string name="send_feedback_attach_readers">Only JetBrains employees can open them.</string>
-    <string name="send_feedback_attached">What\'s attached</string>
-    <string name="send_feedback_attached_files">The app and system logs of this launch, a screenshot of the screen you were on, and a device report: model, name and ID, your account and your paired machines</string>
-    <string name="send_feedback_attached_logs">The logs show app events and errors, and can name your repositories, branches, files, machines and IDEs</string>
-    <string name="send_feedback_attached_readers">Only JetBrains employees can open the files</string>
-    <string name="send_feedback_attached_title">What\'s Attached</string>
-    <string name="send_feedback_attached_tokens">Sign-in tokens are left out</string>
-    <string name="send_feedback_back">Back</string>
-    <string name="send_feedback_close">Close</string>
-    <string name="send_feedback_failure_offline">No internet connection. Connect to network to continue</string>
-    <string name="send_feedback_failure_rate_limited">Too many attempts. Please wait a few minutes and try again.</string>
-    <string name="send_feedback_failure_server">Something went wrong on our side. Please try again later</string>
-    <string name="send_feedback_hint">Is there anything you\'d like to share?</string>
-    <string name="send_feedback_host_sent">Thank you for your feedback. You help make TNT better!</string>
-    <string name="send_feedback_legal_contact">I agree that my name and email address may be used by JetBrains to contact regarding my feedback.</string>
-    <string name="send_feedback_legal_privacy_policy">JetBrains Privacy Policy</string>
-    <string name="send_feedback_legal_processing">I agree that JetBrains s.r.o. may process said data using %1$s for this purpose in accordance with the %2$s.</string>
-    <string name="send_feedback_legal_system_information">By submitting this form, I agree to share system information.</string>
-    <string name="send_feedback_legal_third_parties">third-party services</string>
-    <string name="send_feedback_send">Send</string>
-    <string name="send_feedback_sending">Sending…</string>
-    <string name="send_feedback_title">Send Feedback</string>
-    <string name="send_feedback_user_data">User &amp; device data</string>
-    <string name="send_feedback_user_data_app_version">App Version</string>
-    <string name="send_feedback_user_data_email">Email</string>
-    <string name="send_feedback_user_data_name">Name</string>
-    <string name="send_feedback_user_data_organization">Organization</string>
-    <string name="send_feedback_user_data_os_version">OS Version</string>
-    <string name="send_feedback_user_data_title">User &amp; Device Data</string>
-    <string name="session_add_to_queue">Add to Queue</string>
-    <string name="session_agent_stopped">Agent stopped</string>
-    <string name="session_artifacts_back_to_overview">Back to overview</string>
-    <string name="session_artifacts_title">Artifacts</string>
-    <string name="session_artifacts_unavailable_at_commit">Not available at this commit</string>
-    <string name="session_chat_input_upload_failed">This attachment was not uploaded</string>
-    <string name="session_checking_delivery">Checking delivery…</string>
-    <string name="session_continue_message">Air will send the queued replies without sending the earlier message again</string>
-    <string name="session_continue_title">Resume queue?</string>
-    <string name="session_delete_unconfirmed_message">This message may already have been sent. Delete removes it only from this phone. Any waiting messages can then send.</string>
-    <string name="session_delivery_still_unconfirmed">Delivery is still not confirmed</string>
-    <string name="session_history_empty_aborted_title">Session aborted</string>
-    <string name="session_history_empty_archived_title">Session archived</string>
-    <string name="session_history_empty_failed_title">Session failed</string>
-    <string name="session_history_empty_title">No session history yet</string>
-    <string name="session_history_error">Couldn\'t load the latest updates</string>
-    <string name="session_image_read_error">One image couldn\'t be read</string>
+
+    <string name="agent_out_of_date">%1$s is out of date</string>
+
+    <string name="agent_unavailable">Agent unavailable</string>
+
+    <string name="agent_update_in_ide">Open TNT in the IDE and update %1$s</string>
+
+    <string name="agent_update_or_switch">Open TNT in the IDE and update %1$s, or switch to another agent</string>
+
+    <string name="async_task_output_empty">The task shows its output here when it writes some</string>
+
+    <string name="async_task_output_empty_title">No output yet</string>
+
+    <string name="async_task_output_unavailable">This task\'s output is no longer available</string>
+
+    <string name="async_task_output_unavailable_title">Output unavailable</string>
+
+    <string name="attention_notifications_channel_description">Alerts when an TNT session on one of your machines needs you</string>
+
+    <string name="attention_notifications_channel_name">Agent attention</string>
+
+    <string name="chat_input_attachments_file_does_not_fit">%1$s doesn\'t fit in this message. Remove an attachment or send it in another message.</string>
+
+    <string name="chat_input_attachments_file_empty">%1$s is empty, so it can\'t be attached</string>
+
+    <string name="chat_input_attachments_image_does_not_fit">This image doesn\'t fit in this message. Remove an attachment or send it in another message.</string>
+
+    <string name="chat_input_attachments_image_encoding_error">One image couldn\'t be prepared for sending</string>
+
+    <string name="chat_input_attachments_image_read_error">One image couldn\'t be read, so it wasn\'t attached</string>
+
+    <string name="configure_agent">Agent</string>
+
+    <string name="configure_agents_failed">Couldn\'t load the agents</string>
+
+    <string name="configure_loading_agents">Loading agents…</string>
+
+    <string name="configure_no_agent_choice">No agent choice available</string>
+
+    <string name="configure_no_options">The agent offers no options to change</string>
+
+    <string name="configure_preparing_agent">Preparing the agent…</string>
+
+    <string name="configure_refresh_agents">Refresh</string>
+
+    <string name="configure_title">Configure</string>
+
+    <string name="connecting_ide_cancel">Cancel</string>
+
+    <string name="connecting_ide_title">Connecting to %1$s…</string>
+
+    <string name="draft_attachments_lost">Some files or images of this draft could no longer be kept</string>
+
+    <string name="draft_controls_retry">Try Again</string>
+
+    <string name="file_cant_open">Can\'t open %1$s on the phone</string>
+
+    <string name="file_cant_open_retry_text">It did not arrive in time</string>
+
+    <string name="file_cant_open_text">The phone cannot show this kind of file</string>
+
+    <string name="file_not_found">Can\'t find %1$s</string>
+
+    <string name="file_not_found_text">It may have been moved or deleted on the host</string>
+
+    <string name="file_outside_project_cancel">Cancel</string>
+
+    <string name="file_outside_project_open">Open</string>
+
+    <string name="file_outside_project_title">%1$s is not in this project. Open it anyway?</string>
+
+    <string name="file_try_again">Try Again</string>
+
+    <string name="ide_tree_connected">Connected</string>
+
+    <string name="ide_tree_connecting">Connecting…</string>
+
+    <string name="ide_tree_identity_changed">%1$s answered with a different identity key than the one this phone trusts. If it was reset, forget it and pair again.</string>
+
+    <string name="ide_tree_identity_changed_title">Host identity changed</string>
+
+    <string name="ide_tree_image_preparation_error">This image couldn\'t be prepared for sending</string>
+
+    <string name="ide_tree_link_failed_title">Couldn\'t connect</string>
+
+    <string name="ide_tree_no_projects">Open a project in %1$s to work with it from your phone</string>
+
+    <string name="ide_tree_no_projects_title">No open projects</string>
+
+    <string name="ide_tree_no_sessions_found">No sessions found</string>
+
+    <string name="ide_tree_not_now">Not now</string>
+
+    <string name="ide_tree_offline">Offline</string>
+
+    <string name="ide_tree_pairing_rejected_title">Pairing rejected</string>
+
+    <string name="ide_tree_search_hint">Search sessions</string>
+
+    <string name="ide_tree_search_sessions">Search sessions</string>
+
+    <string name="ide_tree_start_failed_ok">OK</string>
+
+    <string name="ide_tree_start_failed_title">Couldn\'t start the session</string>
+
+    <string name="ide_tree_try_again">Try Again</string>
+
+    <string name="ide_tree_unregistered">This IDE is no longer registered for your account</string>
+
+    <string name="ide_tree_unregistered_title">IDE not registered</string>
+
+    <string name="ide_tree_update">Update</string>
+
+    <string name="image_not_an_image">%1$s is not an image</string>
+
+    <string name="image_not_resolved">The IDE did not find %1$s</string>
+
+    <string name="last_seen_now">just now</string>
+
+    <string name="machine_hint_os_linux">Linux</string>
+
+    <string name="machine_hint_os_macos">macOS</string>
+
+    <string name="machine_hint_os_windows">Windows</string>
+
+    <string name="machine_hint_separator">·</string>
+
+    <string name="machines_loading">Looking for your agent hosts…</string>
+
+    <string name="machines_loading_error">Check your internet connection</string>
+
+    <string name="manage_hosts_add">Add Remote</string>
+
+    <string name="manage_hosts_cancel">Cancel</string>
+
+    <string name="manage_hosts_disconnected">%1$s disconnected</string>
+
+    <string name="manage_hosts_empty_text">Pair a TNT IDE to control it from this phone</string>
+
+    <string name="manage_hosts_empty_title">No paired remotes</string>
+
+    <string name="manage_hosts_forget">Forget</string>
+
+    <string name="manage_hosts_forget_host">Forget Host</string>
+
+    <string name="manage_hosts_forget_message">%1$s and its IDEs will disconnect until you pair again with a new code</string>
+
+    <string name="manage_hosts_forget_title">Forget host</string>
+
+    <string name="manage_hosts_loading_error_title">Couldn\'t load your agent hosts</string>
+
+    <string name="manage_hosts_newer_format">To manage your paired hosts, update TNT on this phone to the latest version</string>
+
+    <string name="manage_hosts_paired_on">Paired on %1$s</string>
+
+    <string name="manage_hosts_reset">Reset Pairings</string>
+
+    <string name="manage_hosts_reset_confirm">Reset</string>
+
+    <string name="manage_hosts_reset_message">This removes every paired host from this phone. You’ll need a new pairing code for each host.</string>
+
+    <string name="manage_hosts_reset_title">Reset all pairings?</string>
+
+    <string name="manage_hosts_reset_trusted_devices">Reset Trusted Devices</string>
+
+    <string name="manage_hosts_this_machine">This machine</string>
+
+    <string name="manage_hosts_title">Manage Hosts</string>
+
+    <string name="manage_hosts_unreadable">Resetting removes all paired hosts from this phone. Pair each host again to open its sessions.</string>
+
+    <string name="manage_hosts_unreadable_title">Couldn\'t read your paired devices</string>
+
+    <string name="named_agent_unavailable">%1$s is unavailable</string>
+
+    <string name="offline_collapsed">Collapsed</string>
+
+    <string name="offline_expanded">Expanded</string>
+
+    <string name="offline_ide_description">Make sure that the desktop app is open and that %1$s setting is checked, then try again</string>
+
+    <string name="offline_ide_retrying">Retrying…</string>
+
+    <string name="offline_ide_title">%1$s is offline</string>
+
+    <string name="offline_ide_try_again">Try Again</string>
+
+    <string name="open_project_empty">No projects to open. Recent projects you trusted in the IDE show up here when they\'re closed.</string>
+
+    <string name="open_project_failed_title">Couldn\'t open the project</string>
+
+    <string name="open_project_link">Open a project</string>
+
+    <string name="open_project_title">Open project</string>
+
+    <string name="other_agents">Other agents</string>
+
+    <string name="pair_ide_allow_remote_connections">Allow remote connections</string>
+
+    <string name="pair_ide_jetbrains_account">JetBrains account</string>
+
+    <string name="pair_ide_no_hosts">No hosts available</string>
+
+    <string name="pair_ide_offline_footer">An offline IDE can be paired once it is running with Allow remote connections on</string>
+
+    <string name="pair_ide_refresh">Refresh</string>
+
+    <string name="pair_ide_settings_instruction">In the IDE, go to Settings &gt; AI &gt; TNT &gt; Remote Control, and check </string>
+
+    <string name="pair_ide_setup_heading">Set Up Remote in IDE</string>
+
+    <string name="pair_ide_sign_in_instruction">Sign in to any JetBrains IDE with your </string>
+
+    <string name="pair_ide_title">JetBrains IDEs</string>
+
+    <string name="pairing_code_expiry">Pairing code will expire in %1$s</string>
+
+    <string name="pairing_description">Check that the IDE shows the same code, and approve from desktop</string>
+
+    <string name="pairing_expiry_minutes">%1$dm</string>
+
+    <string name="pairing_expiry_minutes_seconds">%1$dm %2$ds</string>
+
+    <string name="pairing_expiry_seconds">%1$ds</string>
+
+    <string name="pairing_failed_title">Couldn\'t pair</string>
+
+    <string name="pairing_failed_try_again">Try Again</string>
+
+    <string name="pairing_fallback_host_name">Agent host</string>
+
+    <string name="pairing_pair_with">Pair with %1$s</string>
+
+    <string name="pairing_rejected_description">The host rejected this phone</string>
+
+    <string name="pairing_rejected_title">Pairing rejected</string>
+
+    <string name="pairing_timed_out_description">The host did not approve this phone in time</string>
+
+    <string name="pairing_timed_out_title">Pairing timed out</string>
+
+    <string name="pairing_title">Pairing Code</string>
+
+    <string name="pairing_try_again">Try Again</string>
+
+    <string name="pending_thumbnails_attached_image">Attached image</string>
+
+    <string name="pending_thumbnails_image">Image</string>
+
+    <string name="projects_no_matches">No matching projects</string>
+
+    <string name="projects_no_projects">No open projects</string>
+
+    <string name="projects_open_project">Open project</string>
+
+    <string name="projects_search_hint">Search projects</string>
+
+    <string name="projects_title">Projects</string>
+
+    <string name="question_unsupported_form">This form needs an answer the app cannot collect. Answer it in %1$s, or skip it.</string>
+
+    <string name="queue_sheet_edit_all">Edit All</string>
+
+    <string name="queue_sheet_paused">The queue is paused in %1$s.</string>
+
+    <string name="queue_sheet_paused_disconnected">Paused because the agent disconnected</string>
+
+    <string name="queue_sheet_paused_interrupted">Waiting because the last turn did not finish. The queue continues after the next finished turn.</string>
+
+    <string name="queue_sheet_paused_refused">Paused because the IDE could not send the next message</string>
+
+    <string name="queue_sheet_resume">Resume Queue</string>
+
+    <string name="queue_sheet_steering">Steering: %1$s</string>
+
+    <string name="queue_sheet_steering_caption">It goes to the agent during its turn.</string>
+
+    <string name="queue_sheet_title_paused">Queue Paused</string>
+
+    <string name="selected_agent">Selected agent</string>
+
+    <string name="session_attach_failed_title">Couldn\'t open the session</string>
+
+    <string name="session_list_options_changes">Changes</string>
+
+    <string name="session_list_options_cost">Cost</string>
+
+    <string name="session_list_options_filter_sessions">Filter Sessions</string>
+
+    <string name="session_list_options_group_by">Group By</string>
+
+    <string name="session_list_options_session_noun">session</string>
+
+    <string name="session_list_options_sessions_visible">Sessions Visible</string>
+
+    <string name="session_list_options_show">Show</string>
+
+    <string name="session_list_options_statuses">Statuses</string>
+
+    <string name="session_list_options_time">Time</string>
+
+    <string name="session_list_options_title">Customize Session List</string>
+
     <string name="session_message_hint">Message agent…</string>
+
+    <string name="session_message_hint_working">Draft your next message while the agent is working</string>
+
+    <string name="session_untitled">Untitled session</string>
+
+    <string name="session_usage_context_used">Context %1$d%% used</string>
+
+    <string name="session_usage_context_and_cost">Context %1$d%% used, cost %2$s</string>
+
+    <string name="session_usage_cost_amount">Cost %1$s</string>
+
+    <string name="session_waiting_for_async_tasks">Waiting for asynchronous tasks…</string>
+
+    <string name="subagent_chat_read_only_notice">Subagent of %1$s · read-only</string>
+
+    <string name="subagent_chat_unavailable">This subagent is no longer available</string>
+
+    <string name="subagent_chat_unavailable_title">Subagent unavailable</string>
+
+    <string name="subagent_chat_unnamed_subagent">Subagent</string>
+
+    <string name="subagents_finished_heading">Finished (%1$d)</string>
+
+    <string name="subagents_running_heading">Running</string>
+
+    <string name="switch_agent">Switch Agent</string>
+
+    <string name="update_app">Update App</string>
+
+    <string name="update_app_required_title">Update required</string>
+
+    <string name="update_available_title">Update available</string>
+
+    <string name="update_both_required_title">Updates required</string>
+
+    <string name="update_ide_required_title">IDE update required</string>
+
+    <string name="image_display_error">Couldn\'t display image</string>
+
+    <string name="image_markup_editor_add_label">Add label</string>
+
+    <string name="image_markup_editor_cancel">Cancel</string>
+
+    <string name="image_markup_editor_crop_tool">Crop</string>
+
+    <string name="image_markup_editor_dictate_label">Dictate a label</string>
+
+    <string name="image_markup_editor_discard_label">Discard label</string>
+
+    <string name="image_markup_editor_done">Done</string>
+
+    <string name="image_markup_editor_draw_on_image">Draw on image</string>
+
+    <string name="image_markup_editor_label_hint">Label text</string>
+
+    <string name="image_markup_editor_preparing_image">Preparing image…</string>
+
+    <string name="image_markup_editor_text_tool">Text</string>
+
+    <string name="image_markup_editor_undo">Undo</string>
+
+    <string name="image_viewer_back">Back</string>
+
+    <string name="in_progress">In progress</string>
+
+    <string name="indeterminate">Partially checked</string>
+
+    <string name="kit_banner_delete_task_message">This permanently removes the task and its history</string>
+
+    <string name="kit_banner_pair_message">Pair your phone to work on tasks remotely</string>
+
+    <string name="kit_banner_remove_pairing_message">Remove the saved pairing before connecting again</string>
+
+    <string name="kit_banner_update_message">Update TNT to get the latest improvements</string>
+
+    <string name="kit_banner_warning">Warning</string>
+
+    <string name="kit_banner_warning_message">Open TNT in the IDE and update Codex, or switch to another agent</string>
+
+    <string name="kit_banner_warning_retry">Try Again</string>
+
+    <string name="kit_banner_warning_switch">Switch Agent</string>
+
+    <string name="kit_banner_warning_title">Codex is out of date</string>
+
+    <string name="kit_button_disabled">Disabled</string>
+
+    <string name="kit_button_label">Button</string>
+
+    <string name="kit_button_loading">Loading</string>
+
+    <string name="kit_button_normal">Normal</string>
+
+    <string name="kit_button_pressed">Pressed</string>
+
+    <string name="kitchen_sink_acp_logs_bytes">%1$d B</string>
+
+    <string name="kitchen_sink_acp_logs_clear">Clear</string>
+
+    <string name="kitchen_sink_acp_logs_empty">No captured sessions yet. Open a session to record its ACP traffic, then come back here to share it.</string>
+
+    <string name="kitchen_sink_acp_logs_heading">ACP session logs</string>
+
+    <string name="kitchen_sink_acp_logs_kilobytes">%1$d KB</string>
+
+    <string name="kitchen_sink_acp_logs_megabytes">%1$s MB</string>
+
+    <string name="kitchen_sink_acp_logs_share">Share</string>
+
+    <string name="kitchen_sink_acp_logs_share_all">Share all</string>
+
+    <string name="kitchen_sink_analytics_analytics_id">Analytics id</string>
+
+    <string name="kitchen_sink_analytics_copy_description">Copy %1$s</string>
+
+    <string name="kitchen_sink_analytics_description">Sends %1$s and waits for the server\'s answer. Find it in Amplitude\'s User Look-Up by the device id.</string>
+
+    <string name="kitchen_sink_analytics_device_id">Device id</string>
+
+    <string name="kitchen_sink_analytics_heading">Analytics</string>
+
+    <string name="kitchen_sink_analytics_identity">%1$s: %2$s</string>
+
+    <string name="kitchen_sink_analytics_inactive">No Amplitude sink is active. Collection may be disabled for this environment, or the build may be missing AMPLITUDE_API_KEY.</string>
+
+    <string name="kitchen_sink_analytics_none">none</string>
+
+    <string name="kitchen_sink_analytics_send_event">Send test event</string>
+
+    <string name="kitchen_sink_analytics_timeout">No answer in %1$d s. The SDK keeps retrying quietly: offline, or the server is failing.</string>
+
+    <string name="kitchen_sink_analytics_user_id">User id</string>
+
+    <string name="kitchen_sink_animation_speed">Bottom sheet anim speed</string>
+
+    <string name="kitchen_sink_animation_speed_duration">%1$d ms</string>
+
+    <string name="kitchen_sink_animation_speed_fast">Fast (%1$d ms)</string>
+
+    <string name="kitchen_sink_animation_speed_label">Bottom sheet anim speed:</string>
+
+    <string name="kitchen_sink_animation_speed_normal">Normal (%1$d ms)</string>
+
+    <string name="kitchen_sink_animation_speed_slow">Slow (%1$d ms)</string>
+
+    <string name="kitchen_sink_app_logs_clear">Clear</string>
+
+    <string name="kitchen_sink_app_logs_empty">No logs captured yet.</string>
+
+    <string name="kitchen_sink_app_logs_heading">App logs</string>
+
+    <string name="kitchen_sink_app_logs_search_hint">Search logs…</string>
+
+    <string name="kitchen_sink_app_logs_toggle_severity_colors">Toggle severity colors</string>
+
+    <string name="kitchen_sink_app_logs_toggle_tag">Toggle tag</string>
+
+    <string name="kitchen_sink_app_logs_toggle_time">Toggle time</string>
+
+    <string name="kitchen_sink_app_logs_view_all">View all %1$d</string>
+
+    <string name="kitchen_sink_component_gallery">Component gallery</string>
+
+    <string name="kitchen_sink_crash_app">Crash app with a test message</string>
+
+    <string name="kitchen_sink_crash_reporting_heading">Crash reporting</string>
+
+    <string name="kitchen_sink_crossfade_animation">Cross-fade</string>
+
+    <string name="kitchen_sink_design_system_heading">Design system</string>
+
+    <string name="kitchen_sink_factory_inbox_heading">Factory Inbox</string>
+
+    <string name="kitchen_sink_factory_inbox_widgets">Widget states</string>
+
+    <string name="kitchen_sink_features_heading">Features</string>
+
+    <string name="kitchen_sink_frame_rate_heading">Frame rate</string>
+
+    <string name="kitchen_sink_lobby_override_heading">Lobby override</string>
+
+    <string name="kitchen_sink_no_animation">No content animation</string>
+
+    <string name="kitchen_sink_platform_unavailable">Not captured on this platform.</string>
+
+    <string name="kitchen_sink_sessions_in_task">New session in a task</string>
+
+    <string name="kitchen_sink_sheet_animations_heading">Bottom sheet animations</string>
+
+    <string name="kitchen_sink_show_fps">Show FPS overlay</string>
+
+    <string name="kitchen_sink_slide_animation">Slide</string>
+
+    <string name="kitchen_sink_title">Kitchen Sink</string>
+
+    <string name="login_browser_store_unavailable">Open your app store and install or update Chrome, then try again.</string>
+
+    <string name="login_browser_unavailable_cancel">Cancel</string>
+
+    <string name="login_browser_unavailable_get_chrome">Get Chrome</string>
+
+    <string name="login_browser_unavailable_message">Install or update Chrome, then return to TNT and try signing in again.</string>
+
+    <string name="login_browser_unavailable_title">Update your browser to sign in</string>
+
+    <string name="login_legal">By continuing, you agree to %1$s. TNT will process personal data according to %2$s.</string>
+
+    <string name="login_legal_privacy">TNT Privacy Notice</string>
+
+    <string name="login_legal_terms">TNT AI Platform Terms</string>
+
+    <string name="login_log_in">Log In</string>
+
+    <string name="login_select_environment">Select environment</string>
+
+    <string name="login_environment_production">Production</string>
+
+    <string name="login_environment_staging">Staging</string>
+
+    <string name="login_environment_preproduction">Pre-production</string>
+
+    <string name="login_social_or">or continue with</string>
+
+    <string name="login_social_github">GitHub</string>
+
+    <string name="login_social_google">Google</string>
+
+    <string name="login_social_wechat">WeChat</string>
+
+    <string name="login_social_unavailable">%1$s sign-in is not connected yet</string>
+
+    <string name="login_session_not_saved">TNT couldn\'t save your session on this device. Log in again.</string>
+
+    <string name="login_subtitle">Steer your agents from anywhere.\nCloud agents and IDE sessions,\nright from your phone.</string>
+
+    <string name="login_welcome_title">Welcome to TNT</string>
+
+    <string name="markdown_code_fence_copied">Copied</string>
+
+    <string name="markdown_code_fence_copy">Copy</string>
+
+    <string name="markdown_image_retry">Try Again</string>
+
+    <string name="multi_file_patch_empty">No changes</string>
+
+    <string name="multi_file_patch_empty_message">There are no changed files here</string>
+
+    <string name="multi_file_patch_top_bar_close_changes">Close changes</string>
+
+    <string name="multi_file_patch_top_bar_show_changed_files">Show changed files</string>
+
+    <string name="multi_file_patch_top_bar_show_commits">Show commits</string>
+
+    <string name="multi_file_patch_tree_back_to_diff">Back to diff</string>
+
+    <string name="multi_file_patch_tree_title">Changed files</string>
+
+    <string name="not_selected">Not selected</string>
+
+    <string name="notification_permission_banner_cancel">Cancel</string>
+
+    <string name="notification_permission_banner_subtitle">Get notified when task is ready, requires your input, and more</string>
+
+    <string name="notification_permission_banner_title">Let TNT notify you when task is ready</string>
+
+    <string name="notification_permission_banner_turn_on">Turn On</string>
+
+    <string name="notification_settings_agent_failed">Agent failed</string>
+
+    <string name="notification_settings_agent_failed_description">Get notified when the agent failed to continue the work on the task</string>
+
+    <string name="notification_settings_agent_finished">Agent finished</string>
+
+    <string name="notification_settings_agent_finished_description">Get notified when the agent finished working on the task</string>
+
+    <string name="notification_settings_approval_needed">Approval needed</string>
+
+    <string name="notification_settings_approval_needed_description">Get notified when the agent needs your approval for a tool call or command</string>
+
+    <string name="notification_settings_disabled_text">You will not get notifications until you turn them on in OS settings</string>
+
+    <string name="notification_settings_disabled_title">Notifications are disabled</string>
+
+    <string name="notification_settings_enable">Enable Notifications</string>
+
+    <string name="notification_settings_input_required">Input required</string>
+
+    <string name="notification_settings_input_required_description">Get notified when the agent needs your input to continue</string>
+
+    <string name="notification_settings_title">Notifications</string>
+
+    <string name="offline_banner_description">Please check your internet connection</string>
+
+    <string name="offline_banner_title">You’re offline.</string>
+
+    <string name="offline_placeholder_message">Check your internet connection and try again</string>
+
+    <string name="offline_placeholder_title">You’re offline</string>
+
+    <string name="offline_try_again">Try Again</string>
+
+    <string name="org_picker_loading_error">Couldn\'t load your organizations</string>
+
+    <string name="org_picker_title">Choose Organization</string>
+
+    <string name="org_picker_try_again">Try Again</string>
+
+    <string name="other_detail_no_output">No output captured.</string>
+
+    <string name="other_detail_output_not_loaded">Output not loaded.</string>
+
+    <string name="other_detail_result">Result</string>
+
+    <string name="other_detail_terminal_reference">[terminal %1$s]</string>
+
+    <string name="page_header_back">Back</string>
+
+    <string name="permission_card_answered">Answered: %1$s</string>
+
+    <string name="permission_card_changes_unavailable">Changes not available.</string>
+
+    <string name="permission_card_edit_file">Edit %1$s</string>
+
+    <string name="permission_card_show_all_changes">Show all changes</string>
+
+    <string name="personal_workspace_title">%1$s (Personal)</string>
+
+    <string name="placeholder_row_newer_version_required">This item requires a newer app version</string>
+
+    <string name="placeholder_row_update_description">Update TNT to see it.</string>
+
+    <string name="plan_approval_close">Close</string>
+
+    <string name="plan_row_show_plan">Show plan</string>
+
+    <string name="plan_row_step_done">%1$s, done</string>
+
+    <string name="plan_row_step_not_done">%1$s, not done</string>
+
+    <string name="plan_row_title">Plan</string>
+
+    <string name="progress_ring_lab_absent">Absent</string>
+
+    <string name="progress_ring_lab_avatar_quota">Avatar quota</string>
+
+    <string name="progress_ring_lab_failed">Failed</string>
+
+    <string name="progress_ring_lab_indeterminate">indeterminate</string>
+
+    <string name="progress_ring_lab_loading">Loading</string>
+
+    <string name="progress_ring_lab_percentage">%1$d%%</string>
+
+    <string name="progress_ring_lab_progress_ring">TntProgressRing</string>
+
+    <string name="progress_ring_lab_quota_absent">absent</string>
+
+    <string name="progress_ring_lab_quota_failed">failed</string>
+
+    <string name="progress_ring_lab_quota_loading">loading</string>
+
+    <string name="progress_ring_lab_quota_used">%1$d%% used</string>
+
+    <string name="progress_ring_lab_settled_states">Settled states</string>
+
+    <string name="progress_ring_lab_settled_states_description">the kit\'s own preview</string>
+
+    <string name="progress_ring_lab_spin">Spin</string>
+
+    <string name="provider_connection_account">Account</string>
+
+    <string name="provider_connection_disconnect">Disconnect</string>
+
+    <string name="provider_connection_disconnect_cancel">Cancel</string>
+
+    <string name="provider_connection_disconnect_failed">Couldn\'t disconnect. Try again.</string>
+
+    <string name="provider_connection_disconnect_message">The %1$s account %2$s will be disconnected and its repositories will no longer be available to agents.</string>
+
+    <string name="provider_connection_disconnect_title">Disconnect %1$s</string>
+
+    <string name="provider_connection_groups">Groups</string>
+
+    <string name="provider_connection_manage_access">Manage Access</string>
+
+    <string name="provider_connection_no_access">It cannot reach any repositories yet.</string>
+
+    <string name="provider_connection_orgs">Orgs</string>
+
+    <string name="provider_connection_server">Server</string>
+
+    <string name="pull_request_button_closed">Closed pull request</string>
+
+    <string name="pull_request_button_create">Create pull request</string>
+
+    <string name="pull_request_button_merged">Merged pull request</string>
+
+    <string name="pull_request_button_open">Open pull request</string>
+
+    <string name="question_widget_more">More answers</string>
+
+    <string name="questions_row_cancelled">Cancelled</string>
+
+    <string name="questions_row_note">Note</string>
+
+    <string name="questions_row_show_answers">Show answers</string>
+
+    <string name="questions_row_title">Question</string>
+
+    <string name="questions_row_title_with_message">Question %1$s</string>
+
+    <string name="read_detail_agent_view_notice">Shown as the agent read it — not loaded from the repository.</string>
+
+    <string name="read_detail_file_not_found">File not found.</string>
+
+    <string name="read_detail_file_system_unavailable">File system not available for this session.</string>
+
+    <string name="read_detail_partial_agent_view_notice">Shown as the agent read it — may be partial or reformatted, not the file on disk.</string>
+
+    <string name="read_detail_unresolved_path">Couldn\'t resolve repo path.</string>
+
+    <string name="reasoning_row_collapsed">Collapsed</string>
+
+    <string name="reasoning_row_expanded">Expanded</string>
+
+    <string name="remote_permission_command_caption">Run command?</string>
+
+    <string name="remote_permission_edit_caption">Make edits?</string>
+
+    <string name="remote_permission_host_only">Answer this request in %1$s.</string>
+
+    <string name="remote_permission_mcp_caption">Run MCP tool?</string>
+
+    <string name="remote_permission_mcp_subject">Run MCP %1$s</string>
+
+    <string name="remote_permission_more">Show More</string>
+
+    <string name="remote_permission_plan">Approve plan</string>
+
+    <string name="remote_permission_plan_ready">Ready to code?</string>
+
+    <string name="remote_permission_read_file">Read %1$s</string>
+
+    <string name="remote_permission_requested">Permission requested</string>
+
+    <string name="remote_permission_tool_input">Tool input</string>
+
+    <string name="remote_question_answer_hint">Type your answer</string>
+
+    <string name="remote_question_collapse">Collapse form</string>
+
+    <string name="remote_question_expand">Expand form</string>
+
+    <string name="remote_question_next">Next question</string>
+
+    <string name="remote_question_note_hint">(Optional) Add a note</string>
+
+    <string name="remote_question_previous">Previous question</string>
+
+    <string name="remote_question_sending">Sending…</string>
+
+    <string name="remote_question_skip_requested">Skip requested</string>
+
+    <string name="remote_question_skipping">Skipping…</string>
+
+    <string name="remote_question_submitting">Submitting…</string>
+
+    <string name="remote_question_unsupported_step_last">TNT cannot display this question. You can submit your other answers.</string>
+
+    <string name="remote_question_unsupported_step_next">TNT cannot display this question. You can continue to the next question.</string>
+
+    <string name="remote_question_use_off">Use Off</string>
+
+    <string name="rename_session_dialog_name_hint">New session name</string>
+
+    <string name="rename_session_dialog_title">Rename Session</string>
+
+    <string name="rename_task_dialog_cancel">Cancel</string>
+
+    <string name="rename_task_dialog_confirm">Rename</string>
+
+    <string name="rename_task_dialog_name_hint">Task name</string>
+
+    <string name="repo_branch_pill_change_branch">Change branch</string>
+
+    <string name="repo_branch_pill_loading">Loading branches…</string>
+
+    <string name="repo_gallery_all_repositories">All Repos</string>
+
+    <string name="reported_session_changes_notice">Reported by the agent — no mirror to diff against</string>
+
+    <string name="repository_commits_empty">No commits yet</string>
+
+    <string name="repository_commits_empty_message">Commits show up here after the first one</string>
+
+    <string name="repository_commits_load_more_error">Couldn\'t load more — tap to retry</string>
+
+    <string name="repository_commits_loading_error">Couldn\'t load commits</string>
+
+    <string name="repository_commits_tab">Commits</string>
+
+    <string name="repository_files_loading_error">Couldn\'t load repository files</string>
+
+    <string name="repository_files_tab">Files</string>
+
+    <string name="repository_not_mirrored_fetch">Fetch Repository</string>
+
+    <string name="repository_not_mirrored_message">Fetch it to see its files and commits</string>
+
+    <string name="repository_not_mirrored_title">Repository not mirrored yet</string>
+
+    <string name="repository_state_try_again">Try Again</string>
+
+    <string name="repository_tasks_tab">Tasks</string>
+
+    <string name="request_subagent_tag_attribution">From %1$s</string>
+
+    <string name="scroll_to_bottom_button_latest">Latest</string>
+
+    <string name="selected">Selected</string>
+
+    <string name="send_feedback_attach">Attach screenshot and logs</string>
+
+    <string name="send_feedback_attach_readers">Only JetBrains employees can open them.</string>
+
+    <string name="send_feedback_attached">What\'s attached</string>
+
+    <string name="send_feedback_attached_files">The app and system logs of this launch, a screenshot of the screen you were on, and a device report: model, name and ID, your account and your paired machines</string>
+
+    <string name="send_feedback_attached_logs">The logs show app events and errors, and can name your repositories, branches, files, machines and IDEs</string>
+
+    <string name="send_feedback_attached_readers">Only JetBrains employees can open the files</string>
+
+    <string name="send_feedback_attached_title">What\'s Attached</string>
+
+    <string name="send_feedback_attached_tokens">Sign-in tokens are left out</string>
+
+    <string name="send_feedback_back">Back</string>
+
+    <string name="send_feedback_close">Close</string>
+
+    <string name="send_feedback_failure_offline">No internet connection. Connect to network to continue</string>
+
+    <string name="send_feedback_failure_rate_limited">Too many attempts. Please wait a few minutes and try again.</string>
+
+    <string name="send_feedback_failure_server">Something went wrong on our side. Please try again later</string>
+
+    <string name="send_feedback_hint">Is there anything you\'d like to share?</string>
+
+    <string name="send_feedback_host_sent">Thank you for your feedback. You help make TNT better!</string>
+
+    <string name="send_feedback_legal_contact">I agree that my name and email address may be used by JetBrains to contact regarding my feedback.</string>
+
+    <string name="send_feedback_legal_privacy_policy">JetBrains Privacy Policy</string>
+
+    <string name="send_feedback_legal_processing">I agree that JetBrains s.r.o. may process said data using %1$s for this purpose in accordance with the %2$s.</string>
+
+    <string name="send_feedback_legal_system_information">By submitting this form, I agree to share system information.</string>
+
+    <string name="send_feedback_legal_third_parties">third-party services</string>
+
+    <string name="send_feedback_send">Send</string>
+
+    <string name="send_feedback_sending">Sending…</string>
+
+    <string name="send_feedback_title">Send Feedback</string>
+
+    <string name="send_feedback_user_data">User &amp; device data</string>
+
+    <string name="send_feedback_user_data_app_version">App Version</string>
+
+    <string name="send_feedback_user_data_email">Email</string>
+
+    <string name="send_feedback_user_data_name">Name</string>
+
+    <string name="send_feedback_user_data_organization">Organization</string>
+
+    <string name="send_feedback_user_data_os_version">OS Version</string>
+
+    <string name="send_feedback_user_data_title">User &amp; Device Data</string>
+
+    <string name="session_add_to_queue">Add to Queue</string>
+
+    <string name="session_agent_stopped">Agent stopped</string>
+
+    <string name="session_artifacts_back_to_overview">Back to overview</string>
+
+    <string name="session_artifacts_title">Artifacts</string>
+
+    <string name="session_artifacts_unavailable_at_commit">Not available at this commit</string>
+
+    <string name="session_chat_input_upload_failed">This attachment was not uploaded</string>
+
+    <string name="session_checking_delivery">Checking delivery…</string>
+
+    <string name="session_continue_message">TNT will send the queued replies without sending the earlier message again</string>
+
+    <string name="session_continue_title">Resume queue?</string>
+
+    <string name="session_delete_unconfirmed_message">This message may already have been sent. Delete removes it only from this phone. Any waiting messages can then send.</string>
+
+    <string name="session_delivery_still_unconfirmed">Delivery is still not confirmed</string>
+
+    <string name="session_history_empty_aborted_title">Session aborted</string>
+
+    <string name="session_history_empty_archived_title">Session archived</string>
+
+    <string name="session_history_empty_failed_title">Session failed</string>
+
+    <string name="session_history_empty_title">No session history yet</string>
+
+    <string name="session_history_error">Couldn\'t load the latest updates</string>
+
+    <string name="session_image_read_error">One image couldn\'t be read</string>
+
     <string name="session_missing_opening">Opening task…</string>
+
     <string name="session_missing_try_again">Try Again</string>
+
     <string name="session_missing_unavailable_title">Task unavailable</string>
+
     <string name="session_notice_dismiss">Dismiss</string>
+
     <string name="session_overview_back_to_transcript">Back to transcript</string>
+
     <string name="session_overview_changes_tab">Changes</string>
+
     <string name="session_overview_commits_tab">Commits</string>
+
     <string name="session_overview_empty_outline">Nothing to navigate yet</string>
+
     <string name="session_overview_empty_outline_message">The steps of the session show here as it works</string>
+
     <string name="session_overview_map_phase_summary">%1$s · %2$s</string>
+
     <string name="session_overview_no_changes">No changes yet</string>
+
     <string name="session_overview_no_changes_message">The files that the session changes show here</string>
+
     <string name="session_overview_no_commits">No commits yet</string>
+
     <string name="session_overview_no_commits_message">The commits of the session show here</string>
+
     <string name="session_overview_outline_tab">Outline</string>
+
     <string name="session_overview_prompt">Prompt</string>
+
     <string name="session_queue_clear_dialog_clear">Clear</string>
+
     <string name="session_queue_clear_dialog_message">Are you sure you want to clear queue? This action cannot be undone</string>
+
     <string name="session_queue_clear_dialog_title">Clear queue</string>
+
     <string name="session_queue_delete_dialog_delete">Delete</string>
+
     <string name="session_queue_delete_dialog_message">Are you sure you want to delete queued message? This action cannot be undone</string>
+
     <string name="session_queue_delete_dialog_title">Delete message</string>
+
     <string name="session_queue_dialog_cancel">Cancel</string>
+
     <string name="session_queue_edit_close">Stop editing</string>
+
     <string name="session_queue_edit_error">Couldn\'t save the edit. Your changes are still here.</string>
+
     <string name="session_queue_edit_mode">Editing queued message</string>
+
     <string name="session_queue_exit_edit_dialog_exit">Exit</string>
+
     <string name="session_queue_exit_edit_dialog_message">Are you sure you want to exit editing? Unsaved edits will be lost</string>
+
     <string name="session_queue_exit_edit_dialog_title">Exit editing</string>
+
     <string name="session_queue_hold_not_sent">Paused because a message was not sent</string>
+
     <string name="session_queue_hold_resume">Resume</string>
+
     <string name="session_queue_hold_title">Queue is paused</string>
+
     <string name="session_queue_hold_unconfirmed">Waiting for an earlier message in the chat to be confirmed</string>
+
     <string name="session_queue_sheet_actions">Queue actions</string>
+
     <string name="session_queue_sheet_attached_image">Attached image</string>
+
     <string name="session_queue_sheet_clear">Clear Queue</string>
+
     <string name="session_queue_sheet_delete">Delete</string>
+
     <string name="session_queue_sheet_edit">Edit Message</string>
+
     <string name="session_queue_sheet_image">An image</string>
+
     <string name="session_queue_sheet_missing_image">Image</string>
+
     <string name="session_queue_sheet_move_down">Move Down</string>
+
     <string name="session_queue_sheet_move_up">Move Up</string>
+
     <string name="session_queue_sheet_pause">Pause Queue</string>
+
     <string name="session_queue_sheet_paused_title">Queue Paused</string>
+
     <string name="session_queue_sheet_resume">Resume Queue</string>
+
     <string name="session_queue_sheet_row_actions">Actions: %1$s</string>
+
     <string name="session_queue_sheet_row_actions_image">Actions: an image</string>
+
     <string name="session_queue_sheet_send_now">Send Now</string>
+
     <string name="session_queue_sheet_send_now_unavailable">Temporarily unavailable</string>
+
     <string name="session_queue_sheet_steering">Steering: %1$s</string>
+
     <string name="session_queue_sheet_steering_caption">It goes to the agent during its turn.</string>
+
     <string name="session_queue_sheet_title">Queue</string>
+
     <string name="session_resend_confirm">Send Again</string>
+
     <string name="session_resend_message">The original message may already have arrived. Sending this draft could send it twice.</string>
+
     <string name="session_resend_title">Send this draft again?</string>
+
     <string name="session_restore_files_again">Add the files again before sending</string>
+
     <string name="session_restore_queue_cleanup_error">Your draft was restored. To remove the original message, press and hold it and choose Delete.</string>
+
     <string name="session_restore_replace_confirm">Replace Draft</string>
+
     <string name="session_restore_replace_files_only_message">This message only has files. Replacing your draft will clear its text and attachments. Add the files again before sending.</string>
+
     <string name="session_restore_replace_message">Your current text and attachments will be replaced. Nothing is sent until you submit the new draft.</string>
+
     <string name="session_restore_replace_refused_files_message">Your current text and attachments will be replaced. Add the files again before sending.</string>
+
     <string name="session_restore_replace_title">Replace your current draft?</string>
+
     <string name="session_resume">Resume session</string>
+
     <string name="session_send_failure_failed">Couldn\'t send your message</string>
+
     <string name="session_send_failure_not_uploaded">Attachments weren\'t uploaded</string>
+
     <string name="session_send_failure_refused_detail">Couldn\'t send your message: %1$s</string>
+
     <string name="session_send_failure_retry">Try Again</string>
+
     <string name="session_send_now">Send Now</string>
+
     <string name="session_status_pill_archived_read_only">Archived session — read-only</string>
+
     <string name="session_status_pill_connecting">Connecting…</string>
+
     <string name="session_status_pill_reconnecting">Reconnecting…</string>
+
     <string name="session_status_pill_retry">Try Again</string>
+
     <string name="session_stop_error">Couldn\'t stop the task</string>
+
     <string name="session_task_list_clear_search">Clear Search</string>
+
     <string name="session_task_list_empty_description">Describe your task below</string>
+
     <string name="session_task_list_empty_title">What are we\nbuilding today?</string>
+
     <string name="session_task_list_filters_description">Change or reset the filters to see more tasks</string>
+
     <string name="session_task_list_no_matching_tasks">No matching tasks</string>
+
     <string name="session_task_list_no_repos_description">Cloud tasks need a repo to run in.\nConnect one to get started.</string>
+
     <string name="session_task_list_no_repos_title">No repos\nconnected</string>
+
     <string name="session_task_list_no_tasks_found">No tasks found</string>
+
     <string name="session_task_list_repository_empty_title">No tasks in this repo yet</string>
+
     <string name="session_task_list_reset_filters">Reset Filters</string>
+
     <string name="session_task_list_results">Results</string>
+
     <string name="session_task_list_search_description">Check for typos or try different keywords</string>
+
     <string name="session_top_bar_back_to_tasks">Back to tasks</string>
+
     <string name="session_top_bar_session_overview">Session overview</string>
+
     <string name="session_top_bar_task_details">Task details</string>
+
     <string name="session_top_bar_view_changes">View session changes</string>
+
     <string name="session_transcript_action_error">Couldn\'t update this message. Try again.</string>
+
     <string name="session_transcript_check_delivery">Check Delivery</string>
+
     <string name="session_transcript_continue_error">Couldn\'t check message delivery. Try again.</string>
+
     <string name="session_transcript_delete_message">Delete</string>
+
     <string name="session_transcript_edit_message">Edit</string>
+
     <string name="session_transcript_files_unavailable">%1$s · Couldn\'t attach files</string>
+
     <string name="session_transcript_not_confirmed">Not confirmed</string>
+
     <string name="session_transcript_not_saved">Not saved on this device</string>
+
     <string name="session_transcript_not_sent">Not sent</string>
+
     <string name="session_transcript_queued">Queued</string>
+
     <string name="session_transcript_retry_message">Try Again</string>
+
     <string name="session_transcript_sending">Sending</string>
+
     <string name="session_transcript_try_again_message">Try Again</string>
+
     <string name="session_transcript_working">Working</string>
+
     <string name="settings_ai_credit_limits">AI access</string>
+
     <string name="settings_app_version">TNT App %1$s</string>
+
     <string name="settings_appearance">Appearance</string>
+
     <string name="settings_appearance_dark">Dark</string>
+
     <string name="settings_appearance_light">Light</string>
+
     <string name="settings_appearance_system">System</string>
+
     <string name="settings_automations">Automations</string>
+
     <string name="settings_collapse_work_when_finished">Collapse reasoning</string>
+
     <string name="settings_collapse_work_when_finished_description">A finished turn\'s work collapses under one header</string>
+
     <string name="settings_contact_support">Contact support</string>
+
     <string name="settings_credits_show_amount">Show used credits as numbers</string>
+
     <string name="settings_credits_show_percent">Show used credits as a percentage</string>
+
     <string name="settings_credits_used">%1$d%% of available credits used</string>
+
     <string name="settings_credits_used_amount">%1$s of %2$s credits used</string>
+
     <string name="settings_environment">Environment</string>
+
     <string name="settings_factory_inbox">Factory Inbox</string>
+
     <string name="settings_feedback_button">Feedback button</string>
+
     <string name="settings_follow_up">Follow-up behavior</string>
+
     <string name="settings_follow_up_queue">Queue</string>
+
     <string name="settings_follow_up_send_now">Send now</string>
+
     <string name="settings_internal_heading">Internal</string>
+
     <string name="settings_kitchen_sink">Kitchen sink</string>
+
     <string name="settings_loading">Loading…</string>
+
     <string name="settings_log_out">Log out</string>
+
     <string name="settings_log_out_cancel">Cancel</string>
+
     <string name="settings_log_out_confirmation">Are you sure you want to log out?</string>
+
     <string name="settings_manage_account">Manage account</string>
+
     <string name="settings_no_organizations">No organizations</string>
+
     <string name="settings_notifications">Notifications</string>
+
     <string name="settings_organization">Organization</string>
+
     <string name="settings_organizations_error">Couldn\'t load organizations</string>
+
     <string name="settings_privacy_notice">Privacy notice</string>
+
     <string name="settings_retry">Try Again</string>
+
     <string name="settings_send_feedback">Send feedback</string>
+
     <string name="settings_shake_to_send_feedback">Shake for feedback</string>
+
     <string name="settings_show_line_numbers">Show line numbers</string>
+
     <string name="settings_soft_wraps">Soft-wraps</string>
+
     <string name="settings_support_heading">Support</string>
+
     <string name="settings_terms_of_service">Terms of service</string>
+
     <string name="settings_title">Settings</string>
+
     <string name="settings_try_again">Try Again</string>
+
     <string name="share_task_access_load_failed">Couldn\'t load task sharing</string>
+
     <string name="share_task_access_loading">Loading access…</string>
+
     <string name="share_task_access_people_projects_heading">People and projects with access</string>
+
     <string name="share_task_access_refresh_failed">Couldn\'t refresh access.</string>
+
     <string name="share_task_access_verify_failed">Couldn\'t verify task sharing</string>
+
     <string name="share_task_access_verify_failed_description">You can\'t add people until task sharing is verified</string>
+
     <string name="share_task_invite_people_projects">Invite people or projects</string>
+
     <string name="share_task_owner_label">(Owner)</string>
+
     <string name="share_task_people_error">Failed to load people</string>
+
     <string name="share_task_people_projects_noun">people or projects</string>
+
     <string name="share_task_project_more_actions">More actions for project %1$s</string>
+
     <string name="share_task_projects_error">Couldn\'t load projects.</string>
+
     <string name="share_task_projects_sharing_error">The people now have access. Couldn\'t share with the projects.</string>
+
     <string name="share_task_remove_access">Remove Access</string>
+
     <string name="share_task_search_people_projects">Search people and projects</string>
+
     <string name="share_task_share_link">Share Link</string>
+
     <string name="share_task_share_task">Share Task</string>
+
     <string name="share_task_shared_confirmation">Task has been shared</string>
+
     <string name="share_task_sharing_error">Couldn\'t share task</string>
+
     <string name="share_task_suggestions_heading">Suggestions</string>
+
     <string name="share_task_task_unavailable">This task is no longer available</string>
+
     <string name="share_task_task_unavailable_description">It was deleted, or you no longer have access to it</string>
+
     <string name="share_task_title">Share</string>
+
     <string name="share_task_try_again">Try Again</string>
+
     <string name="share_task_unavailable">This task can\'t be shared with people from here.</string>
+
     <string name="share_task_unknown_person">Unknown person</string>
+
     <string name="share_task_update_error">Couldn\'t update task sharing</string>
+
     <string name="shared_session_footer_shared_by">Read-only, shared by %1$s</string>
+
     <string name="shared_session_footer_shared_with_you">Read-only, shared with you</string>
+
     <string name="shared_session_history_error">Couldn\'t load history</string>
+
     <string name="shared_session_unavailable">This shared session is no longer available</string>
+
     <string name="shared_session_unavailable_title">Session unavailable</string>
+
     <string name="sheet_title_bar_back">Back</string>
+
     <string name="sheet_title_bar_close">Close</string>
+
     <string name="snackbar_dismiss">Dismiss</string>
+
     <string name="state_empty">Empty</string>
+
     <string name="state_off">Off</string>
+
     <string name="state_on">On</string>
+
     <string name="step_slider_eco_mode">Eco mode</string>
+
     <string name="switch_role">Switch</string>
+
     <string name="tab">Tab</string>
+
     <string name="target_menu_environments_heading">Environments</string>
+
     <string name="target_menu_repositories_heading">Repositories</string>
+
     <string name="target_menu_search_hint">Search environments and repos</string>
+
     <string name="target_selector_no_repositories">No environments or repositories found</string>
+
     <string name="target_selector_select_repository">Select repository</string>
+
     <string name="target_selector_title">Repositories</string>
+
     <string name="task_chat_input_attachment_error_title">Attachment couldn\'t be added</string>
+
     <string name="task_chat_input_chat_hint">Message agent…</string>
+
     <string name="task_chat_input_close_search">Close search</string>
+
     <string name="task_chat_input_connect">Connect</string>
+
     <string name="task_chat_input_connect_repositories">Connect Repositories</string>
+
     <string name="task_chat_input_creation_error_description">Your draft is still here. Please try again.</string>
+
     <string name="task_chat_input_creation_error_title">Task couldn\'t be created</string>
+
     <string name="task_chat_input_file_empty">%1$s is empty, so it can\'t be attached</string>
+
     <string name="task_chat_input_reconnect">Reconnect</string>
+
     <string name="task_chat_input_repository_inaccessible">Repository is no longer accessible</string>
+
     <string name="task_chat_input_repository_selection_failed_message">Choose another repository or try again.</string>
+
     <string name="task_chat_input_repository_selection_failed_retry">Try Again</string>
+
     <string name="task_chat_input_repository_selection_failed_title">Couldn\'t Select Repository</string>
+
     <string name="task_chat_input_search_hint">Search tasks</string>
+
     <string name="task_chat_input_search_tasks">Search tasks</string>
+
     <string name="task_chat_input_space_disconnected">Space isn’t connected</string>
+
     <string name="task_chat_input_task_hint">Describe your task</string>
+
     <string name="task_context_menu_delete">Delete</string>
+
     <string name="task_context_menu_mark_done">Mark as Done</string>
+
     <string name="task_context_menu_mark_read">Mark Read</string>
+
     <string name="task_context_menu_mark_unread">Mark Unread</string>
+
     <string name="task_context_menu_new_session">New session</string>
+
     <string name="task_context_menu_rename">Rename</string>
+
     <string name="task_context_menu_rename_task">Rename Task</string>
+
     <string name="task_context_menu_share">Share</string>
+
     <string name="task_details_agent">Agent</string>
+
     <string name="task_details_changed_lines">Changed lines</string>
+
     <string name="task_details_changed_lines_format">+%1$d  −%2$d</string>
+
     <string name="task_details_copied_description">%1$s copied</string>
+
     <string name="task_details_copy_description">Copy %1$s</string>
+
     <string name="task_details_duration_hours_minutes">%1$dh %2$dm</string>
+
     <string name="task_details_duration_minutes_seconds">%1$dm %2$ds</string>
+
     <string name="task_details_duration_seconds">%1$ds</string>
+
     <string name="task_details_effort">Effort</string>
+
     <string name="task_details_last_updated">Last updated</string>
+
     <string name="task_details_loading">Loading…</string>
+
     <string name="task_details_model">Model</string>
+
     <string name="task_details_no_changed_lines">+0  −0</string>
+
     <string name="task_details_outcome_heading">Outcome</string>
+
     <string name="task_details_owner">Owner</string>
+
     <string name="task_details_pull_request">Pull request</string>
+
     <string name="task_details_pull_request_closed">Closed</string>
+
     <string name="task_details_pull_request_merged">Merged</string>
+
     <string name="task_details_pull_request_not_opened">Not opened</string>
+
     <string name="task_details_pull_request_open">Open</string>
+
     <string name="task_details_pull_request_status">%1$s · %2$s</string>
+
     <string name="task_details_repository">Repository</string>
+
     <string name="task_details_result_branch">Result branch</string>
+
     <string name="task_details_session_id">Session ID</string>
+
     <string name="task_details_sharing">Sharing</string>
+
     <string name="task_details_technical_details_heading">Technical details</string>
+
     <string name="task_details_timestamp">%1$s · %2$s UTC</string>
+
     <string name="task_details_title">Task details</string>
+
     <string name="task_details_tool_calls">Tool calls</string>
+
     <string name="task_details_total_time">Total time</string>
+
     <string name="task_details_unavailable">Task details are unavailable</string>
+
     <string name="task_details_unavailable_description">The task was deleted, or you no longer have access to it</string>
+
     <string name="task_details_value_unavailable">Unavailable</string>
+
     <string name="task_feed_delete_error">Couldn\'t delete task</string>
+
     <string name="task_feed_rename_error">Couldn\'t rename task</string>
+
     <string name="task_folder_collapsed">Collapsed</string>
+
     <string name="task_folder_expanded">Expanded</string>
+
     <string name="task_list_item_archived">Archived</string>
+
     <string name="task_list_item_closed_pull_request">Closed pull request</string>
+
     <string name="task_list_item_done">Done</string>
+
     <string name="task_list_item_idle">Idle</string>
+
     <string name="task_list_item_merged_pull_request">Merged pull request</string>
+
     <string name="task_list_item_open_pull_request">Open pull request</string>
+
     <string name="task_list_item_problem">Problem</string>
+
     <string name="task_list_item_shared_with_others">Shared with others</string>
+
     <string name="task_list_item_unread">Unread</string>
+
     <string name="task_list_item_updated_now">Now</string>
+
     <string name="task_list_item_waiting_for_input">Waiting for input</string>
+
     <string name="task_list_loading_error">Couldn\'t load your tasks</string>
+
     <string name="task_list_options_all_repositories">All Repositories</string>
+
     <string name="task_list_options_archived">Archived</string>
+
     <string name="task_list_options_changes">Changes</string>
+
     <string name="task_list_options_date">Date</string>
+
     <string name="task_list_options_description">Customize %1$s list</string>
+
     <string name="task_list_options_filters_heading">Filters</string>
+
     <string name="task_list_options_filters_on_description">Customize %1$s list, filters on</string>
+
     <string name="task_list_options_finished">Finished</string>
+
     <string name="task_list_options_group_by">Group By</string>
+
     <string name="task_list_options_no_grouping">None</string>
+
     <string name="task_list_options_no_repositories">No environments or repositories found</string>
+
     <string name="task_list_options_problem">Problem</string>
+
     <string name="task_list_options_repositories">Repositories</string>
+
     <string name="task_list_options_repository">Repository</string>
+
     <string name="task_list_options_reset_filters">Reset Filters</string>
+
     <string name="task_list_options_running">Running</string>
+
     <string name="task_list_options_show">Show</string>
+
     <string name="task_list_options_status">Status</string>
+
     <string name="task_list_options_task_noun">task</string>
+
     <string name="task_list_options_title">Customize Task List</string>
+
     <string name="task_list_options_updated">Updated</string>
+
     <string name="task_list_options_waiting_for_input">Waiting for Input</string>
+
     <string name="task_list_try_again">Try Again</string>
+
     <string name="task_notifications_channel_group_name">Task notifications</string>
+
     <string name="task_session_unavailable">This task is unavailable</string>
+
     <string name="task_session_untitled">Untitled</string>
+
     <string name="template_percent">%1$d percent.</string>
+
     <string name="thought_row_show_thought">Show thought</string>
+
     <string name="thought_row_thinking">Thinking</string>
+
     <string name="thought_row_thought">Thought</string>
+
     <string name="tool_detail_view_arguments">Arguments</string>
+
     <string name="tool_detail_view_back">Back</string>
+
     <string name="tool_detail_view_command">Command</string>
+
     <string name="tool_detail_view_exit_code">Exit code %1$d</string>
+
     <string name="tool_detail_view_invocation">Invocation</string>
+
     <string name="tool_detail_view_no_output">No output captured.</string>
+
     <string name="tool_detail_view_switched_mode">Switched mode — no further output.</string>
+
     <string name="tool_detail_view_tail_note">Showing the end of the output</string>
+
     <string name="tool_summary_cancelled">Cancelled</string>
+
     <string name="tool_summary_failed">Failed</string>
+
     <string name="tool_summary_row_show_details">Show details</string>
+
     <string name="tool_summary_row_show_tools">Show tools</string>
+
     <string name="tool_summary_skipped">Skipped</string>
+
     <string name="turn_changes_card_counting_lines">Counting the changed lines</string>
+
     <string name="turn_changes_card_deleted">Deleted</string>
+
     <string name="turn_changes_card_header">%1$s · %2$s</string>
+
     <string name="turn_changes_card_show_changes">Show the changes</string>
+
     <string name="turn_changes_card_since_last_turn">Since last turn</string>
+
     <string name="turn_work_row_show_work">Show work</string>
+
     <string name="user_bubble_attached_image">Attached image</string>
+
     <string name="user_bubble_clipboard_label">Prompt</string>
+
     <string name="user_bubble_image_unavailable">Image unavailable</string>
+
     <string name="user_bubble_menu_copy">Copy</string>
+
     <string name="user_bubble_menu_select_text">Select Text</string>
+
     <string name="user_bubble_open_menu">Show message actions</string>
+
     <string name="user_bubble_select_text_close">Close</string>
+
     <string name="user_bubble_select_text_title">Select Text</string>
+
     <string name="user_bubble_show_less">Show less</string>
+
     <string name="user_bubble_show_more">Show more</string>
+
     <string name="view_changes_pill_view_changes">View changes (%1$d)</string>
+
 <string name="background_work_transcribing_voice">Transcribing your voice</string>
+
 <string name="chat_input_use_suggestion">Use suggestion</string>
+
 <string name="chat_input_voice_recording_discard">Discard</string>
+
 <string name="chat_input_voice_recording_transcription_failed">Transcription failed</string>
+
 <string name="chat_input_voice_recording_try_again">Try Again</string>
+
 <string name="cloud_tasks_no_organization_subtitle">They’re coming soon for individual users</string>
+
 <string name="delete_session_dialog_message">Delete session %1$s? This action cannot be undone.</string>
+
 <string name="delete_session_dialog_title">Delete session</string>
+
 <string name="delete_task_dialog_load_failed">Couldn\'t load the session count</string>
+
 <string name="delete_task_dialog_loading">Loading sessions…</string>
+
 <string name="delete_task_dialog_sessions_changed">The sessions in this task have changed</string>
+
 <string name="delete_task_dialog_without_session_list">Delete %1$s and all its sessions? This action cannot be undone.</string>
+
 <string name="document_more_actions">More actions</string>
+
 <string name="document_open">Open</string>
+
 <string name="document_prepare_failed">Couldn\'t prepare file</string>
+
 <string name="document_save_copy">Save a Copy</string>
+
 <string name="document_save_failed">Couldn\'t save file</string>
+
 <string name="document_saved">File saved</string>
+
 <string name="document_share_file">Share File</string>
+
 <string name="document_try_again">Try Again</string>
+
 <string name="field_dictation_transcribing">Transcribing…</string>
+
 <string name="gallery_attached_file_card">Attached file card</string>
+
 <string name="gallery_field_dictation">Field Dictation</string>
+
 <string name="gallery_mermaid_diagram">Mermaid Diagram</string>
+
 <string name="gallery_staged_image">Staged image</string>
+
 <string name="gallery_terminal">Terminal</string>
+
 <string name="gallery_terminal_key_bar">Terminal Key Bar</string>
+
 <string name="gallery_track_point">TrackPoint</string>
+
 <string name="html_file_page">Page</string>
+
 <string name="html_file_page_failed_title">Couldn\'t show this page</string>
+
 <string name="html_file_source">Source</string>
+
 <string name="html_file_view">Choose view</string>
-<string name="ij_air_ide_tree_open_project">Open Project</string>
-<string name="ij_air_project_closed_description">To continue this session, open it in %1$s again</string>
-<string name="ij_air_project_closed_reopen">Reopen Project</string>
-<string name="ij_air_project_closed_reopening">Reopening…</string>
-<string name="ij_air_project_closed_title">\'%1$s\' is no longer open</string>
-<string name="ij_air_project_closed_title_unnamed">The project is no longer open</string>
-<string name="ij_air_project_reopen_failed_ok">OK</string>
-<string name="ij_air_project_reopen_failed_title">Couldn\'t open the project</string>
-<string name="ij_air_projects_open_heading">Opened</string>
-<string name="ij_air_projects_opening">Opening…</string>
-<string name="ij_air_projects_recents_heading">Recents</string>
-<string name="ij_air_projects_recents_hint">· Tap to open on your computer</string>
-<string name="ij_air_projects_show_more">Show More</string>
-<string name="ij_air_session_color_blue">Blue</string>
-<string name="ij_air_session_color_cyan">Cyan</string>
-<string name="ij_air_session_color_default">Default</string>
-<string name="ij_air_session_color_green">Green</string>
-<string name="ij_air_session_color_orange">Orange</string>
-<string name="ij_air_session_color_pink">Pink</string>
-<string name="ij_air_session_color_purple">Purple</string>
-<string name="ij_air_session_color_red">Red</string>
-<string name="ij_air_session_color_refused">Couldn\'t update color.</string>
-<string name="ij_air_session_color_state">Color: %1$s</string>
-<string name="ij_air_session_color_title">Color</string>
-<string name="ij_air_session_color_try_again">Try Again</string>
-<string name="ij_air_session_color_yellow">Yellow</string>
-<string name="ij_air_terminal_composer_placeholder">Message the terminal…</string>
-<string name="ij_air_terminal_exited">Process exited</string>
-<string name="ij_air_terminal_exited_code">Process exited (code %1$d)</string>
-<string name="ij_air_terminal_failed_title">Couldn\'t open this terminal</string>
-<string name="ij_air_terminal_loading">Opening the terminal…</string>
-<string name="ij_air_terminal_open_in">Open in %1$s</string>
-<string name="ij_air_terminal_start_failed">The terminal could not start on this phone</string>
-<string name="ij_air_terminal_take_over">Take Over</string>
-<string name="ij_air_terminal_try_again">Try Again</string>
-<string name="ij_air_terminal_update_required">Update %1$s to open terminal sessions on your phone</string>
+
+<string name="ide_tree_open_project">Open Project</string>
+
+<string name="project_closed_description">To continue this session, open it in %1$s again</string>
+
+<string name="project_closed_reopen">Reopen Project</string>
+
+<string name="project_closed_reopening">Reopening…</string>
+
+<string name="project_closed_title">\'%1$s\' is no longer open</string>
+
+<string name="project_closed_title_unnamed">The project is no longer open</string>
+
+<string name="project_reopen_failed_ok">OK</string>
+
+<string name="project_reopen_failed_title">Couldn\'t open the project</string>
+
+<string name="projects_open_heading">Opened</string>
+
+<string name="projects_opening">Opening…</string>
+
+<string name="projects_recents_heading">Recents</string>
+
+<string name="projects_recents_hint">· Tap to open on your computer</string>
+
+<string name="projects_show_more">Show More</string>
+
+<string name="session_color_blue">Blue</string>
+
+<string name="session_color_cyan">Cyan</string>
+
+<string name="session_color_default">Default</string>
+
+<string name="session_color_green">Green</string>
+
+<string name="session_color_orange">Orange</string>
+
+<string name="session_color_pink">Pink</string>
+
+<string name="session_color_purple">Purple</string>
+
+<string name="session_color_red">Red</string>
+
+<string name="session_color_refused">Couldn\'t update color.</string>
+
+<string name="session_color_state">Color: %1$s</string>
+
+<string name="session_color_title">Color</string>
+
+<string name="session_color_try_again">Try Again</string>
+
+<string name="session_color_yellow">Yellow</string>
+
+<string name="terminal_composer_placeholder">Message the terminal…</string>
+
+<string name="terminal_process_exited">Process exited</string>
+
+<string name="terminal_exited_code">Process exited (code %1$d)</string>
+
+<string name="terminal_failed_title">Couldn\'t open this terminal</string>
+
+<string name="terminal_loading">Opening the terminal…</string>
+
+<string name="terminal_open_in">Open in %1$s</string>
+
+<string name="terminal_start_failed">The terminal could not start on this phone</string>
+
+<string name="terminal_take_over">Take Over</string>
+
+<string name="terminal_try_again">Try Again</string>
+
+<string name="terminal_update_required">Update %1$s to open terminal sessions on your phone</string>
+
 <string name="image_viewer_next">Next image</string>
+
 <string name="image_viewer_position">%1$d of %2$d</string>
+
 <string name="image_viewer_previous">Previous image</string>
+
 <string name="kitchen_sink_terminal_arrows">Arrows</string>
+
 <string name="kitchen_sink_terminal_composer_placeholder">Message the terminal…</string>
+
 <string name="kitchen_sink_terminal_heading">Terminal</string>
+
 <string name="kitchen_sink_terminal_hint_composer">Type in the input below</string>
+
 <string name="kitchen_sink_terminal_hint_keyboard">Tap the terminal to show the keyboard</string>
+
 <string name="kitchen_sink_terminal_key_backspace">Backspace</string>
+
 <string name="kitchen_sink_terminal_key_control">Ctrl-%1$s</string>
+
 <string name="kitchen_sink_terminal_key_down">↓ Down</string>
+
 <string name="kitchen_sink_terminal_key_down_application">↓ Down (application keys)</string>
+
 <string name="kitchen_sink_terminal_key_esc">Esc</string>
+
 <string name="kitchen_sink_terminal_key_left">← Left</string>
+
 <string name="kitchen_sink_terminal_key_left_application">← Left (application keys)</string>
+
 <string name="kitchen_sink_terminal_key_not_utf8">Not UTF-8</string>
+
 <string name="kitchen_sink_terminal_key_paste_bracketed">Paste (bracketed)</string>
+
 <string name="kitchen_sink_terminal_key_return">Return</string>
+
 <string name="kitchen_sink_terminal_key_right">→ Right</string>
+
 <string name="kitchen_sink_terminal_key_right_application">→ Right (application keys)</string>
+
 <string name="kitchen_sink_terminal_key_space">Space</string>
+
 <string name="kitchen_sink_terminal_key_tab">Tab</string>
+
 <string name="kitchen_sink_terminal_key_up">↑ Up</string>
+
 <string name="kitchen_sink_terminal_key_up_application">↑ Up (application keys)</string>
+
 <string name="kitchen_sink_terminal_keyboard">Terminal Keyboard</string>
+
 <string name="kitchen_sink_terminal_sent">Sent to the terminal</string>
+
 <string name="markdown_link_copy">Copy Link</string>
+
 <string name="markdown_link_open">Open</string>
+
 <string name="markdown_link_open_in_browser">Open in Browser</string>
+
 <string name="markdown_mermaid_diagram">Mermaid diagram</string>
+
 <string name="markdown_mermaid_viewer_close">Close</string>
+
 <string name="org_picker_credits_fetching">Fetching…</string>
+
 <string name="org_picker_credits_no_ai_access">AI access disabled</string>
+
 <string name="org_picker_credits_used">%1$d%% of monthly credits used</string>
+
 <string name="progress_ring_lab_quota_no_ai_access">no AI access</string>
+
 <string name="prompt_bubble_show_less">Show less</string>
+
 <string name="prompt_bubble_show_more">Show more</string>
+
 <string name="rename_task_dialog_title">Rename task</string>
+
 <string name="session_changes_chip_changes">Changes</string>
+
 <string name="session_changes_chip_counting">Counting</string>
+
 <string name="session_changes_chip_lines_description">%1$d lines added, %2$d lines deleted</string>
+
 <string name="session_changes_failed">Couldn’t load changes</string>
+
 <string name="session_changes_none">No comparison available</string>
+
 <string name="session_changes_none_message">This session does not provide file changes</string>
+
 <string name="session_changes_title">Changes</string>
+
 <string name="session_follow_up_hint">Follow up on this task</string>
+
 <string name="session_follow_up_hint_folded">Ask a follow-up</string>
+
 <string name="session_pull_request_chip_closed">Closed</string>
+
 <string name="session_pull_request_chip_create">Create PR</string>
+
 <string name="session_pull_request_chip_draft">Draft</string>
+
 <string name="session_pull_request_chip_fetching">Fetching PR</string>
+
 <string name="session_pull_request_chip_label">PR</string>
+
 <string name="session_pull_request_chip_merged">Merged</string>
+
 <string name="session_pull_request_chip_number">#%1$d</string>
+
 <string name="session_pull_request_chip_open">Open</string>
+
 <string name="session_read_only_caption_archived">Archived session · Read-only</string>
+
 <string name="session_read_only_caption_shared_by">Shared by %1$s · Read-only</string>
+
 <string name="session_read_only_caption_shared_with_you">Shared with you · Read-only</string>
+
 <string name="session_task_list_no_repository">No Repository</string>
+
 <string name="session_task_list_pinned">Pinned</string>
+
 <string name="settings_credits_no_ai_access">AI access is disabled for your account. Contact your organization admin.</string>
+
 <string name="settings_session_colors">Session colors</string>
-<string name="settings_session_colors_description">Tint Remote sessions with their IJ-Air color</string>
+
+<string name="settings_session_colors_description">Tint Remote sessions with their TNT color</string>
+
 <string name="settings_terminal">Terminal</string>
+
 <string name="settings_web_links">Open links</string>
+
 <string name="settings_web_links_in_app">In app</string>
+
 <string name="settings_web_links_in_browser">In browser</string>
+
 <string name="task_chat_input_new_task_hint">New task</string>
+
 <string name="task_context_menu_archive">Archive</string>
+
 <string name="task_context_menu_color">Color</string>
+
 <string name="task_context_menu_pin">Pin</string>
+
 <string name="task_context_menu_unpin">Unpin</string>
+
 <string name="task_feed_delete_session_error">Couldn\'t delete session</string>
+
 <string name="task_feed_pin_error">Couldn\'t update pin. Try again.</string>
+
 <string name="task_session_new_description">Start a new session grouped under this task. Agents can reference sibling sessions when asked to.</string>
+
 <string name="task_session_new_title">New session</string>
+
 <string name="terminal_accessibility_label">Terminal</string>
+
 <string name="terminal_arrow_down">Down</string>
+
 <string name="terminal_arrow_left">Left</string>
+
 <string name="terminal_arrow_right">Right</string>
+
 <string name="terminal_arrow_up">Up</string>
+
 <string name="terminal_arrows_keys">Arrows button</string>
+
 <string name="terminal_arrows_track_point">Red circular button from 90s</string>
+
 <string name="terminal_clipboard_label">Terminal</string>
+
 <string name="terminal_key_bar_compose">Compose</string>
+
 <string name="terminal_key_bar_control">Control</string>
+
 <string name="terminal_key_bar_control_legend">ctrl</string>
+
 <string name="terminal_key_bar_escape">Esc</string>
+
 <string name="terminal_key_bar_escape_legend">esc</string>
+
 <string name="terminal_key_bar_hide_keyboard">Hide Keyboard</string>
+
 <string name="terminal_key_bar_paste">Paste</string>
+
 <string name="terminal_key_bar_show_keyboard">Show Keyboard</string>
+
 <string name="terminal_key_bar_tab">Tab</string>
+
 <string name="terminal_key_bar_tab_legend">tab</string>
+
 <string name="terminal_settings_arrows">Arrows</string>
+
 <string name="terminal_settings_blinking_cursor">Blinking cursor</string>
+
 <string name="terminal_settings_cursor_block">Block</string>
+
 <string name="terminal_settings_cursor_shape">Cursor shape</string>
+
 <string name="terminal_settings_cursor_underline">Underline</string>
+
 <string name="terminal_settings_cursor_vertical">Vertical</string>
+
 <string name="terminal_settings_font_size">Font size</string>
+
 <string name="terminal_settings_font_size_value">%1$d pt</string>
+
 <string name="terminal_settings_footer">For terminal sessions of the IDE. An app in the terminal can draw its own cursor.</string>
+
 <string name="terminal_settings_title">Terminal</string>
+
 <string name="terminal_track_point">TrackPoint</string>
+
 <string name="turn_changes_card_show_less">Show Less</string>
+
 <string name="user_bubble_file_position">%1$s, %2$d of %3$d</string>
+
 <string name="user_bubble_image_failed_text">The image could not be loaded</string>
+
 <string name="user_bubble_image_failed_title">Couldn\'t show this image</string>
+
 <string name="user_bubble_image_position">Image %1$d of %2$d</string>
+
 <string name="user_bubble_no_file_name">No file name</string>
+
 <string name="voice_recording_notification_text">Recording your voice</string>
-<string name="voice_recording_notifications_channel_description">Shows while Air records your voice</string>
+
+<string name="voice_recording_notifications_channel_description">Shows while TNT records your voice</string>
+
 <string name="voice_recording_notifications_channel_name">Voice recording</string>
+
 <string name="widget_loading">Loading visualization…</string>
+
 <string name="widget_unavailable">Visualization unavailable</string>
+
 <string name="widget_writing">Writing visualization…</string>
+
 <string name="workspace_picker_tier_pro">JetBrains AI Pro</string>
+
 <string name="workspace_picker_tier_ultimate">JetBrains AI Ultimate</string>
 
+
     <string name="session_list_filter_active">Active</string>
+
     <string name="session_list_all">All</string>
+
     <string name="session_list_sessions_count">%1$d Sessions</string>
+
     <string name="session_list_all_sessions">All Sessions</string>
+
     <string name="session_list_in_progress">In Progress</string>
+
     <string name="session_list_input_required">Input Required</string>
 
+
     <string name="app_tab_switch_review">Review</string>
+
     <string name="settings_language">Language</string>
+
     <string name="settings_language_en">English</string>
+
     <string name="settings_language_zh">中文</string>
+
     <string name="review_empty_title">No pull requests</string>
+
     <string name="review_empty_message">Pull requests and CI runs from your connected repositories show here</string>
+
     <string name="review_checks">Checks</string>
+
     <string name="review_status_open">Open</string>
+
     <string name="review_status_draft">Draft</string>
+
     <string name="review_status_merged">Merged</string>
+
     <string name="review_status_closed">Closed</string>
+
     <string name="review_ci_passing">Passing</string>
+
     <string name="review_ci_failing">Failing</string>
+
     <string name="review_ci_pending">Pending</string>
+
     <string name="review_files_changed">Files changed</string>
+
     <string name="review_additions">Additions</string>
+
     <string name="review_deletions">Deletions</string>
+
     <string name="review_branch">Branch</string>
+
     <string name="review_checks_passed">%1$d of %2$d checks passed</string>
+
     <string name="projects_opened">Opened</string>
+
     <string name="projects_recents">Recents · Tap to open on your computer</string>
-    <string name="projects_show_more">Show More</string>
+
     <string name="host_add">Add host</string>
+
     <string name="host_offline_count">Offline (%1$d)</string>
+
     <string name="search_review_hint">Search pull requests</string>
+
     <string name="review_status_label">Status</string>
+
     <string name="app_tab_switch_data">Data</string>
+
     <string name="data_total_tokens">Total tokens</string>
+
     <string name="data_input_tokens">Input</string>
+
     <string name="data_output_tokens">Output</string>
+
     <string name="data_cost">Cost</string>
+
     <string name="data_by_model">By model</string>
+
     <string name="data_by_session">By session</string>
+
     <string name="work_finished">Work finished</string>
+
     <string name="slash_commands_title">Commands</string>
+
     <string name="mode_label">Mode</string>
+
     <string name="data_view_cost">Cost</string>
+
     <string name="data_view_tokens">Tokens</string>
+
     <string name="data_view_limits">Balances</string>
+
     <string name="data_total_cost">Total cost</string>
+
     <string name="data_now">Now</string>
+
     <string name="pairing_scan_hint">Scan the QR code from the desktop</string>
+
     <string name="review_open_on_github">Open on GitHub</string>
+
     <string name="review_ci_running">Running</string>
+
     <string name="review_ci_queued">Queued</string>
+
     <string name="session_usage_title">Session usage</string>
+
     <string name="session_usage_context">context used</string>
+
     <string name="session_usage_input">Input tokens</string>
+
     <string name="session_usage_output">Output tokens</string>
+
     <string name="session_usage_cache_read">Cache read</string>
+
     <string name="session_usage_cache_hit">Cache hit rate</string>
+
     <string name="session_usage_cost">Cost</string>
+
     <string name="session_usage_model">Model</string>
+
     <string name="session_usage_compact">Compact context</string>
+
     <string name="session_usage_compact_done">Context compacted</string>
+
     <string name="session_usage_new_thread">Start fresh thread</string>
+
     <string name="review_tab_overview">Overview</string>
+
     <string name="review_tab_files">Files</string>
+
     <string name="review_tab_checks">Checks</string>
+
     <string name="review_description_heading">Description</string>
+
     <string name="review_merge_ready_title">Checks status</string>
+
     <string name="review_merge_ready_subtitle">%1$d of %2$d checks passed</string>
+
     <string name="review_branch_line">%1$s · %2$s · merging %4$s into %3$s</string>
+
     <string name="attachment_error_dismiss">Dismiss attachment error</string>
+
     <string name="attachment_remove">Remove attachment</string>
+
     <string name="attachment_size_unknown">Unknown size</string>
+
     <string name="attachment_uploading_progress">Uploading %1$d%%</string>
+
     <string name="automations_new">New</string>
+
     <string name="automations_create_title">New automation</string>
+
     <string name="automations_edit_title">Edit automation</string>
+
     <string name="automations_name">Name</string>
+
     <string name="automations_cron">Schedule (cron)</string>
+
     <string name="automations_cron_hint">0 9 * * *</string>
+
     <string name="automations_repo">Repository</string>
+
     <string name="automations_prompt">Instructions</string>
+
     <string name="automations_enabled">Active</string>
+
     <string name="automations_save">Save</string>
+
     <string name="automations_delete">Delete</string>
+
     <string name="automations_delete_message">Delete %1$s?</string>
+
     <string name="automations_run_now">Run now</string>
+
     <string name="automations_runs_title">Runs</string>
+
     <string name="automations_no_runs">No runs yet</string>
+
     <string name="automations_retry">Retry</string>
+
     <string name="automations_prompt_required">Instructions are required</string>
+
     <string name="automations_cron_required">Schedule is required</string>
+
     <string name="automations_action_failed">Couldn\'t do that. Try again.</string>
+
     <string name="chat_offline_cached_banner">Offline — showing cached messages</string>
+
     <string name="feedback_saved_locally">The server wasn\'t reachable, so your feedback was saved on this device.</string>
+
     <string name="file_viewer_copied">Copied</string>
+
     <string name="file_viewer_copy">Copy file content</string>
+
     <string name="file_viewer_empty_message">No content is available for %1$s</string>
+
     <string name="file_viewer_empty_title">Nothing to preview</string>
+
     <string name="file_viewer_image_unavailable_message">Couldn\'t load an image preview for %1$s</string>
+
     <string name="file_viewer_image_unavailable_title">Image unavailable</string>
+
     <string name="file_viewer_open">Open</string>
-    <string name="ij_tnt_chat_input_attachments_file_empty">%1$s is empty, so it can\'t be attached</string>
-    <string name="ij_tnt_chat_input_attachments_image_read_error">One image couldn\'t be read, so it wasn\'t attached</string>
-    <string name="ij_tnt_ide_tree_offline">Offline</string>
-    <string name="ij_tnt_ide_tree_search_sessions">Search sessions</string>
-    <string name="ij_tnt_manage_hosts_add">Add Remote</string>
-    <string name="ij_tnt_manage_hosts_cancel">Cancel</string>
-    <string name="ij_tnt_manage_hosts_empty_text">Pair a TNT IDE to control it from this phone</string>
-    <string name="ij_tnt_manage_hosts_empty_title">No paired remotes</string>
-    <string name="ij_tnt_manage_hosts_forget">Forget</string>
-    <string name="ij_tnt_manage_hosts_forget_message">%1$s and its IDEs will disconnect until you pair again with a new code</string>
-    <string name="ij_tnt_manage_hosts_forget_title">Forget host</string>
-    <string name="ij_tnt_manage_hosts_reset">Reset Pairings</string>
-    <string name="ij_tnt_manage_hosts_reset_confirm">Reset</string>
-    <string name="ij_tnt_manage_hosts_reset_message">This removes every paired host from this phone. You’ll need a new pairing code for each host.</string>
-    <string name="ij_tnt_manage_hosts_reset_title">Reset all pairings?</string>
-    <string name="ij_tnt_manage_hosts_title">Manage Hosts</string>
-    <string name="ij_tnt_pairing_code_expiry">Pairing code will expire in %1$s</string>
-    <string name="ij_tnt_pairing_description">Check that the IDE shows the same code, and approve from desktop</string>
-    <string name="ij_tnt_pairing_expiry_minutes_seconds">%1$dm %2$ds</string>
-    <string name="ij_tnt_pairing_expiry_seconds">%1$ds</string>
-    <string name="ij_tnt_pairing_pair_with">Pair with %1$s</string>
-    <string name="ij_tnt_pairing_title">Pairing Code</string>
-    <string name="ij_tnt_projects_title">Projects</string>
-    <string name="ij_tnt_session_list_options_changes">Changes</string>
-    <string name="ij_tnt_session_list_options_cost">Cost</string>
-    <string name="ij_tnt_session_list_options_filter_sessions">Filter Sessions</string>
-    <string name="ij_tnt_session_list_options_group_by">Group By</string>
-    <string name="ij_tnt_session_list_options_sessions_visible">Sessions Visible</string>
-    <string name="ij_tnt_session_list_options_show">Show</string>
-    <string name="ij_tnt_session_list_options_statuses">Statuses</string>
-    <string name="ij_tnt_session_list_options_time">Time</string>
-    <string name="ij_tnt_session_list_options_title">Customize Session List</string>
-    <string name="ij_tnt_session_message_hint_working">Draft your next message while the agent is working</string>
+
     <string name="settings_section_account">Account</string>
+
     <string name="settings_section_general">General</string>
+
     <string name="settings_section_agent">Agent &amp; editor</string>
+
     <string name="settings_section_integrations">Integrations</string>
+
     <string name="settings_terminal_font_size">Terminal font size</string>
+
     <string name="settings_terminal_font_size_value">%1$d sp</string>
+
     <string name="settings_terminal_open_externally">Open terminal externally</string>
+
     <string name="settings_terminal_open_externally_description">Launch terminal sessions in the system terminal app</string>
+
     <string name="review_loading">Loading review data…</string>
+
     <string name="review_loading_message">Fetching pull requests and workspace changes</string>
+
     <string name="review_unavailable_title">Review data unavailable</string>
+
     <string name="review_unavailable_message">Couldn\'t reach the server. Check your connection and try again.</string>
+
     <string name="review_changes_header">Changes · %1$s</string>
+
     <string name="review_no_changes">No local changes</string>
+
     <string name="review_workspace_repo">Workspace</string>
+
     <string name="settings_telemetry_title">Usage statistics</string>
+
     <string name="settings_encrypted_channel_title">Encrypted channel</string>
+
     <string name="settings_encrypted_channel_description">Encrypt AHP WebSocket traffic with Noise XX when the host provides a public key.</string>
+
     <string name="settings_telemetry_description">Send only agent names, model names, token usage and OS type — never chats or files.</string>
+
     <string name="login_password_hint">Password</string>
+
     <string name="login_register">Create account</string>
+
     <string name="login_create_account">Create account</string>
+
     <string name="login_have_account">Already have an account?</string>
+
     <string name="login_email_hint">Email</string>
+
     <string name="chat_tool_confirm_title">Approve tool call</string>
+
     <string name="chat_tool_auth_required">Authentication required</string>
+
     <string name="chat_tool_auth_description">Sign in to %1$s to continue</string>
+
     <string name="chat_tool_approve">Approve</string>
+
     <string name="chat_tool_deny">Deny</string>
+
     <string name="chat_tool_authenticate">Authenticate</string>
+
     <string name="chat_turn_error_title">Turn failed</string>
+
     <string name="chat_turn_error_fallback">The agent stopped before finishing this turn.</string>
+
     <string name="settings_search_hint">Search settings</string>
+
     <string name="settings_search_clear">Clear search</string>
+
     <string name="settings_search_empty_title">No settings found</string>
+
     <string name="settings_search_empty_message">Try a different keyword</string>
-    <string name="ij_tnt_pairing_waiting">Waiting for approval on your computer</string>
-    <string name="ij_tnt_pairing_copy_code">Copy code</string>
-    <string name="ij_tnt_pairing_copied">Copied</string>
-    <string name="ij_tnt_pairing_expired_title">Pairing code expired</string>
-    <string name="ij_tnt_pairing_expired_description">The host did not approve this phone in time</string>
-    <string name="ij_tnt_pairing_rejected_title">Pairing rejected</string>
-    <string name="ij_tnt_pairing_rejected_description">The host rejected this phone</string>
-    <string name="ij_tnt_pairing_try_again">Try Again</string>
-    <string name="ij_tnt_pairing_starting">Requesting a new pairing code…</string>
-    <string name="ij_tnt_pairing_paired_title">Paired</string>
-    <string name="ij_tnt_pairing_paired_description">This phone is now paired with %1$s</string>
-    <string name="ij_tnt_pairing_done">Done</string>
+
+    <string name="pairing_waiting">Waiting for approval on your computer</string>
+
+    <string name="pairing_copy_code">Copy code</string>
+
+    <string name="pairing_copied">Copied</string>
+
+    <string name="pairing_expired_title">Pairing code expired</string>
+
+    <string name="pairing_expired_description">The host did not approve this phone in time</string>
+
+    <string name="pairing_starting">Requesting a new pairing code…</string>
+
+    <string name="pairing_paired_title">Paired</string>
+
+    <string name="pairing_paired_description">This phone is now paired with %1$s</string>
+
+    <string name="pairing_done">Done</string>
+
     <string name="task_group_no_project">No project</string>
+
     <string name="task_group_new_thread">New thread in this project</string>
+
     <string name="terminal_title">Terminal</string>
+
     <string name="terminal_group">Terminals</string>
+
     <string name="terminal_connecting">Connecting…</string>
+
     <string name="terminal_connected">Connected</string>
+
     <string name="terminal_disconnected">Disconnected</string>
+
     <string name="terminal_exited">Shell exited (%1$s)</string>
+
     <string name="terminal_unavailable_title">Terminal unavailable</string>
+
     <string name="terminal_unavailable_message">Could not reach the desktop terminal service at %1$s. Make sure the desktop app is running and reachable.</string>
+
     <string name="terminal_retry">Retry</string>
+
     <string name="terminal_input_hint">Enter a command</string>
+
     <string name="terminal_not_connected">Not connected</string>
+
     <string name="terminal_not_connected_hint">Connect to the desktop terminal to run commands.</string>
+
     <string name="terminal_send">Send</string>
+
     <string name="terminal_copy">Copy</string>
+
     <string name="terminal_paste">Paste</string>
+
     <string name="terminal_clear">Clear</string>
+
     <string name="terminal_reconnect">Reconnect</string>
+
     <string name="terminal_copied">Terminal content copied</string>
+
     <string name="terminal_paste_empty">Clipboard is empty</string>
+
     <string name="terminal_pasted">Pasted into terminal</string>
+
     <string name="terminal_key_ctrl">Ctrl</string>
+
     <string name="terminal_key_alt">Alt</string>
+
     <string name="terminal_key_esc">Esc</string>
+
     <string name="terminal_key_tab">Tab</string>
+
     <string name="terminal_key_backspace">⌫</string>
+
     <string name="terminal_key_enter">⏎</string>
+
     <string name="home_menu_title">New</string>
+
     <string name="home_menu_new_chat">New chat</string>
+
     <string name="data_vs_prev">vs last period</string>
+
     <string name="data_cost_note">ct: $3.80 / 1M tokens</string>
+
     <string name="data_daily_cost">Daily cost</string>
+
     <string name="data_cache_tokens">Cached</string>
+
     <string name="data_daily_tokens">Daily tokens</string>
+
     <string name="data_limit_used">used</string>
+
     <string name="data_limit_plan">Current plan</string>
+
     <string name="data_limit_reset">Resets in</string>
+
     <string name="data_limit_remaining">Remaining</string>
+
     <string name="data_limit_daily">Daily usage</string>
+
     <string name="data_limit_rule">How limits work</string>
+
     <string name="data_limit_rule_body">Daily tokens reset at 00:00 local time. Reaching the limit pauses new turns until the next day.</string>
+
     <string name="data_limit_upgrade">Upgrade plan</string>
+
     <string name="balance_settings_title">Balances &amp; plans</string>
+
     <string name="balance_settings_hint">Store your own API keys locally to query balances. Keys never leave this device except to the provider.</string>
+
     <string name="balance_not_configured">Not configured</string>
+
     <string name="balance_save">Save</string>
+
     <string name="balance_cancel">Cancel</string>
+
     <string name="balance_add">Add key</string>
+
     <string name="balance_update">Update key</string>
+
     <string name="balance_remove">Remove</string>
+
     <string name="balance_empty_title">No balance source yet</string>
+
     <string name="balance_empty_body">Add a provider key in Settings to see your remaining balance here.</string>
+
     <string name="balance_go_settings">Open settings</string>
+
     <string name="balance_refresh">Refresh</string>
+
     <string name="settings_hosts_subtitle">Add desktop devices or SSH hosts</string>
 </resources>

@@ -338,7 +338,7 @@ private fun InlineSearchBar(store: TntStore) {
     val hint = if (state.tab == TntTab.Review) {
         stringResource(R.string.search_review_hint)
     } else {
-        stringResource(R.string.ij_air_ide_tree_search_sessions)
+        stringResource(R.string.ide_tree_search_sessions)
     }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp),
@@ -531,7 +531,7 @@ private fun HostSelector(store: TntStore, host: com.barezen.tnt.model.PairedHost
             size = 44.dp,
             iconSize = 22.dp,
             tint = colors.textPrimary,
-            contentDescription = stringResource(R.string.ij_air_ide_tree_search_sessions),
+            contentDescription = stringResource(R.string.ide_tree_search_sessions),
         )
         TntIconButton(
             icon = "add",
@@ -547,7 +547,7 @@ private fun HostSelector(store: TntStore, host: com.barezen.tnt.model.PairedHost
             size = 44.dp,
             iconSize = 22.dp,
             tint = colors.textPrimary,
-            contentDescription = stringResource(R.string.ij_air_session_list_options_title),
+            contentDescription = stringResource(R.string.session_list_options_title),
         )
         }
         if (expanded) {
@@ -600,7 +600,7 @@ private fun HostSelector(store: TntStore, host: com.barezen.tnt.model.PairedHost
                         expanded = false
                         store.startPairing(null)
                     }
-                    MenuEntryRow(icon = "desktop", label = stringResource(R.string.ij_air_manage_hosts_title)) {
+                    MenuEntryRow(icon = "desktop", label = stringResource(R.string.manage_hosts_title)) {
                         expanded = false
                         store.openManageHosts()
                     }
@@ -668,7 +668,7 @@ private fun DiscoveredHostCard(
                 TntText(text = ideName, style = TntType.bodyMedium, color = if (online) colors.textPrimary else colors.textSecondary, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
                 if (!online) {
                     TntSpacer(width = 6.dp)
-                    TntText(text = stringResource(R.string.ij_air_ide_tree_offline), style = TntType.labelSmall, color = colors.textTertiary, maxLines = 1)
+                    TntText(text = stringResource(R.string.ide_tree_offline), style = TntType.labelSmall, color = colors.textTertiary, maxLines = 1)
                 }
             }
             TntText(text = machineName, style = TntType.labelSmall, color = colors.textSecondary, maxLines = 1)

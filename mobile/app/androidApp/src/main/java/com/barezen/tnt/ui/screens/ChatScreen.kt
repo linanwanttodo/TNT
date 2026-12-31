@@ -263,7 +263,7 @@ private fun ChatTurn(store: TntStore, session: Session, chat: Chat, turn: Turn) 
         }
         Spacer(Modifier.height(12.dp))
     }
-    // 思考、工具调用与子代理统一聚合进 Work 分组（对齐 Air）。
+    // 思考、工具调用与子代理统一聚合进 Work 分组。
     val workParts = turn.parts.filter { it is ResponsePart.Reasoning || it is ResponsePart.Tool }
     val turnSubagents = chat.subagents.filter { it.turnId == turn.id || (it.turnId.isBlank() && turn === chat.turns.lastOrNull()) }
     if (workParts.isNotEmpty() || turnSubagents.isNotEmpty()) {
@@ -365,7 +365,7 @@ private fun TurnWorkGroup(
     val colors = LocalTntColors.current
     var expanded by remember { mutableStateOf(true) }
     val running = turn.isActive
-    // 运行中显示 Work + 已用时间，完成后显示 Work finished（对齐 Air）。
+    // 运行中显示 Work + 已用时间，完成后显示 Work finished。
     var elapsed by remember(turn.id) { mutableStateOf(0L) }
     LaunchedEffect(turn.id, running) {
         if (running) {
@@ -917,7 +917,7 @@ private fun ChatComposer(store: TntStore, session: Session, chat: Chat) {
                                 if (draft.isEmpty()) {
                                     TntText(
                                         text = if (running) {
-                                            stringResource(R.string.ij_air_session_message_hint_working)
+                                            stringResource(R.string.session_message_hint_working)
                                         } else {
                                             stringResource(R.string.session_message_hint)
                                         },
@@ -1183,7 +1183,7 @@ private fun PendingInputCard(store: TntStore, session: Session, chat: Chat, requ
                 )
                 TntSpacer(height = 4.dp)
                 if (request.editable) {
-                    // 可编辑模式：放行前允许修改工具入参（对齐 Air 的 editable）。
+                    // 可编辑模式：放行前允许修改工具入参。
                     BasicTextField(
                         value = edited,
                         onValueChange = { edited = it },
@@ -1242,12 +1242,12 @@ private fun PendingInputCard(store: TntStore, session: Session, chat: Chat, requ
 private fun ChatInputQuestions(store: TntStore, session: Session, request: InputRequest) {
     val colors = LocalTntColors.current
     val answers = remember(request.id) { mutableStateMapOf<String, String>() }
-    // 每题的可选备注（对应 Air 的 note）。
+    // 每题的可选备注。
     val notes = remember(request.id) { mutableStateMapOf<String, String>() }
     var step by remember(request.id) { mutableStateOf(0) }
     val total = request.questions.size
     val question = request.questions.getOrNull(step)
-    // 首次显示时填入默认值（Air 的 defaultValue）。
+    // 首次显示时填入默认值。
     LaunchedEffect(request.id) {
         request.questions.forEach { q ->
             q.defaultValue?.takeIf { it.isNotBlank() }?.let { answers[q.id] = it }
@@ -1345,7 +1345,7 @@ private fun ChatInputQuestions(store: TntStore, session: Session, request: Input
         }
     }
     TntSpacer(height = 8.dp)
-    // 可选备注输入框：提示文案使用 Air 的 remote_question_note_hint。
+    // 可选备注输入框：。
     BasicTextField(
         value = notes[question.id].orEmpty(),
         onValueChange = { notes[question.id] = it },
@@ -1529,7 +1529,7 @@ fun SubagentChatScreen(store: TntStore, sessionId: String, subagentId: String) {
             return@Column
         }
         val owner = session ?: return@Column
-        // 只读提示：标明所属父会话，与 Air 一致。
+        // 只读提示：标明所属父会话，。
         TntText(
             text = "Subagent of " + (session?.title ?: "") + " · read-only",
             style = TntType.labelSmall,

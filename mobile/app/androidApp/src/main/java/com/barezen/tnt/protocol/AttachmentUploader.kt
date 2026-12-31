@@ -45,7 +45,7 @@ class AttachmentUploader(private val context: Context) {
         val mime = resolver.getType(uri) ?: guessMime(resolvedName)
         val isImage = mime.startsWith("image/")
         if (isImage && mime !in IMAGE_MIMES) {
-            throw AttachmentException(context.getString(R.string.ij_tnt_chat_input_attachments_image_read_error))
+            throw AttachmentException(context.getString(R.string.chat_input_attachments_image_read_error))
         }
         // 图片与普通文件使用不同的大小上限，并拒绝空文件。
         val limit = if (isImage) IMAGE_MAX_BYTES else MAX_BYTES
@@ -57,7 +57,7 @@ class AttachmentUploader(private val context: Context) {
             )
         }
         if (size != null && size == 0L) {
-            throw AttachmentException(context.getString(R.string.ij_tnt_chat_input_attachments_file_empty, resolvedName))
+            throw AttachmentException(context.getString(R.string.chat_input_attachments_file_empty, resolvedName))
         }
         // 构造本地附件描述。
         Attachment(

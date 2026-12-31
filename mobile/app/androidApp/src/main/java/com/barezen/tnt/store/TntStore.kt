@@ -1123,7 +1123,7 @@ class TntStore(context: Context) {
             val q = el as? JsonObject ?: return@mapNotNull null
             val qid = q["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val kind = q["kind"]?.jsonPrimitive?.contentOrNull ?: "text"
-            // 选项既可能是对象（Air 的 ChatInputOption），也可能是纯字符串。
+            // 选项既可能是对象，也可能是纯字符串。
             val optionItems = (q["options"] as? JsonArray).orEmpty().mapNotNull { opt ->
                 when (opt) {
                     is JsonObject -> {
@@ -1189,7 +1189,7 @@ class TntStore(context: Context) {
             ?: toolCall["toolName"]?.jsonPrimitive?.contentOrNull
             ?: if (kind.contains("auth", true)) "Authentication required" else "Confirm tool call"
         val isAuth = kind.contains("auth", true) || toolCall["auth"] != null
-        // 解析 Air 的 editable / toolInput / edits 字段，用于审批卡片展示与编辑。
+        // 解析 可编辑与工具入参字段，用于审批卡片展示与编辑。
         val editable = boolOf(toolCall["editable"]) ?: false
         val toolInput = toolCall["toolInput"]?.let { el -> if (el is JsonNull) null else el.toString() }
         val edits = (toolCall["edits"] as? JsonArray).orEmpty().mapNotNull { el ->
@@ -1648,7 +1648,7 @@ class TntStore(context: Context) {
     // 认证与引导
     // ---------------------------------------------------------------------
 
-    /** 执行登录或注册：成功后保存令牌、更新用户信息、持久化并上报遥测与推送设备。 */
+    /** 执行登录或注册：成功后保存令牌、更新用户信息、持久化并上报遥测。 */
     fun logIn(email: String = "", password: String = "", register: Boolean = false) {
         if (authBusy) return
         authBusy = true
@@ -1676,32 +1676,7 @@ class TntStore(context: Context) {
                 )
                 persist()
                 reportTelemetry()
-                // 登录成功后登记设备推送令牌到 /api/devices/register
-                registerPushDevice()
             }.onFailure { authError = it.message ?: "Sign in failed" }
-        }
-    }
-
-    /** 登录后获取 FCM 令牌并上报设备；未配置 Firebase 时静默跳过。 */
-    private fun registerPushDevice() {
-        val token = authToken ?: return
-        // 异步获取并缓存 FCM 令牌，失败时回退本地缓存
-        // 获取推送令牌，成功后在后台注册设备。
-        com.barezen.tnt.push.PushRegistrar.fetchToken(appContext) { pushToken ->
-            if (pushToken.isNullOrBlank()) return@fetchToken
-            scope.launch {
-                // POST /api/devices/register，携设备 ID、显示名与推送令牌
-                runCatching {
-                    com.barezen.tnt.push.PushRegistrar.register(
-                        context = appContext,
-                        baseUrl = serverBaseUrl,
-                        deviceId = deviceId ?: installationId,
-                        displayName = com.barezen.tnt.push.PushRegistrar.deviceDisplayName(),
-                        pushToken = pushToken,
-                        authToken = token,
-                    )
-                }
-            }
         }
     }
 

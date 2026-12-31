@@ -384,7 +384,7 @@ class AhpLiveClient(
                             put("kind", "text")
                             put("value", value)
                         })
-                        // 可选备注：Air 每个回答都允许附一条 note。
+                        // 可选备注：每个回答都允许附一条备注。
                         notes[questionId]?.takeIf { it.isNotBlank() }?.let { put("note", it) }
                     })
                 }
@@ -409,7 +409,7 @@ class AhpLiveClient(
             put("approved", approved)
             if (selectedOptionId != null) put("selectedOptionId", selectedOptionId)
             if (reasonMessage != null) put("reasonMessage", reasonMessage)
-            // Air 的审批允许在放行前编辑工具入参。
+            // 审批允许在放行前编辑工具入参。
             if (editedToolInput != null) put("editedToolInput", editedToolInput)
         })
     }
@@ -456,7 +456,7 @@ class AhpLiveClient(
         })
     }
 
-    /** 设置会话已读状态（对应 Air 的 setRead）。 */
+    /** 设置会话已读状态。 */
     suspend fun setRead(sessionId: String, read: Boolean) {
         dispatch(sessionChannel(sessionId), buildJsonObject {
             put("type", "setRead")

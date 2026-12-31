@@ -1,10 +1,9 @@
 package com.barezen.tnt.protocol
 
-// 错误分类：与 Air 手机端反编译出的 89 个 *Exception 类型一一对应。
+// 错误分类：覆盖 89 种协议/网络异常类型。
 // 每个枚举项保留 wire 名（去 Exception 后缀）与默认用户提示，用于把网络/协议失败翻译成可读文案。
-// 参考来源：~/桌面/air/phone-jadx/sources/cloud/jetbrains/air/mobile/**/*Exception*.java
 
-/** 错误类型枚举：wire 名为 Air 原始类名去掉 Exception 后缀。 */
+/** 错误类型枚举：wire 名为原始异常类名去掉 Exception 后缀。 */
 enum class TntError(val wire: String, val message: String, val retryable: Boolean) {
     ACP_CONNECTION_CLOSED("AcpConnectionClosed", "ACP Connection Closed", true),
     ACP_JSON_RPC("AcpJsonRpc", "ACP Json RPC", false),
@@ -31,10 +30,10 @@ enum class TntError(val wire: String, val message: String, val retryable: Boolea
     AI_CREDIT_LIMIT_NOT_UPDATED("AiCreditLimitNotUpdated", "AI Credit Limit Not Updated", false),
     AI_MANAGEMENT_HTTP("AiManagementHttp", "AI Management HTTP", false),
     AI_PLATFORM_AUTH_UNAVAILABLE("AiPlatformAuthUnavailable", "AI Platform Auth Unavailable", true),
-    AIR_PAIR("AirPair", "Air Pair", false),
-    AIR_PAIR_SOCKET_AUTH("AirPairSocketAuth", "Air Pair Socket Auth", true),
-    AIR_PAIR_SOCKET_EVICTED("AirPairSocketEvicted", "Air Pair Socket Evicted", true),
-    AIR_PAIR_UNREADABLE_BODY("AirPairUnreadableBody", "Air Pair Unreadable Body", false),
+    PAIR("AirPair", "Air Pair", false),
+    PAIR_SOCKET_AUTH("AirPairSocketAuth", "Air Pair Socket Auth", true),
+    PAIR_SOCKET_EVICTED("AirPairSocketEvicted", "Air Pair Socket Evicted", true),
+    PAIR_UNREADABLE_BODY("AirPairUnreadableBody", "Air Pair Unreadable Body", false),
     ATTACH_TIMEOUT("AttachTimeout", "Attach Timeout", true),
     AUTHENTICATION("Authentication", "Authentication", false),
     AUTOMATIONS_HTTP("AutomationsHttp", "Automations HTTP", false),
@@ -45,33 +44,33 @@ enum class TntError(val wire: String, val message: String, val retryable: Boolea
     FEEDBACK_REFUSED("FeedbackRefused", "Feedback Refused", false),
     FORMS_FEEDBACK_RATE_LIMITED("FormsFeedbackRateLimited", "Forms Feedback Rate Limited", false),
     FORMS_FEEDBACK_REFUSED("FormsFeedbackRefused", "Forms Feedback Refused", false),
-    IJ_AIR_ACTION_REJECTED("IjAirActionRejected", "Ij Air Action Rejected", false),
-    IJ_AIR_ARCHIVE_TIMEOUT("IjAirArchiveTimeout", "Ij Air Archive Timeout", true),
-    IJ_AIR_CHAT_GONE("IjAirChatGone", "Ij Air Chat Gone", false),
-    IJ_AIR_CONNECT_REQUEST_DECLINED("IjAirConnectRequestDeclined", "Ij Air Connect Request Declined", false),
-    IJ_AIR_CONNECT_REQUEST_SUPERSEDED("IjAirConnectRequestSuperseded", "Ij Air Connect Request Superseded", false),
-    IJ_AIR_CONTROL_TIMEOUT("IjAirControlTimeout", "Ij Air Control Timeout", true),
-    IJ_AIR_DRAFT_FAILED("IjAirDraftFailed", "Ij Air Draft Failed", false),
-    IJ_AIR_DRAFT_UNAVAILABLE("IjAirDraftUnavailable", "Ij Air Draft Unavailable", true),
-    IJ_AIR_ECHO_TIMEOUT("IjAirEchoTimeout", "Ij Air Echo Timeout", true),
-    IJ_AIR_FIRST_TURN_UNCONFIRMED("IjAirFirstTurnUnconfirmed", "Ij Air First Turn Unconfirmed", false),
-    IJ_AIR_IDE_FORGOTTEN("IjAirIdeForgotten", "Ij Air Ide Forgotten", false),
-    IJ_AIR_LEG_DROPPED("IjAirLegDropped", "Ij Air Leg Dropped", false),
-    IJ_AIR_LEG_SUPERSEDED("IjAirLegSuperseded", "Ij Air Leg Superseded", false),
-    IJ_AIR_LINK_UNAVAILABLE("IjAirLinkUnavailable", "Ij Air Link Unavailable", true),
-    IJ_AIR_NO_CHAT("IjAirNoChat", "Ij Air No Chat", false),
-    IJ_AIR_NOT_DELIVERED("IjAirNotDelivered", "Ij Air Not Delivered", true),
-    IJ_AIR_OFFER_CONNECTION_GONE("IjAirOfferConnectionGone", "Ij Air Offer Connection Gone", false),
-    IJ_AIR_OUTCOME_UNKNOWN("IjAirOutcomeUnknown", "Ij Air Outcome Unknown", false),
-    IJ_AIR_PROJECT_CLOSED("IjAirProjectClosed", "Ij Air Project Closed", true),
-    IJ_AIR_READ_MARK_TIMEOUT("IjAirReadMarkTimeout", "Ij Air Read Mark Timeout", true),
-    IJ_AIR_RENAME_TIMEOUT("IjAirRenameTimeout", "Ij Air Rename Timeout", true),
-    IJ_AIR_REOPEN_TIMEOUT("IjAirReopenTimeout", "Ij Air Reopen Timeout", true),
-    IJ_AIR_SESSION_GONE("IjAirSessionGone", "Ij Air Session Gone", false),
-    IJ_AIR_START_STOPPED("IjAirStartStopped", "Ij Air Start Stopped", false),
-    IJ_AIR_START_TIMEOUT("IjAirStartTimeout", "Ij Air Start Timeout", true),
-    IJ_AIR_STRAY_CANCELLATION("IjAirStrayCancellation", "Ij Air Stray Cancellation", false),
-    IJ_AIR_UPDATE_REQUIRED("IjAirUpdateRequired", "Ij Air Update Required", false),
+    ACTION_REJECTED("IjAirActionRejected", "Ij Air Action Rejected", false),
+    ARCHIVE_TIMEOUT("IjAirArchiveTimeout", "Ij Air Archive Timeout", true),
+    CHAT_GONE("IjAirChatGone", "Ij Air Chat Gone", false),
+    CONNECT_REQUEST_DECLINED("IjAirConnectRequestDeclined", "Ij Air Connect Request Declined", false),
+    CONNECT_REQUEST_SUPERSEDED("IjAirConnectRequestSuperseded", "Ij Air Connect Request Superseded", false),
+    CONTROL_TIMEOUT("IjAirControlTimeout", "Ij Air Control Timeout", true),
+    DRAFT_FAILED("IjAirDraftFailed", "Ij Air Draft Failed", false),
+    DRAFT_UNAVAILABLE("IjAirDraftUnavailable", "Ij Air Draft Unavailable", true),
+    ECHO_TIMEOUT("IjAirEchoTimeout", "Ij Air Echo Timeout", true),
+    FIRST_TURN_UNCONFIRMED("IjAirFirstTurnUnconfirmed", "Ij Air First Turn Unconfirmed", false),
+    IDE_FORGOTTEN("IjAirIdeForgotten", "Ij Air Ide Forgotten", false),
+    LEG_DROPPED("IjAirLegDropped", "Ij Air Leg Dropped", false),
+    LEG_SUPERSEDED("IjAirLegSuperseded", "Ij Air Leg Superseded", false),
+    LINK_UNAVAILABLE("IjAirLinkUnavailable", "Ij Air Link Unavailable", true),
+    NO_CHAT("IjAirNoChat", "Ij Air No Chat", false),
+    NOT_DELIVERED("IjAirNotDelivered", "Ij Air Not Delivered", true),
+    OFFER_CONNECTION_GONE("IjAirOfferConnectionGone", "Ij Air Offer Connection Gone", false),
+    OUTCOME_UNKNOWN("IjAirOutcomeUnknown", "Ij Air Outcome Unknown", false),
+    PROJECT_CLOSED("IjAirProjectClosed", "Ij Air Project Closed", true),
+    READ_MARK_TIMEOUT("IjAirReadMarkTimeout", "Ij Air Read Mark Timeout", true),
+    RENAME_TIMEOUT("IjAirRenameTimeout", "Ij Air Rename Timeout", true),
+    REOPEN_TIMEOUT("IjAirReopenTimeout", "Ij Air Reopen Timeout", true),
+    SESSION_GONE("IjAirSessionGone", "Ij Air Session Gone", false),
+    START_STOPPED("IjAirStartStopped", "Ij Air Start Stopped", false),
+    START_TIMEOUT("IjAirStartTimeout", "Ij Air Start Timeout", true),
+    STRAY_CANCELLATION("IjAirStrayCancellation", "Ij Air Stray Cancellation", false),
+    UPDATE_REQUIRED("IjAirUpdateRequired", "Ij Air Update Required", false),
     NETWORK_UNAVAILABLE("NetworkUnavailable", "Network Unavailable", true),
     NO_AI_ACCESS("NoAiAccess", "No AI Access", false),
     NOT_AUTHENTICATED("NotAuthenticated", "Not Authenticated", false),
@@ -110,7 +109,7 @@ object TntErrors {
         when (rpcCode) {
             -32005 -> return TntError.AHP_PROTOCOL_VERSION_REFUSED
             -32009 -> return TntError.AHP_CAPABILITY_OFF
-            -32004 -> return TntError.IJ_AIR_CONTROL_TIMEOUT
+            -32004 -> return TntError.CONTROL_TIMEOUT
             -32601 -> return TntError.ACP_JSON_RPC
             -32600 -> return TntError.ACP_JSON_RPC
         }

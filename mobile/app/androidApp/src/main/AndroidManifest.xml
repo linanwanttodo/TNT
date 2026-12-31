@@ -38,18 +38,5 @@
             </intent-filter>
         </activity>
 
-        <!-- FCM 消息接收服务：未打包 google-services 配置时不会收到真实推送，但组件可正常声明 -->
-        <service
-            android:name=".push.TntMessagingService"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.google.firebase.MESSAGING_EVENT" />
-            </intent-filter>
-        </service>
-
-        <!-- 默认推送通知渠道 -->
-        <meta-data
-            android:name="com.google.firebase.messaging.default_notification_channel_id"
-            android:value="push_updates" />
     </application>
 </manifest>

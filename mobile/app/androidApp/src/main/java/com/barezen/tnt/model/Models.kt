@@ -203,7 +203,7 @@ data class InputQuestion(
     val title: String? = null,
     val kind: String = "text",
     val options: List<String> = emptyList(),
-    // 以下字段对齐 Air 的 ChatInputQuestion* 系列：选项对象、默认值、范围与自由输入开关。
+    // 以下字段选项对象、默认值、范围与自由输入开关。
     val optionItems: List<InputQuestionOption> = emptyList(),
     val required: Boolean = false,
     val multiple: Boolean = false,
@@ -213,7 +213,7 @@ data class InputQuestion(
     val max: Double? = null,
 )
 
-/** 输入问题的选项：ID、显示文本、说明与是否推荐（Air 的 ChatInputOption）。 */
+/** 输入问题的选项：ID、显示文本、说明与是否推荐。 */
 @Immutable
 data class InputQuestionOption(
     val id: String,
@@ -230,7 +230,7 @@ data class InputRequest(
     val title: String,
     val message: String = "",
     val toolCallId: String? = null,
-    // 以下字段对齐 Air 的 PendingConfirmation：原始工具输入、是否可编辑、涉及的文件改动。
+    // 以下字段原始工具输入、是否可编辑、涉及的文件改动。
     val toolInput: String? = null,
     val editable: Boolean = false,
     val edits: List<String> = emptyList(),
@@ -330,7 +330,7 @@ data class QueuedMessage(
     val text: String,
     val attachments: List<Attachment> = emptyList(),
     val steering: Boolean = false,
-    // 以下字段对齐 Air 的 QueuedMessage：重试与投递状态。
+    // 以下字段重试与投递状态。
     val status: String = "pending",
     val attemptCount: Int = 0,
     val nextAttemptAt: Long? = null,
