@@ -34,7 +34,8 @@ func defaultInteractive() bool {
 	testEnv := os.Getenv("NODE_ENV") == "test" ||
 		os.Getenv("CI") == "true" ||
 		os.Getenv("VITEST") == "true" ||
-		os.Getenv("GITHUB_ACTIONS") == "true"
+		os.Getenv("GITHUB_ACTIONS") == "true" ||
+		DetectAgentEnv().IsAgent
 	return stdinIsTTY() && !testEnv
 }
 

@@ -10,17 +10,20 @@ import (
 	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 )
 
+// 快照缓存上限：100 条 × 单条 256KB，内存占用封顶约 25MB。
 const (
 	maxHashBytes     = 4 * 1024 * 1024
-	maxSnapshotBytes = 64 * 1024
-	maxSnapshots     = 24
+	maxSnapshotBytes = 256 * 1024
+	maxSnapshots     = 100
 )
 
 // fileStamp 是文件的一次指纹：大小、mtime、inode 与内容摘要。
@@ -89,6 +92,12 @@ func (l *lruMap) clear() {
 	l.index = map[string]*list.Element{}
 }
 
+// readView 是一次显式 Read 展示的范围：同一指纹同一范围再读只回 stub。
+type readView struct {
+	stamp    *fileStamp
+	rangeKey string
+}
+
 var (
 	fileStateMu sync.Mutex
 	snapshots   = newLRU()
@@ -96,6 +105,10 @@ var (
 	// 已经宣告过变化时的指纹：否则长任务每一轮都重复同一个陈旧文件，重复的提示
 	// 不再是信号；有了它同一变化只说一次，之后再变会再提。
 	announced = map[string]*fileStamp{}
+	// 模型上一次显式 Read 的视图；写工具落盘后清掉，下一次 Read 仍回全文。
+	readViews = map[string]readView{}
+	// 只被系统自动注入过片段（规则文件、截断的 @提及）的文件，修改前必须显式 Read。
+	partialViews = map[string]bool{}
 )
 
 // inodeOf 通过反射读取平台 Stat_t 的 Ino 字段（Windows 没有该字段时返回 0）。
@@ -199,7 +212,7 @@ func rememberSnapshot(filePath string) {
 	snapshots.set(filePath, *content, maxSnapshots)
 }
 
-// MarkFileAsSeen 记录模型刚看过或刚写过该文件。
+// MarkFileAsSeen 记录模型刚写过或刚看过该文件（写入与全文提及）。
 func MarkFileAsSeen(filePath string) {
 	key := seenKey(filePath)
 	fileStateMu.Lock()
@@ -208,6 +221,73 @@ func MarkFileAsSeen(filePath string) {
 	rememberSnapshot(key)
 	// 重新读取就是重置：这之后的变化重新算新消息。
 	delete(announced, key)
+	delete(partialViews, key)
+	delete(readViews, key)
+}
+
+// MarkFileRead 记录一次显式 Read 展示的范围；同一指纹同一范围的重复 Read 可回 stub。
+func MarkFileRead(filePath, rangeKey string) {
+	key := seenKey(filePath)
+	fileStateMu.Lock()
+	defer fileStateMu.Unlock()
+	stamp := stampOf(key)
+	lastSeen[key] = stamp
+	rememberSnapshot(key)
+	delete(announced, key)
+	delete(partialViews, key)
+	if stamp != nil {
+		readViews[key] = readView{stamp: stamp, rangeKey: rangeKey}
+	} else {
+		delete(readViews, key)
+	}
+}
+
+// UnchangedSinceLastRead 报告文件自上次同一范围的显式 Read 后没有变化。
+func UnchangedSinceLastRead(filePath, rangeKey string) bool {
+	key := seenKey(filePath)
+	fileStateMu.Lock()
+	defer fileStateMu.Unlock()
+	view, ok := readViews[key]
+	if !ok || view.rangeKey != rangeKey {
+		return false
+	}
+	return sameStamp(view.stamp, stampOf(key))
+}
+
+// ReadUnchangedStubEnabled 报告未变文件的重复 Read 是否只回一行 stub；
+// 环境变量 TNT_READ_UNCHANGED_STUB=0/false 可关闭。
+func ReadUnchangedStubEnabled() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("TNT_READ_UNCHANGED_STUB"))) {
+	case "0", "false", "off", "no":
+		return false
+	}
+	return true
+}
+
+// FileUnchangedStub 是重复 Read 未变文件时替代全文的一行提示。
+func FileUnchangedStub(filePath string) string {
+	return fmt.Sprintf("File unchanged since last read: %s (content not repeated; Read again with a different range, or after the file changes)", filePath)
+}
+
+// MarkFilePartialView 记录系统自动注入（规则文件、截断的 @提及）只展示过片段的文件：
+// 写工具要求模型先显式 Read 整份内容。
+func MarkFilePartialView(filePath string) {
+	key := seenKey(filePath)
+	fileStateMu.Lock()
+	defer fileStateMu.Unlock()
+	lastSeen[key] = stampOf(key)
+	rememberSnapshot(key)
+	delete(announced, key)
+	delete(readViews, key)
+	partialViews[key] = true
+}
+
+// IsPartialView 报告文件当前只被系统注入过片段视图。
+func IsPartialView(filePath string) bool {
+	key := seenKey(filePath)
+	fileStateMu.Lock()
+	defer fileStateMu.Unlock()
+	return partialViews[key]
 }
 
 // HasSeenFile 报告本次会话是否记录过该文件。
@@ -289,6 +369,8 @@ func ForgetSeenFiles() {
 	defer fileStateMu.Unlock()
 	lastSeen = map[string]*fileStamp{}
 	announced = map[string]*fileStamp{}
+	readViews = map[string]readView{}
+	partialViews = map[string]bool{}
 	snapshots.clear()
 }
 

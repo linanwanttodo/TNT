@@ -121,7 +121,7 @@ func TestHeadlessJSONFormat(t *testing.T) {
 			Timeout:     20 * time.Second,
 			ExpectError: true,
 		})
-		if !strings.Contains(result.Stderr, `Unsupported --format "xml". Expected one of: json, stream-json`) {
+		if !strings.Contains(result.Stderr, `Unsupported --format "xml". Expected one of: json, stream-json, agent`) {
 			t.Errorf("stderr = %q, want unsupported format error", result.Stderr)
 		}
 		if result.ExitCode != 1 {

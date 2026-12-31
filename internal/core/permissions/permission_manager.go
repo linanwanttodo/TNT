@@ -179,8 +179,9 @@ func (m *ToolPermissionManager) settle(requestID string, result PermissionReques
 	if result.TimedOut {
 		m.recordAudit(entry.toolCall, AuditTimedOut, false)
 	}
-	entry.resultCh <- result
+	// 先广播事件再放行等待方：调用方拿到结果后可能立刻检查事件，晚发的广播会丢。
 	m.emit("permissionResponse", resultPayload(requestID, result))
+	entry.resultCh <- result
 	return true
 }
 
@@ -253,8 +254,9 @@ func (m *ToolPermissionManager) AnswerRequest(requestID string, decision Permiss
 	} else {
 		m.recordAudit(entry.toolCall, AuditDenied, result.Remember)
 	}
-	entry.resultCh <- result
+	// 先广播事件再放行等待方：调用方拿到结果后可能立刻检查事件，晚发的广播会丢。
 	m.emit("permissionResponse", resultPayload(requestID, result))
+	entry.resultCh <- result
 	return true
 }
 

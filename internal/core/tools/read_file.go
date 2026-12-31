@@ -379,6 +379,10 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 				MaxChars:     maxChars,
 			})
 		}
+		rangeKey := fmt.Sprintf("%d-%d", start, end)
+		if ReadUnchangedStubEnabled() && UnchangedSinceLastRead(realPath, rangeKey) {
+			return FileUnchangedStub(filePath), nil
+		}
 		kept := FitNumberedLines(FitNumberedLinesOptions{
 			Lines:     section,
 			FirstLine: start,
@@ -386,7 +390,7 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 			HeaderFor: headerFor,
 			SuffixFor: suffixFor,
 		})
-		markFileAsSeen(realPath)
+		MarkFileRead(realPath, rangeKey)
 		lastShown := start + len(kept) - 1
 		return headerFor(lastShown) + "\n" + NumberLines(kept, start) + suffixFor(lastShown), nil
 	}
@@ -427,7 +431,14 @@ func readFileRun(ctx context.Context, args map[string]any, filePath string, runC
 		HeaderFor: headerFor,
 		SuffixFor: suffixFor,
 	})
-	markFileAsSeen(realPath)
+	rangeKey := "all"
+	if len(kept) < lineCount {
+		rangeKey = fmt.Sprintf("1-%d", len(kept))
+	}
+	if ReadUnchangedStubEnabled() && UnchangedSinceLastRead(realPath, rangeKey) {
+		return FileUnchangedStub(filePath), nil
+	}
+	MarkFileRead(realPath, rangeKey)
 	return headerFor(len(kept)) + "\n" + NumberLines(kept, 1) + suffixFor(len(kept)), nil
 }
 

@@ -390,7 +390,8 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 		mu.Unlock()
 	}
 
-	cmd.WaitDelay = 200 * time.Millisecond
+	// 收集窗口要容得下大片输出在慢机器上的复制，过短会把结果截成开头一段。
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
 		mu.Lock()
 		stdout += string(p)

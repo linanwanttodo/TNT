@@ -340,9 +340,13 @@ func ExpandMentions(ctx context.Context, input, cwd string, alreadyAttached []co
 		}
 		usedChars += len(excerpt)
 
-		// 提及本身就是一次读取：此后 agent 可以不经 Read 直接编辑，时间戳也让之后的
-		// 外部改动可见。
-		tools.MarkFileAsSeen(absolute)
+		// 提及本身就是一次读取：整份内容都展示时此后可直接编辑；只展示行段或截断内容
+		// 时算部分视图，修改前必须显式 Read。时间戳让之后的外部改动可见。
+		if spec.lineRange != "" || note != "" {
+			tools.MarkFilePartialView(absolute)
+		} else {
+			tools.MarkFileAsSeen(absolute)
+		}
 
 		result.ContextItems = append(result.ContextItems, contextItem(
 			displayName(cwd, absolute, spec.lineRange),

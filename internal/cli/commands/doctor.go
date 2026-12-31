@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -210,6 +211,9 @@ func hookActionableCount(hook util.PruneHookReport) int {
 }
 
 func doctorStdinIsTTY() bool {
+	if startup.IsAgent() {
+		return false
+	}
 	info, err := os.Stdin.Stat()
 	if err != nil {
 		return false

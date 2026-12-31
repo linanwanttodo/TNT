@@ -21,3 +21,19 @@ func TestLiveToolOutput(t *testing.T) {
 		}
 	})
 }
+
+func TestLiveToolOutputStopPublishingAfterDispose(t *testing.T) {
+	var published []string
+	previous := liveOutputSink
+	liveOutputSink = func(_ string, text string) { published = append(published, text) }
+	t.Cleanup(func() { liveOutputSink = previous })
+
+	live := NewLiveToolOutput(&ToolRunContext{ToolCallID: "call-1"})
+	live.Dispose()
+	live.Replace("late output")
+	live.Append("more")
+	live.Flush()
+	if len(published) != 0 {
+		t.Fatalf("disposed live output must not publish, got %v", published)
+	}
+}

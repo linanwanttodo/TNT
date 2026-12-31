@@ -17,7 +17,9 @@ import (
 	"time"
 
 	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
+	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/version"
 
 	"golang.org/x/term"
@@ -30,6 +32,7 @@ Usage:
 
 Options:
   -p, --print            Run non-interactively and print the final response
+  --format <format>      Output format for headless runs (json, stream-json, agent)
   --prompt <prompt>      Prompt text to run (repeatable)
   --config <path>        Path to the config file
   --resume               Resume a previous session
@@ -142,6 +145,15 @@ func RegisterCommand(name string, handler CommandHandler) {
 
 // Run 执行 CLI 并返回进程退出码。
 func Run(args []string, stdout, stderr io.Writer) int {
+	agentEnv := startup.DetectAgentEnv()
+	nonInteractive := startup.NonInteractive()
+	if agentEnv.IsAgent || nonInteractive {
+		// agent 宿主或非 TTY 环境一律不输出 ANSI 颜色。
+		os.Setenv("NO_COLOR", "1")
+	}
+	if agentEnv.IsAgent {
+		util.Logger.Debug("agent environment detected", map[string]any{"agent": agentEnv.AgentName})
+	}
 	for _, arg := range args {
 		if arg == "--internal-review-worker" {
 			return reviewpkg.RunReviewWorker()
@@ -149,7 +161,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) == 0 {
 		// 没有参数时：有终端走交互会话，否则打印帮助（测试/管道里启动 TUI 只会立刻报错）。
-		if !isInteractiveStdin() {
+		if nonInteractive {
 			fmt.Fprint(stdout, usageText)
 			return 0
 		}
@@ -181,7 +193,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if strings.HasPrefix(args[0], "-") {
 		return runRoot(args, stdout, stderr)
 	}
-	fmt.Fprintln(stderr, i18n.T("common.unknownCommand", map[string]any{"command": strings.Join(args, " ")}))
+	fmt.Fprintln(stderr, startup.AgentPrefix()+i18n.T("common.unknownCommand", map[string]any{"command": strings.Join(args, " ")}))
 	fmt.Fprint(stderr, usageText)
 	return 1
 }

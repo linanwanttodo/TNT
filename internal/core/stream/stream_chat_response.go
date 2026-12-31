@@ -405,6 +405,16 @@ func runStreamChatResponse(
 			}
 		}
 
+		// 每轮附件同样只从尾部加入，避免动态列表改动系统提示词让缓存前缀失效。
+		if text := collectAttachments(state, mode, isCompacting); text != "" {
+			if content := FormatTailReminder(text); content != "" {
+				chatHistory = appendHiddenHistoryItem(ctx, chatHistory, core.ChatHistoryItem{
+					Message: core.ChatMessage{Role: "user", Content: content},
+					Hidden:  true,
+				})
+			}
+		}
+
 		// 请求即将发出，下一轮缓存间隔从这里量起。
 		compaction.NoteRequestSent(nowMs())
 

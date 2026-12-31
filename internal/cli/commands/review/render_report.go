@@ -11,6 +11,8 @@ import (
 	"os"
 	"regexp"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/cli/startup"
 )
 
 // ReviewResult 是单个评审代理的运行结果。
@@ -122,6 +124,9 @@ func findingLine(finding Finding) string {
 }
 
 func stdoutIsTTY() bool {
+	if startup.IsAgent() {
+		return false
+	}
 	info, err := os.Stdout.Stat()
 	if err != nil {
 		return false

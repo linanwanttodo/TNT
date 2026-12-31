@@ -13,6 +13,7 @@ type TurnState struct {
 	TerminalStops      *loop.TerminalStopTracker
 	TodoReminder       *loop.TodoReminderTracker
 	ContextBudget      *loop.ContextBudgetTracker
+	Attachments        *loop.AttachmentsEngine
 	RepeatCallGuard    *loop.RepeatCallGuard
 	SystemPrompt       *SystemPromptRoundState
 	ColdTurn           bool
@@ -36,6 +37,7 @@ func CreateTurnState(limits *loop.TurnBudgetLimits, promptCacheKey string, overr
 		TerminalStops:   loop.NewTerminalStopTracker(),
 		TodoReminder:    &loop.TodoReminderTracker{},
 		ContextBudget:   &loop.ContextBudgetTracker{},
+		Attachments:     loop.NewAttachmentsEngine(),
 		RepeatCallGuard: loop.NewRepeatCallGuard(nil),
 		// 借用会话级序列而非新建：系统字段及其历史更新是 provider 已缓存的字节。
 		SystemPrompt:        SystemPromptSeriesState(promptCacheKey, overrideSystemMessage),

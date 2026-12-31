@@ -37,7 +37,7 @@ func TestValidateFlags(t *testing.T) {
 		}
 
 		got = ValidateFlags(ValidationOptions{Format: "xml", Print: true})
-		wantMessage := i18n.T("cli.invalidFormat", map[string]any{"value": "xml", "expected": "json, stream-json"})
+		wantMessage := i18n.T("cli.invalidFormat", map[string]any{"value": "xml", "expected": "json, stream-json, agent"})
 		if got.IsValid || len(got.Errors) != 1 || got.Errors[0].Code != "INVALID_FORMAT_VALUE" ||
 			got.Errors[0].Message != wantMessage {
 			t.Fatalf("want %q, got %+v", wantMessage, got)

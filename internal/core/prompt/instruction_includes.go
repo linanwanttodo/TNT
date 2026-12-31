@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/linanwanttodo/TNT/internal/core/tools"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -201,6 +202,8 @@ func LoadInstructionFile(filePath string, cwdArgs ...string) string {
 	if err != nil {
 		absPath = filepath.Clean(filePath)
 	}
+	// 规则文件是系统注入的片段视图：模型改它之前必须先显式 Read。
+	tools.MarkFilePartialView(absPath)
 	text := expandFile(absPath, 1, make(map[string]bool), &notes, cwd)
 	result := text
 

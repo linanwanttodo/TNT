@@ -92,6 +92,16 @@ func validateAndResolveFilePath(args map[string]any) (string, error) {
 			),
 		)
 	}
+	if IsPartialView(resolvedPath) {
+		return "", util.NewTntError(
+			util.TntErrorReasonEditToolFileNotRead,
+			formatToolError(
+				fmt.Sprintf("%s has only been injected as a partial view, not read", filePath),
+				"the injected excerpt is not the whole file, so matching an edit against it could change text you have not seen",
+				fmt.Sprintf("use the %s tool to read %s, then retry the edit with text copied from that read", readFileTool.Name, filePath),
+			),
+		)
+	}
 
 	return resolvedPath, nil
 }

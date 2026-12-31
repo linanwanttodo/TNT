@@ -34,6 +34,7 @@ type LiveToolOutput struct {
 	mu          sync.Mutex
 	text        string
 	dirty       bool
+	closed      bool
 	timer       *time.Timer
 	lastPublish int64
 }
@@ -49,6 +50,10 @@ func (l *LiveToolOutput) Append(chunk string) {
 		return
 	}
 	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return
+	}
 	l.text = capLiveText(l.text + chunk)
 	l.dirty = true
 	l.mu.Unlock()
@@ -58,6 +63,10 @@ func (l *LiveToolOutput) Append(chunk string) {
 // Replace 替换已发布内容。
 func (l *LiveToolOutput) Replace(text string) {
 	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return
+	}
 	l.text = capLiveText(text)
 	l.dirty = true
 	l.mu.Unlock()
@@ -68,7 +77,7 @@ func (l *LiveToolOutput) Replace(text string) {
 func (l *LiveToolOutput) Flush() {
 	l.clearTimer()
 	l.mu.Lock()
-	if !l.dirty {
+	if l.closed || !l.dirty {
 		l.mu.Unlock()
 		return
 	}
@@ -79,9 +88,14 @@ func (l *LiveToolOutput) Flush() {
 	l.publish(text)
 }
 
-// Dispose 丢弃尚未发送的发布。
+// Dispose 丢弃尚未发送的发布，并关闭发布器：工具已给出最终结果后，
+// 迟到的定时器或写入不能再把增量文本盖到对话历史的同一工具结果上。
 func (l *LiveToolOutput) Dispose() {
 	l.clearTimer()
+	l.mu.Lock()
+	l.closed = true
+	l.dirty = false
+	l.mu.Unlock()
 }
 
 func (l *LiveToolOutput) markDirty() {
@@ -89,6 +103,10 @@ func (l *LiveToolOutput) markDirty() {
 		return
 	}
 	l.mu.Lock()
+	if l.closed {
+		l.mu.Unlock()
+		return
+	}
 	if nowMillis(nil)-l.lastPublish >= liveOutputIntervalMs {
 		l.mu.Unlock()
 		l.Flush()

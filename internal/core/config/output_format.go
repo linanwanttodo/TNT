@@ -10,10 +10,11 @@ type OutputFormat string
 const (
 	OutputFormatJSON       OutputFormat = "json"
 	OutputFormatStreamJSON OutputFormat = "stream-json"
+	OutputFormatAgent      OutputFormat = "agent"
 )
 
-// OUTPUT_FORMATS 是合法的输出格式列表（保持 TS 的声明顺序）。
-var OUTPUT_FORMATS = []OutputFormat{OutputFormatJSON, OutputFormatStreamJSON}
+// OUTPUT_FORMATS 是合法的输出格式列表（保持 TS 的声明顺序，agent 追加在末尾）。
+var OUTPUT_FORMATS = []OutputFormat{OutputFormatJSON, OutputFormatStreamJSON, OutputFormatAgent}
 
 // IsOutputFormat 报告 value 是否为受支持的 --format 取值。
 func IsOutputFormat(value string) bool {

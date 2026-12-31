@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/core/storage"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -189,6 +190,9 @@ func promptLine(question string) (string, error) {
 }
 
 func stdinIsTTY() bool {
+	if startup.IsAgent() {
+		return false
+	}
 	info, err := os.Stdin.Stat()
 	if err != nil {
 		return false

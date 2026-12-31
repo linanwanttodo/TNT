@@ -5,6 +5,7 @@ package autonomous
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -74,12 +75,30 @@ func newHostTestStore(t *testing.T, nowMs *int64) (*AutonomousGoalStore, string)
 
 func runOneTick(t *testing.T, store *AutonomousGoalStore, nowMs *int64, dir string, runGoal func(context.Context, AutonomousHeartbeatContext) (AutonomousRunResult, error)) {
 	t.Helper()
+	before := goalsFingerprint(store)
 	host := makeTestHost(store, nowMs, runGoal, hostOverride{dir: dir})
 	if !host.Start() {
 		t.Fatal("host.start() should return true")
 	}
-	time.Sleep(60 * time.Millisecond)
+	// tick 在独立协程里跑，固定等待在慢机器上不够：轮询到目标状态被这次 tick 改过为止。
+	deadline := time.Now().Add(3 * time.Second)
+	for goalsFingerprint(store) == before && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	host.Stop()
+}
+
+func goalsFingerprint(store *AutonomousGoalStore) string {
+	parts := make([]string, 0)
+	for _, goal := range store.ListGoals() {
+		next := ""
+		if goal.NextRunAt != nil {
+			next = *goal.NextRunAt
+		}
+		parts = append(parts, fmt.Sprintf("%s|%s|%d|%d|%s|%d|%v",
+			goal.ID, goal.Status, goal.Spent.Runs, goal.ConsecutiveFailures, next, goal.ConsecutiveNoProgress, goal.Blockers))
+	}
+	return strings.Join(parts, ";")
 }
 
 // 宿主首次 tick 在独立协程里执行，慢机器上固定等待不一定够，轮询到目标状态出现为止。

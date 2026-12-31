@@ -59,6 +59,7 @@ func RunOnboardingFlow(configPath *string) bool {
 		os.Getenv("CI") == "true" ||
 		os.Getenv("VITEST") == "true" ||
 		os.Getenv("GITHUB_ACTIONS") == "true" ||
+		DetectAgentEnv().IsAgent ||
 		!stdinIsTTY()
 	if isTestEnv {
 		if os.Getenv("ANTHROPIC_API_KEY") != "" {

@@ -335,7 +335,7 @@ func runTerminalCommandStreaming(
 			}
 		}
 	}
-	cmd.WaitDelay = 200 * time.Millisecond
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
 		writeOutput(getDecodedOutput(p), false)
 		return len(p), nil
@@ -517,7 +517,7 @@ func runTerminalCommandNonStreaming(
 
 	var stdout, stderr strings.Builder
 	var outMu sync.Mutex
-	cmd.WaitDelay = 200 * time.Millisecond
+	cmd.WaitDelay = 2 * time.Second
 	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
 		outMu.Lock()
 		stdout.WriteString(getDecodedOutput(p))

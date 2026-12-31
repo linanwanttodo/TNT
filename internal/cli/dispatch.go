@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"strconv"
 	"strings"
 
@@ -201,11 +202,20 @@ func parseTimeout(raw *string) *int {
 	return &value
 }
 
+// autoHeadlessEnabled 决定未显式给 -p 时是否自动走无头路径：agent 宿主或
+// stdin/stdout 非 TTY 都算。TNT_TEST 下保留旧的可交互路径以免影响既有 TUI 守卫测试，
+// 但检测到 agent 宿主时仍然无头。
+func autoHeadlessEnabled(agentEnv startup.AgentEnvironment) bool {
+	return agentEnv.IsAgent || (os.Getenv("TNT_TEST") != "true" && startup.NonInteractive())
+}
+
 // runRoot 执行默认的会话命令（TUI 或无头）。
 func runRoot(args []string, stdout, stderr io.Writer) int {
+	agentEnv := startup.DetectAgentEnv()
+	autoHeadlessAllowed := autoHeadlessEnabled(agentEnv)
 	inv, err := parseRootArgs(args)
 	if err != nil {
-		fmt.Fprintln(stderr, err.Error())
+		fmt.Fprintln(stderr, startup.AgentPrefix()+err.Error())
 		return 1
 	}
 
@@ -233,7 +243,7 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 	}
 
 	stdinConsumed := false
-	if !inv.print {
+	if !inv.print && !(autoHeadlessAllowed && inv.hasPrompt) {
 		if input, ok := utils.ReadStdinSync(); ok {
 			if inv.hasPrompt {
 				inv.prompt = input + "\n\n" + inv.prompt
@@ -246,8 +256,10 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	startup.ConfigureConsoleForHeadless(inv.print)
-	util.SessionLog.ConfigureHeadlessMode(inv.print)
+	autoHeadless := autoHeadlessAllowed && (inv.hasPrompt || inv.agent != "" || inv.resume || len(inv.promptFlags) > 0)
+	headless := inv.print || autoHeadless
+	startup.ConfigureConsoleForHeadless(headless)
+	util.SessionLog.ConfigureHeadlessMode(headless)
 
 	var maxStepsValue *float64
 	if inv.maxSteps != nil {
@@ -260,7 +272,7 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		timeoutValue = &parsed
 	}
 	validation := config.ValidateFlags(config.ValidationOptions{
-		Print:                      inv.print,
+		Print:                      headless,
 		Format:                     inv.format,
 		Silent:                     inv.silent,
 		OutputSchema:               inv.outputSchema,
@@ -283,16 +295,16 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		CommandName:                "tnt",
 	})
 	if inv.eventsJSONL && !inv.print {
-		fmt.Fprintln(stderr, "--events-jsonl flag can only be used with -p/--print flag")
+		fmt.Fprintln(stderr, startup.AgentPrefix()+"--events-jsonl flag can only be used with -p/--print flag")
 		return 1
 	}
 	if inv.eventsJSONL && inv.format != "" {
-		fmt.Fprintln(stderr, "--events-jsonl cannot be combined with --format")
+		fmt.Fprintln(stderr, startup.AgentPrefix()+"--events-jsonl cannot be combined with --format")
 		return 1
 	}
 	if !validation.IsValid {
 		for _, validationError := range validation.Errors {
-			fmt.Fprintln(stderr, validationError.Message)
+			fmt.Fprintln(stderr, startup.AgentPrefix()+validationError.Message)
 		}
 		if len(validation.Errors) > 1 {
 			fmt.Fprintln(stderr)
@@ -344,13 +356,14 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		maxSteps = &value
 	}
 
+	effectiveFormat := startup.ResolveFormat(inv.format, agentEnv)
 	options := commands.ChatOptions{
 		ExtendedCommandOptions:     coreCommandsExtended(inv),
-		Headless:                   inv.print,
+		Headless:                   headless,
 		Resume:                     inv.resume,
 		SessionID:                  inv.sessionID,
 		Fork:                       derefString(inv.fork),
-		Format:                     coreOutputFormat(inv.format),
+		Format:                     coreOutputFormat(effectiveFormat),
 		Silent:                     inv.silent,
 		OutputSchema:               inv.outputSchema,
 		MaxSteps:                   maxSteps,

@@ -323,6 +323,12 @@ func processAndOutputResponse(
 	if silent {
 		processedResponse = utils.StripThinkTags(processedResponse)
 	}
+	if format == coreconfig.OutputFormatAgent {
+		if strings.TrimSpace(processedResponse) != "" {
+			startup.SafeStdout(formatAgentResponse(processedResponse) + "\n")
+		}
+		return
+	}
 	if format == coreconfig.OutputFormatJSON {
 		// 消费者会把这种格式直接喂给解析器，所以 stdout 永远是一份文档；
 		// 有界运行在文档里写 error，而不是静默。
@@ -1069,16 +1075,21 @@ func Chat(prompt *string, options ChatOptions) error {
 
 func handleChatError(_ *string, options ChatOptions, err error) {
 	if options.Headless {
-		encoded, _ := json.Marshal(map[string]any{
-			"status":  "error",
-			"message": err.Error(),
-		})
-		startup.SafeStderr(string(encoded) + "\n")
+		if options.Format == coreconfig.OutputFormatAgent {
+			message := ansiEscapePattern.ReplaceAllString(err.Error(), "")
+			startup.SafeStderr(startup.AgentPrefix() + "error: " + message + "\n")
+		} else {
+			encoded, _ := json.Marshal(map[string]any{
+				"status":  "error",
+				"message": err.Error(),
+			})
+			startup.SafeStderr(string(encoded) + "\n")
+		}
 		if options.Format == coreconfig.OutputFormatStreamJSON {
 			startup.SafeStdout(StreamJsonErrorLine(err.Error(), ResultMeta{}))
 		}
 	} else {
-		coreutils.Error("Fatal error: " + coreutils.FormatError(err))
+		coreutils.Error(startup.AgentPrefix() + "Fatal error: " + coreutils.FormatError(err))
 	}
 	telemetry.TelemetryServiceInstance.StopActiveTime()
 	coreutils.GracefulExit(1)
