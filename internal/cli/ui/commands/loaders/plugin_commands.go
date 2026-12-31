@@ -27,6 +27,13 @@ func (PluginCommandLoader) LoadCommands(_ CommandLoadContext) ([]SlashCommand, e
 			Category:    "assistant",
 		})
 	}
+	for _, command := range plugins.TUICommands() {
+		commands = append(commands, SlashCommand{
+			Name:        command.Name,
+			Description: command.Description,
+			Category:    "assistant",
+		})
+	}
 	return commands, nil
 }
 

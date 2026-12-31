@@ -21,6 +21,7 @@ import (
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/core/commands/registry"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/plugins"
 	"github.com/linanwanttodo/TNT/internal/core/telemetry"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 	sdk "github.com/linanwanttodo/TNT/internal/packages/sdk"
@@ -105,6 +106,14 @@ func HandleSlashCommands(input string, assistant sdk.AssistantConfig) *SlashComm
 				return &SlashCommandResult{NewInput: cliutils.BuildSkillInvocationInput(skill.Name)}
 			}
 		}
+	}
+
+	if tuiCommand, ok := plugins.FindTUICommand(command); ok {
+		output, err := tuiCommand.Run(rawArgList)
+		if err != nil {
+			return &SlashCommandResult{Output: err.Error(), LocalOnly: true}
+		}
+		return &SlashCommandResult{Output: output, LocalOnly: true}
 	}
 
 	pluginCommand := loaders.FindPluginCommand(command)

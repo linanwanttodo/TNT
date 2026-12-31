@@ -48,10 +48,10 @@ func matches(info LlmInfo, model string) bool {
 // FindLlmInfo 查找模型元数据；preferProviderID 非空时优先在该提供商内查找。
 // 返回 nil 表示未找到（对应 TS 的 undefined）。
 func FindLlmInfo(model string, preferProviderID ...string) *LlmInfoWithProvider {
+	providers := activeProviders()
 	if len(preferProviderID) > 0 && preferProviderID[0] != "" {
 		id := preferProviderID[0]
-		for i := range AllModelProviders {
-			p := &AllModelProviders[i]
+		for _, p := range providers {
 			if p.ID != id {
 				continue
 			}
@@ -63,10 +63,11 @@ func FindLlmInfo(model string, preferProviderID ...string) *LlmInfoWithProvider 
 			break
 		}
 	}
-	for i := range AllLlms {
-		if matches(AllLlms[i].LlmInfo, model) {
-			out := AllLlms[i]
-			return &out
+	for _, p := range providers {
+		for _, llm := range p.Models {
+			if matches(llm, model) {
+				return &LlmInfoWithProvider{LlmInfo: llm, Provider: p.ID}
+			}
 		}
 	}
 	return nil
@@ -75,11 +76,13 @@ func FindLlmInfo(model string, preferProviderID ...string) *LlmInfoWithProvider 
 // GetAllRecommendedFor 返回推荐用途包含 useCase 的全部模型。
 func GetAllRecommendedFor(useCase UseCase) []LlmInfoWithProvider {
 	var out []LlmInfoWithProvider
-	for _, llm := range AllLlms {
-		for _, rec := range llm.RecommendedFor {
-			if rec == useCase {
-				out = append(out, llm)
-				break
+	for _, p := range activeProviders() {
+		for _, llm := range p.Models {
+			for _, rec := range llm.RecommendedFor {
+				if rec == useCase {
+					out = append(out, LlmInfoWithProvider{LlmInfo: llm, Provider: p.ID})
+					break
+				}
 			}
 		}
 	}

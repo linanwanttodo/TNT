@@ -30,6 +30,7 @@ type PluginLoadResult struct {
 	MCPServers            map[string]any      `json:"mcpServers"`
 	OutputStyles          []PluginOutputStyle `json:"outputStyles"`
 	LSPServers            []PluginLspServer   `json:"lspServers"`
+	Providers             []PluginProvider    `json:"providers"`
 	DisabledPlugins       []string            `json:"disabledPlugins"`
 	UnknownEnabledPlugins []string            `json:"unknownEnabledPlugins"`
 }
@@ -150,7 +151,7 @@ func LoadAllPlugins() PluginLoadResult {
 	if pluginCache != nil && pluginCache.fingerprint == fingerprint {
 		result := pluginCache.result
 		pluginCacheMu.Unlock()
-		return result
+		return applyPluginTransforms(result)
 	}
 	pluginCacheMu.Unlock()
 
@@ -184,6 +185,17 @@ func LoadAllPlugins() PluginLoadResult {
 	pluginCacheMu.Lock()
 	pluginCache = &pluginCacheEntry{fingerprint: fingerprint, result: result}
 	pluginCacheMu.Unlock()
+	return applyPluginTransforms(result)
+}
+
+// applyPluginTransforms 让插件 transform 模块与本次加载结果对齐，并把命令、agent、
+// provider 三个域交给已注册的 transform；工具域由工具注册表的 transform 管道应用。
+func applyPluginTransforms(result PluginLoadResult) PluginLoadResult {
+	reconcileTransformModules(result.Plugins)
+	ctx := TransformContext{}
+	result.Commands = ApplyPluginCommandTransforms(result.Commands, ctx)
+	result.Agents = ApplyPluginAgentTransforms(result.Agents, ctx)
+	result.Providers = ApplyPluginProviderTransforms(result.Providers, ctx)
 	return result
 }
 
