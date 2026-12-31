@@ -307,21 +307,6 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 	if err != nil {
 		return nil, err
 	}
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	stderrPipe, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		return nil, errors.New(formatToolError(
-			"the command could not be started",
-			err.Error(),
-			"check that the shell and the command exist, then retry",
-		))
-	}
 
 	var mu sync.Mutex
 	stdout := ""
@@ -405,6 +390,34 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 		mu.Unlock()
 	}
 
+	cmd.WaitDelay = 200 * time.Millisecond
+	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
+		mu.Lock()
+		stdout += string(p)
+		combined := stdout
+		if stderr != "" {
+			combined += "\nStderr: " + stderr
+		}
+		mu.Unlock()
+		liveOutput.Replace(combined)
+		resetTimeout()
+		return len(p), nil
+	})
+	cmd.Stderr = terminalOutputWriter(func(p []byte) (int, error) {
+		mu.Lock()
+		stderr += string(p)
+		mu.Unlock()
+		resetTimeout()
+		return len(p), nil
+	})
+	if err := cmd.Start(); err != nil {
+		return nil, errors.New(formatToolError(
+			"the command could not be started",
+			err.Error(),
+			"check that the shell and the command exist, then retry",
+		))
+	}
+
 	stopOnAbort := func() {
 		if !claim() {
 			return
@@ -465,42 +478,6 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 
 	resetTimeout()
 
-	go func() {
-		buf := make([]byte, 8192)
-		for {
-			n, err := stdoutPipe.Read(buf)
-			if n > 0 {
-				mu.Lock()
-				stdout += string(buf[:n])
-				combined := stdout
-				if stderr != "" {
-					combined += "\nStderr: " + stderr
-				}
-				mu.Unlock()
-				liveOutput.Replace(combined)
-				resetTimeout()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-	go func() {
-		buf := make([]byte, 8192)
-		for {
-			n, err := stderrPipe.Read(buf)
-			if n > 0 {
-				mu.Lock()
-				stderr += string(buf[:n])
-				mu.Unlock()
-				resetTimeout()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}()
-
 	if input != nil {
 		data := *input
 		if !strings.HasSuffix(data, "\n") {
@@ -553,5 +530,11 @@ func runOneShotTerminalCommand(runCtx *ToolRunContext, command string, input *st
 	liveOutput.Flush()
 	return sandbox.WithSandboxNotice(wrapped.Notice, result.output), result.err
 }
+
+// terminalOutputWriter 把写回调适配为 io.Writer，交给 os/exec 收集子进程输出，
+// 这样 cmd.Wait 返回时输出已经全部收完，不会丢最后一段。
+type terminalOutputWriter func([]byte) (int, error)
+
+func (w terminalOutputWriter) Write(p []byte) (int, error) { return w(p) }
 
 var _ = util.ParseEnvNumber

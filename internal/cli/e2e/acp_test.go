@@ -260,6 +260,26 @@ func (c *acpTestClient) updatesSnapshot() []acpUpdate {
 	return append([]acpUpdate(nil), c.updates...)
 }
 
+// waitForACPUpdate 轮询到指定区间内出现匹配的 session/update 为止，最多等 5 秒。
+func waitForACPUpdate(t *testing.T, c *acpTestClient, from int, match func(acpUpdate) bool) bool {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		snapshot := c.updatesSnapshot()
+		if from < len(snapshot) {
+			for _, entry := range snapshot[from:] {
+				if match(entry) {
+					return true
+				}
+			}
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func (c *acpTestClient) prompt(sessionID, text string) map[string]any {
 	c.t.Helper()
 	return c.request("session/prompt", map[string]any{
@@ -1202,14 +1222,13 @@ func TestACPAgent(t *testing.T) {
 		h.request("session/close", map[string]any{"sessionId": h.sessionID}, 20*time.Second)
 		before := len(h.updatesSnapshot())
 		h.request("session/load", map[string]any{"sessionId": h.sessionID, "cwd": project, "mcpServers": []any{}}, 20*time.Second)
-		sawImage := false
-		for _, entry := range h.updatesSnapshot()[before:] {
-			if entry.Update["sessionUpdate"] == "user_message_chunk" {
-				if content, ok := entry.Update["content"].(map[string]any); ok && content["type"] == "image" {
-					sawImage = true
-				}
+		sawImage := waitForACPUpdate(t, h, before, func(entry acpUpdate) bool {
+			if entry.Update["sessionUpdate"] != "user_message_chunk" {
+				return false
 			}
-		}
+			content, ok := entry.Update["content"].(map[string]any)
+			return ok && content["type"] == "image"
+		})
 		if !sawImage {
 			t.Error("load did not replay the image user_message_chunk")
 		}
@@ -1291,14 +1310,13 @@ func TestACPAgent(t *testing.T) {
 		h.request("session/close", map[string]any{"sessionId": h.sessionID}, 20*time.Second)
 		before := len(h.updatesSnapshot())
 		h.request("session/load", map[string]any{"sessionId": h.sessionID, "cwd": project, "mcpServers": []any{}}, 20*time.Second)
-		sawAudio := false
-		for _, entry := range h.updatesSnapshot()[before:] {
-			if entry.Update["sessionUpdate"] == "user_message_chunk" {
-				if content, ok := entry.Update["content"].(map[string]any); ok && content["type"] == "audio" {
-					sawAudio = true
-				}
+		sawAudio := waitForACPUpdate(t, h, before, func(entry acpUpdate) bool {
+			if entry.Update["sessionUpdate"] != "user_message_chunk" {
+				return false
 			}
-		}
+			content, ok := entry.Update["content"].(map[string]any)
+			return ok && content["type"] == "audio"
+		})
 		if !sawAudio {
 			t.Error("load did not replay the audio user_message_chunk")
 		}

@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"os/exec"
@@ -307,14 +306,44 @@ func runTerminalCommandStreaming(
 	cmd.Dir = cwd
 	cmd.Env = getColorEnv()
 
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
+	streamStatus := ""
+	if !waitForCompletion {
+		streamStatus = "Command is running in the background..."
 	}
-	stderrPipe, err := cmd.StderrPipe()
-	if err != nil {
-		return nil, err
+	writeOutput := func(chunk string, isStderr bool) {
+		if util.IsProcessBackgrounded(toolCallID) {
+			return
+		}
+		output := appendOutput(chunk)
+		if toolCallID != "" && waitForCompletion {
+			util.UpdateProcessOutput(toolCallID, output)
+		}
+		if extras.OnPartialOutput != nil {
+			if isStderr {
+				extras.OnPartialOutput(toolCallID, []core.ContextItem{{
+					Name:        terminalItemName,
+					Description: terminalItemDescription,
+					Content:     output,
+				}})
+			} else {
+				extras.OnPartialOutput(toolCallID, []core.ContextItem{{
+					Name:        terminalItemName,
+					Description: terminalItemDescription,
+					Content:     output,
+					Status:      streamStatus,
+				}})
+			}
+		}
 	}
+	cmd.WaitDelay = 200 * time.Millisecond
+	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
+		writeOutput(getDecodedOutput(p), false)
+		return len(p), nil
+	})
+	cmd.Stderr = terminalOutputWriter(func(p []byte) (int, error) {
+		writeOutput(getDecodedOutput(p), true)
+		return len(p), nil
+	})
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
@@ -331,52 +360,6 @@ func runTerminalCommandStreaming(
 	if toolCallID != "" && waitForCompletion {
 		util.MarkProcessAsRunning(toolCallID, handle, partialOutputAdapter(extras.OnPartialOutput), terminalOutput)
 	}
-
-	streamStatus := ""
-	if !waitForCompletion {
-		streamStatus = "Command is running in the background..."
-	}
-
-	var readers sync.WaitGroup
-	readPipe := func(pipe io.Reader, isStderr bool) {
-		defer readers.Done()
-		buf := make([]byte, 32*1024)
-		for {
-			n, readErr := pipe.Read(buf)
-			if n > 0 {
-				if util.IsProcessBackgrounded(toolCallID) {
-					continue
-				}
-				chunk := getDecodedOutput(buf[:n])
-				output := appendOutput(chunk)
-				if toolCallID != "" && waitForCompletion {
-					util.UpdateProcessOutput(toolCallID, output)
-				}
-				if extras.OnPartialOutput != nil {
-					if isStderr {
-						extras.OnPartialOutput(toolCallID, []core.ContextItem{{
-							Name:        terminalItemName,
-							Description: terminalItemDescription,
-							Content:     output,
-						}})
-					} else {
-						extras.OnPartialOutput(toolCallID, []core.ContextItem{{
-							Name:        terminalItemName,
-							Description: terminalItemDescription,
-							Content:     output,
-							Status:      streamStatus,
-						}})
-					}
-				}
-			}
-			if readErr != nil {
-				return
-			}
-		}
-	}
-	readers.Add(2)
-	go readPipe(stdoutPipe, false)
-	go readPipe(stderrPipe, true)
 
 	var timeoutTimer *time.Timer
 	var sigkillTimer *time.Timer
@@ -424,7 +407,6 @@ func runTerminalCommandStreaming(
 		// 后台命令：先返回，后续由 watcher 更新 UI。
 		go func() {
 			code := <-exitCh
-			readers.Wait()
 			cleanupTracking(toolCallID)
 			if extras.OnPartialOutput != nil {
 				status := "\nBackground command completed"
@@ -448,7 +430,6 @@ func runTerminalCommandStreaming(
 	}
 
 	code := <-exitCh
-	readers.Wait()
 	clearTimers()
 	cleanupTracking(toolCallID)
 	if code == 0 {
@@ -459,6 +440,12 @@ func runTerminalCommandStreaming(
 
 // terminalExitCode 把退出错误转成 shell 约定退出码：被信号终止时补 128+signal，
 // 避免把 SIGTERM 等信号退出报成 -1。
+// terminalOutputWriter 把写回调适配为 io.Writer，交给 os/exec 收集子进程输出，
+// 这样 cmd.Wait 返回时输出已经全部收完，不会丢最后一段。
+type terminalOutputWriter func([]byte) (int, error)
+
+func (w terminalOutputWriter) Write(p []byte) (int, error) { return w(p) }
+
 func terminalExitCode(waitErr error) int {
 	if waitErr == nil {
 		return 0
@@ -528,14 +515,21 @@ func runTerminalCommandNonStreaming(
 	cmd.Dir = cwd
 	cmd.Env = getColorEnv()
 
-	stdoutPipe, err := cmd.StdoutPipe()
-	if err != nil {
-		return failedTerminalResult(err.Error()), nil
-	}
-	stderrPipe, err := cmd.StderrPipe()
-	if err != nil {
-		return failedTerminalResult(err.Error()), nil
-	}
+	var stdout, stderr strings.Builder
+	var outMu sync.Mutex
+	cmd.WaitDelay = 200 * time.Millisecond
+	cmd.Stdout = terminalOutputWriter(func(p []byte) (int, error) {
+		outMu.Lock()
+		stdout.WriteString(getDecodedOutput(p))
+		outMu.Unlock()
+		return len(p), nil
+	})
+	cmd.Stderr = terminalOutputWriter(func(p []byte) (int, error) {
+		outMu.Lock()
+		stderr.WriteString(getDecodedOutput(p))
+		outMu.Unlock()
+		return len(p), nil
+	})
 	if err := cmd.Start(); err != nil {
 		return failedTerminalResult(err.Error()), nil
 	}
@@ -552,29 +546,6 @@ func runTerminalCommandNonStreaming(
 	if toolCallID != "" {
 		util.MarkProcessAsRunning(toolCallID, handle, nil, "")
 	}
-
-	var stdout, stderr strings.Builder
-	var outMu sync.Mutex
-	var readers sync.WaitGroup
-	collect := func(pipe io.Reader, target *strings.Builder) {
-		defer readers.Done()
-		buf := make([]byte, 32*1024)
-		for {
-			n, readErr := pipe.Read(buf)
-			if n > 0 {
-				text := getDecodedOutput(buf[:n])
-				outMu.Lock()
-				target.WriteString(text)
-				outMu.Unlock()
-			}
-			if readErr != nil {
-				return
-			}
-		}
-	}
-	readers.Add(2)
-	go collect(stdoutPipe, &stdout)
-	go collect(stderrPipe, &stderr)
 
 	isRunning := func() bool { return handle.IsRunning() }
 	var timeoutTimer *time.Timer
@@ -598,7 +569,6 @@ func runTerminalCommandNonStreaming(
 	})
 
 	code := <-exitCh
-	readers.Wait()
 	if timeoutTimer != nil {
 		timeoutTimer.Stop()
 	}

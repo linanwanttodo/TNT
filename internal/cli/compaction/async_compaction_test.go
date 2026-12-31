@@ -38,12 +38,17 @@ func TestAsyncCompactionPreparesInBackgroundAndMergesLaterItems(t *testing.T) {
 	session := struct{ name string }{"s"}
 	snapshot := []core.ChatHistoryItem{asyncItem("system", "s"), asyncItem("user", "a")}
 	summary := asyncItem("assistant", "summary")
+	// 用闸门把后台准备卡在 preparing，避免 goroutine 抢在断言前跑完。
+	release := make(chan struct{})
 	prepared := manager.MaybePrepare(session, snapshot, func(ctx context.Context) (*corecompaction.CompactionResult, error) {
+		<-release
 		return asyncResult([]core.ChatHistoryItem{snapshot[0], summary}), nil
 	}, nil)
 	if got := manager.Status(session).Status; got != corecompaction.AsyncCompactionPreparing {
+		close(release)
 		t.Fatalf("status while preparing = %q", got)
 	}
+	close(release)
 	waitPrepared(prepared)
 	if got := manager.Status(session).Status; got != corecompaction.AsyncCompactionReady {
 		t.Fatalf("status after prepare = %q", got)

@@ -15,6 +15,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/context"
 	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/plugins"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
@@ -51,6 +52,8 @@ func setupManagementFixture(t *testing.T) managementFixture {
 		plugins.InvalidatePluginCache()
 		i18n.SetLocale(previousLocale)
 	})
+	// 命令会打开全局索引 sqlite；先关句柄，否则 Windows 上临时目录清理删不掉。
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 	return fixture
 }
 
