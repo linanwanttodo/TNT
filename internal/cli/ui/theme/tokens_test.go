@@ -4,6 +4,7 @@
 package theme
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -26,14 +27,17 @@ func TestThemeSystemSyntaxTokens(t *testing.T) {
 	if DarkTheme.Syntax.Keyword != "magenta" {
 		t.Fatal("dark syntax keyword")
 	}
-	if TencentDarkTheme.Syntax.String != "#48d597" {
-		t.Fatal("tencent dark syntax string")
+	if TntDarkTheme.Syntax.String != "#48d597" {
+		t.Fatal("TNT dark syntax string")
 	}
-	if TencentLightTheme.Syntax.Keyword != "#0052d9" {
-		t.Fatal("tencent light syntax keyword")
+	if TntLightTheme.Syntax.Keyword != "#0d9488" {
+		t.Fatal("TNT light syntax keyword")
+	}
+	if GetTheme("tnt-light").Syntax.Default != "#181818" {
+		t.Fatal("TNT light syntax default")
 	}
 	if GetTheme("tencent-light").Syntax.Default != "#181818" {
-		t.Fatal("tencent light syntax default")
+		t.Fatal("legacy tencent-light alias must resolve to TNT light")
 	}
 }
 
@@ -43,9 +47,11 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 		want Theme
 	}{
 		{"dark", DarkTheme},
-		{"tencent-dark", TencentDarkTheme},
-		{"tencent-light", TencentLightTheme},
-		{"light", TencentLightTheme},
+		{"tnt-dark", TntDarkTheme},
+		{"tnt-light", TntLightTheme},
+		{"tencent-dark", TntDarkTheme},
+		{"tencent-light", TntLightTheme},
+		{"light", TntLightTheme},
 		{"unknown", DarkTheme},
 		{"", DarkTheme},
 	}
@@ -56,8 +62,8 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 	}
 }
 
-func TestThemeSystemTencentGuidelines(t *testing.T) {
-	all := []Theme{DarkTheme, TencentDarkTheme, TencentLightTheme}
+func TestThemeSystemFlatGuidelines(t *testing.T) {
+	all := []Theme{DarkTheme, TntDarkTheme, TntLightTheme}
 	for _, theme := range all {
 		for _, value := range []string{
 			theme.Accent, theme.Tool.SuccessBackground, theme.Tool.ErrorBackground,
@@ -69,8 +75,13 @@ func TestThemeSystemTencentGuidelines(t *testing.T) {
 			}
 		}
 	}
-	if TencentDarkTheme.Accent != "#0052d9" || TencentLightTheme.Accent != "#0052d9" {
-		t.Fatal("tencent blue accent mismatch")
+	if TntDarkTheme.Accent != "#2dd4bf" || TntLightTheme.Accent != "#0d9488" {
+		t.Fatal("TNT accent mismatch")
+	}
+	for name, candidate := range Themes {
+		if strings.Contains(strings.ToLower(fmt.Sprintf("%+v", candidate)), "#0052d9") {
+			t.Fatalf("theme %s still uses the legacy blue", name)
+		}
 	}
 }
 

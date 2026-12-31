@@ -67,8 +67,8 @@ var DarkTheme = Theme{
 	SyntaxName: "TNT Dark",
 }
 
-// TencentDarkTheme 是腾讯设计深色主题（纯平色，腾讯蓝品牌色）。
-var TencentDarkTheme = Theme{
+// TntDarkTheme 是纯平色深色主题，品牌强调色为青绿色。
+var TntDarkTheme = Theme{
 	Text: ThemeText{
 		Primary:   "#e7e9eb",
 		Secondary: "#8b949e",
@@ -79,22 +79,22 @@ var TencentDarkTheme = Theme{
 		Success: "#2ba471",
 		Error:   "#d54941",
 		Warning: "#e37318",
-		Running: "#0052d9",
+		Running: "#2dd4bf",
 		Idle:    "#8b949e",
 	},
 	Border: ThemeBorder{
 		Default: "#30363d",
-		Focus:   "#0052d9",
+		Focus:   "#2dd4bf",
 	},
 	Background: ThemeBackground{
 		Composer: "#252b3a",
 	},
-	Accent:        "#0052d9",
-	User:          "#366ef4",
-	Claude:        "#0052d9",
-	ClaudeShimmer: "#6ea6ff",
-	Permission:    "#6ea6ff",
-	Suggestion:    "#366ef4",
+	Accent:        "#2dd4bf",
+	User:          "#5eead4",
+	Claude:        "#2dd4bf",
+	ClaudeShimmer: "#99f6e4",
+	Permission:    "#99f6e4",
+	Suggestion:    "#5eead4",
 	Tool: ThemeTool{
 		PendingBackground:  "#1a1f2c",
 		SuccessBackground:  "#12291e",
@@ -111,28 +111,28 @@ var TencentDarkTheme = Theme{
 		ContextText:    "#c9d1d9",
 		GutterText:     "#6e7681",
 		HunkBackground: "#1c222b",
-		HunkText:       "#0052d9",
+		HunkText:       "#2dd4bf",
 	},
 	Syntax: SyntaxTheme{
-		Keyword:     "#6ea6ff",
+		Keyword:     "#99f6e4",
 		String:      "#48d597",
 		Comment:     "#6e7681",
 		Number:      "#e3b341",
 		Operator:    "#c9d1d9",
 		Punctuation: "#8b949e",
-		Function:    "#79c0ff",
+		Function:    "#2dd4bf",
 		Variable:    "#e7e9eb",
-		Property:    "#9ecbff",
+		Property:    "#99f6e4",
 		Class:       "#e3b341",
 		Constant:    "#48d597",
 		Regex:       "#f56c6c",
 		Default:     "#e7e9eb",
 	},
-	SyntaxName: "Tencent Dark",
+	SyntaxName: "TNT Dark",
 }
 
-// TencentLightTheme 是腾讯设计浅色主题（纯平色，高可读性）。
-var TencentLightTheme = Theme{
+// TntLightTheme 是纯平色浅色主题，高可读性，品牌强调色为青绿色。
+var TntLightTheme = Theme{
 	Text: ThemeText{
 		Primary:   "#181818",
 		Secondary: "#666666",
@@ -143,22 +143,22 @@ var TencentLightTheme = Theme{
 		Success: "#2ba471",
 		Error:   "#d54941",
 		Warning: "#e37318",
-		Running: "#0052d9",
+		Running: "#0d9488",
 		Idle:    "#999999",
 	},
 	Border: ThemeBorder{
 		Default: "#dcdcdc",
-		Focus:   "#0052d9",
+		Focus:   "#0d9488",
 	},
 	Background: ThemeBackground{
 		Composer: "#e4e4e4",
 	},
-	Accent:        "#0052d9",
-	User:          "#0052d9",
-	Claude:        "#0052d9",
-	ClaudeShimmer: "#366ef4",
-	Permission:    "#0052d9",
-	Suggestion:    "#0052d9",
+	Accent:        "#0d9488",
+	User:          "#0d9488",
+	Claude:        "#0d9488",
+	ClaudeShimmer: "#14b8a6",
+	Permission:    "#0d9488",
+	Suggestion:    "#0d9488",
 	Tool: ThemeTool{
 		PendingBackground:  "#f2f3f5",
 		SuccessBackground:  "#e8f8f2",
@@ -175,24 +175,24 @@ var TencentLightTheme = Theme{
 		ContextText:    "#333333",
 		GutterText:     "#999999",
 		HunkBackground: "#f0f2f5",
-		HunkText:       "#0052d9",
+		HunkText:       "#0d9488",
 	},
 	Syntax: SyntaxTheme{
-		Keyword:     "#0052d9",
+		Keyword:     "#0d9488",
 		String:      "#188050",
 		Comment:     "#999999",
 		Number:      "#b26818",
 		Operator:    "#333333",
 		Punctuation: "#666666",
-		Function:    "#366ef4",
+		Function:    "#14b8a6",
 		Variable:    "#181818",
-		Property:    "#0052d9",
+		Property:    "#0d9488",
 		Class:       "#b26818",
 		Constant:    "#188050",
 		Regex:       "#c0352b",
 		Default:     "#181818",
 	},
-	SyntaxName: "Tencent Light",
+	SyntaxName: "TNT Light",
 }
 
 // ClaudeTheme 是 Claude Code 主题：橙色助手色、其浅色与权限/建议共享的蓝紫色；
@@ -249,7 +249,7 @@ var DarkColorblindTheme = func() Theme {
 
 // LightColorblindTheme 是色盲友好浅色变体。
 var LightColorblindTheme = func() Theme {
-	t := TencentLightTheme
+	t := TntLightTheme
 	t.SyntaxName = "TNT Light (colorblind-friendly)"
 	t.Diff = ThemeDiff{
 		AddBackground:  "#f5e8d5",
@@ -259,7 +259,7 @@ var LightColorblindTheme = func() Theme {
 		ContextText:    "#333333",
 		GutterText:     "#999999",
 		HunkBackground: "#f0f2f5",
-		HunkText:       "#0052d9",
+		HunkText:       "#0d9488",
 	}
 	return t
 }()

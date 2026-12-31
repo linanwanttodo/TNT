@@ -1,10 +1,6 @@
 // 终端 UI 的语义颜色令牌与主题解析。
 //
-// Semantic color tokens for the terminal UI.
-// Strictly adheres to Tencent UI design guidelines:
-// - Solid flat background colors only.
-// - No gradient colors.
-// - No hover effects.
+// 终端 UI 语义颜色令牌：只使用纯平色，无渐变，无 hover 效果。
 //
 // The palettes moved to `presets.ts` to stay under the line limit; the ones
 // that were public are re-exported here so existing imports keep resolving.
@@ -123,14 +119,17 @@ type BuiltInThemeName string
 // Themes 把内置主题名映射到配色（对应 TS 的 themes 表）。
 var Themes = map[string]Theme{
 	"dark":             DarkTheme,
-	"light":            TencentLightTheme,
+	"light":            TntLightTheme,
 	"dark-colorblind":  DarkColorblindTheme,
 	"light-colorblind": LightColorblindTheme,
 	"dark-ansi":        DarkAnsiTheme,
 	"light-ansi":       LightAnsiTheme,
-	"tencent-dark":     TencentDarkTheme,
-	"tencent-light":    TencentLightTheme,
+	"tnt-dark":         TntDarkTheme,
+	"tnt-light":        TntLightTheme,
 	"claude":           ClaudeTheme,
+	// 旧名兼容：已有配置里保存的腾讯主题名仍指向同一套配色。
+	"tencent-dark":  TntDarkTheme,
+	"tencent-light": TntLightTheme,
 }
 
 // DefaultTheme 是向后兼容的默认主题引用（对应 TS 导出的 `theme` const）。
@@ -165,10 +164,11 @@ func GetTheme(name string) Theme {
 		return fromFile
 	}
 	if strings.Contains(normalized, "light") {
-		return TencentLightTheme
+		return TntLightTheme
 	}
-	if strings.Contains(normalized, "tencent") {
-		return TencentDarkTheme
+	// 旧名兼容：tencent-* 与 tnt-* 一样回退深色主题。
+	if strings.Contains(normalized, "tencent") || strings.Contains(normalized, "tnt") {
+		return TntDarkTheme
 	}
 	return DarkTheme
 }
