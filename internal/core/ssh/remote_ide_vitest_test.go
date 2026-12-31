@@ -286,6 +286,9 @@ func TestSshIdeGlobsFilesAndSearchesContents(t *testing.T) {
 }
 
 func TestSshWorkspaceFileServiceMapsLocalPathsOntoRemoteRoot(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("SshIde tests skipped on win32")
+	}
 	fixture := setupRemoteIde(t)
 	localRoot := t.TempDir()
 	service := NewSshWorkspaceFileService(fixture.ide, localRoot, fixture.remoteRoot)

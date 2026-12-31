@@ -71,6 +71,7 @@ func newAttachmentTestServer(t *testing.T) (*hub.Hub, *httptest.Server, *wsTestC
 	setTestDataDir(t, dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
+	t.Cleanup(h.Close)
 	prev := activeHub()
 	setActiveHub(h)
 	t.Cleanup(func() { setActiveHub(prev) })

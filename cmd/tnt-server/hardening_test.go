@@ -138,7 +138,9 @@ func TestProtectedEndpointsRateLimited(t *testing.T) {
 			path: "/api/telemetry/batch",
 			mux: func(t *testing.T) *http.ServeMux {
 				mux := http.NewServeMux()
-				registerPublicRateLimitedRoutes(mux, hub.New())
+				h := hub.New()
+				t.Cleanup(h.Close)
+				registerPublicRateLimitedRoutes(mux, h)
 				return mux
 			},
 		},
@@ -159,7 +161,9 @@ func TestProtectedEndpointsRateLimited(t *testing.T) {
 			},
 			mux: func(t *testing.T) *http.ServeMux {
 				mux := http.NewServeMux()
-				registerPublicRateLimitedRoutes(mux, hub.New())
+				h := hub.New()
+				t.Cleanup(h.Close)
+				registerPublicRateLimitedRoutes(mux, h)
 				return mux
 			},
 		},

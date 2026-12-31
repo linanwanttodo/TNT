@@ -147,6 +147,7 @@ func TestHubEventHookWiredToBroadcast(t *testing.T) {
 	t.Setenv("BAREZEN_WORKSPACE_DIR", filepath.Join(dir, "workspace"))
 
 	h := hub.New()
+	t.Cleanup(h.Close)
 	h.SetEventHook(handleHubPushEvent)
 	if _, err := h.CreateSessionAndPrompt("demo", "hello"); err != nil {
 		t.Fatalf("CreateSessionAndPrompt: %v", err)
@@ -189,6 +190,7 @@ func TestAdminMetrics(t *testing.T) {
 
 	prev := activeHub()
 	h := hub.New()
+	t.Cleanup(h.Close)
 	setActiveHub(h)
 	defer setActiveHub(prev)
 

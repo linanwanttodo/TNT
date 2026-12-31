@@ -104,6 +104,7 @@ func TestPushQueueEndToEnd(t *testing.T) {
 
 	// 创建 Hub 并挂接推送钩子与全局引用。
 	h := hub.New()
+	t.Cleanup(h.Close)
 	h.SetEventHook(handleHubPushEvent)
 	prevHub := activeHub()
 	setActiveHub(h)

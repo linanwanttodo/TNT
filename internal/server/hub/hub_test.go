@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,9 @@ func TestReconnectUsesServerSeq(t *testing.T) {
 
 // TestACPRunnerStreamsAndCancels 使用假 ACP 脚本验证流式事件、工具调用、权限请求与回合落库。
 func TestACPRunnerStreamsAndCancels(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("假 ACP 进程是 POSIX shell 脚本，Windows 上无法执行")
+	}
 	dir := t.TempDir()
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_AUTO_APPROVE", "1")

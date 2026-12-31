@@ -22,6 +22,7 @@ func (stubDispatcher) CreateSessionAndPrompt(repo, prompt string) (string, error
 // TestAutomationRoutes 串联验证自动化路由的完整 CRUD 与运行流程。
 func TestAutomationRoutes(t *testing.T) {
 	svc := automations.NewServiceWithDataDir(t.TempDir(), stubDispatcher{})
+	t.Cleanup(svc.Close)
 	mux := http.NewServeMux()
 	registerAutomationRoutes(mux, svc, nil)
 

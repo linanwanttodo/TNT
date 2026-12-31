@@ -212,34 +212,17 @@ func (c *ServiceContainer) Get(serviceName string) (any, error) {
 			}
 			return valueOrError(<-resultCh)
 		}
-		readyCh := make(chan any, 1)
-		errorCh := make(chan error, 1)
-		var onReady, onError serviceListener
-		onReady = func(args ...any) {
-			c.Off(serviceName+":ready", onReady)
-			c.Off(serviceName+":error", onError)
-			select {
-			case readyCh <- firstArg(args):
-			default:
-			}
+		// 在锁内复查状态并登记等待者：否则服务可能在 GetSync 之后、
+		// 监听器注册之前就已完成，通知丢失后这里会永久阻塞。
+		c.mu.Lock()
+		if latest, ok := c.findResultLocked(serviceName); ok && latest.State != ServiceStateLoading {
+			c.mu.Unlock()
+			return valueOrError(latest)
 		}
-		onError = func(args ...any) {
-			c.Off(serviceName+":ready", onReady)
-			c.Off(serviceName+":error", onError)
-			err, _ := firstArg(args).(error)
-			select {
-			case errorCh <- err:
-			default:
-			}
-		}
-		c.Once(serviceName+":ready", onReady)
-		c.Once(serviceName+":error", onError)
-		select {
-		case value := <-readyCh:
-			return value, nil
-		case err := <-errorCh:
-			return nil, err
-		}
+		waitCh := make(chan ServiceResult[any], 1)
+		c.loadingWaiters[serviceName] = append(c.loadingWaiters[serviceName], waitCh)
+		c.mu.Unlock()
+		return valueOrError(<-waitCh)
 	}
 	return c.Load(serviceName)
 }
@@ -459,7 +442,15 @@ func (c *ServiceContainer) writeResult(serviceName string, result ServiceResult[
 	if currentRealm() == realm.RootRealm {
 		c.mu.Lock()
 		c.services[serviceName] = result
+		var waiters []chan ServiceResult[any]
+		if result.State == ServiceStateReady || result.State == ServiceStateError {
+			waiters = c.loadingWaiters[serviceName]
+			delete(c.loadingWaiters, serviceName)
+		}
 		c.mu.Unlock()
+		for _, waitCh := range waiters {
+			waitCh <- result
+		}
 		return
 	}
 	realm.ServiceTableSingleton.Set(serviceName, currentRealm(), result, "ServiceContainer")

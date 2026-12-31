@@ -18,6 +18,7 @@ func newSearchTestMux(t *testing.T) *http.ServeMux {
 	setTestDataDir(t, t.TempDir())
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
+	t.Cleanup(h.Close)
 	prev := activeHub()
 	setActiveHub(h)
 	t.Cleanup(func() { setActiveHub(prev) })

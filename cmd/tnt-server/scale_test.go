@@ -81,6 +81,7 @@ func TestWSEndpointRejectsWhenBudgetExhausted(t *testing.T) {
 	t.Cleanup(func() { wsBudget = oldBudget })
 
 	h := hub.New()
+	t.Cleanup(h.Close)
 	mux := http.NewServeMux()
 	registerPublicRateLimitedRoutes(mux, h)
 	srv := httptest.NewServer(mux)

@@ -232,6 +232,7 @@ func TestServerLoadE2E(t *testing.T) {
 
 	// 组装与生产一致的 Hub 与路由。
 	h := hub.New()
+	t.Cleanup(h.Close)
 	setActiveHub(h)
 	h.SetEventHook(handleHubPushEvent)
 	h.SetTokenValidator(func(tok string) bool {

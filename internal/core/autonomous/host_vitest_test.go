@@ -104,7 +104,11 @@ func TestAutonomousHostCanRestartAfterStopAndRunTicksAgain(t *testing.T) {
 	if !host.Start() {
 		t.Fatal("second start failed")
 	}
-	time.Sleep(80 * time.Millisecond)
+	// 首次 tick 在独立协程里执行，慢机器上 80ms 不一定够，最多等 3 秒。
+	deadline := time.Now().Add(3 * time.Second)
+	for runs <= 0 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
 	host.Stop()
 	if runs <= 0 {
 		t.Fatal("expected at least one run")

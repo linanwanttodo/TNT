@@ -560,6 +560,9 @@ func MatchProjectChecks(command string, checks []ProjectCheck) []ProjectCheck {
 // exitCodePrefix 是终端工具附在失败命令输出前的非零退出码前缀。
 var exitCodePrefix = regexp.MustCompile(`^Exit code [1-9]\d*(?:\r?\n|$)`)
 
+// failedCommandPrefix 是一次性执行路径（无持久 shell）在带标准错误时输出的失败前缀。
+var failedCommandPrefix = regexp.MustCompile(`^Error \(exit code [1-9]\d*\): the command failed\.(?:\r?\n|$)`)
+
 var failedOutputMarkers = []struct {
 	pattern *regexp.Regexp
 	reason  string
@@ -660,7 +663,7 @@ func CommandResultFor(output *string, outcome *ToolRunOutcome) CommandResult {
 		reason := "the command was started in the background and has not reported a result yet"
 		return CommandResult{Kind: CommandResultPending, Reason: &reason}
 	}
-	if output != nil && exitCodePrefix.MatchString(text) {
+	if output != nil && (exitCodePrefix.MatchString(text) || failedCommandPrefix.MatchString(text)) {
 		return CommandResult{Kind: CommandResultFail}
 	}
 	if line := lastOutputLine(text); line != nil {

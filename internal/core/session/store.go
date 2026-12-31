@@ -14,7 +14,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -1750,18 +1749,7 @@ func (s *SessionStore) isLiveHolder(holder *SessionLeaseHolder) bool {
 }
 
 func isProcessAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	err = process.Signal(syscall.Signal(0))
-	if err == nil {
-		return true
-	}
-	return errors.Is(err, os.ErrPermission)
+	return pid > 0 && coreutil.IsProcessAlive(pid)
 }
 
 func (s *SessionStore) verifyLeaseOwnership(sessionID string) error {

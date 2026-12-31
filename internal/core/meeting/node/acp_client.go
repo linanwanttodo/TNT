@@ -134,12 +134,13 @@ type AcpClient struct {
 	pending    map[int]*pendingRPC
 	stderrTail string
 	exited     *clientExit
+	exitedCh   chan struct{}
 	spawnError error
 }
 
 // NewAcpClient 创建客户端（尚未启动进程）。
 func NewAcpClient(options AcpClientOptions) *AcpClient {
-	return &AcpClient{options: options, nextID: 1, pending: map[int]*pendingRPC{}}
+	return &AcpClient{options: options, nextID: 1, pending: map[int]*pendingRPC{}, exitedCh: make(chan struct{})}
 }
 
 // IsRunning 报告 agent 进程是否在运行。
@@ -246,6 +247,7 @@ func (c *AcpClient) waitExit(cmd *exec.Cmd) {
 	}
 	c.exited = exit
 	c.mu.Unlock()
+	close(c.exitedCh)
 	c.failAllPending(errors.New(c.describeExit()))
 }
 
@@ -500,14 +502,20 @@ func (c *AcpClient) Dispose() {
 	if cmd == nil || cmd.Process == nil || exited != nil {
 		return
 	}
-	_ = cmd.Process.Signal(syscall.SIGTERM)
-	time.AfterFunc(3*time.Second, func() {
-		c.mu.Lock()
-		stillRunning := c.exited == nil
-		c.mu.Unlock()
-		if stillRunning && cmd.Process != nil {
-			_ = cmd.Process.Kill()
+	if runtime.GOOS == "windows" {
+		// Windows 不支持 SIGTERM，直接终止进程并等待退出，避免临时目录仍被占用。
+		_ = cmd.Process.Kill()
+	} else {
+		_ = cmd.Process.Signal(syscall.SIGTERM)
+	}
+	select {
+	case <-c.exitedCh:
+	case <-time.After(3 * time.Second):
+		_ = cmd.Process.Kill()
+		select {
+		case <-c.exitedCh:
+		case <-time.After(time.Second):
 		}
-	})
+	}
 	c.failAllPending(errors.New("Agent kernel connection closed."))
 }

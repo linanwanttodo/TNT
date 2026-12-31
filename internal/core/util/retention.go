@@ -340,6 +340,11 @@ func pidAlive(pid int) bool {
 	return pidAlivePlatform(pid)
 }
 
+// IsProcessAlive 报告 pid 对应的进程是否仍在运行（跨平台）。
+func IsProcessAlive(pid int) bool {
+	return pidAlivePlatform(pid)
+}
+
 func leaseHeld(sessionDir string, now, activeWindowMs int64) bool {
 	lockPath := filepath.Join(sessionDir, "lock")
 	info, err := os.Lstat(lockPath)

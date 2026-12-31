@@ -59,6 +59,15 @@ func newStore(dir string) *store {
 	return st
 }
 
+// close 关闭底层 SQLite 连接，避免 Windows 上临时目录清理时文件被占用。
+func (s *store) close() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db != nil {
+		_ = s.db.Close()
+	}
+}
+
 // toStoreAutomation 将业务层的任务转换为存储层结构。
 func toStoreAutomation(a Automation) tntstore.Automation {
 	return tntstore.Automation{

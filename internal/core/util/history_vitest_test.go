@@ -25,7 +25,10 @@ func setupHistoryDir(t *testing.T) (*HistoryManager, string, string) {
 	if err := os.WriteFile(filepath.Join(sessionDir, "sessions.json"), []byte("[]"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return NewHistoryManager(), global, sessionDir
+	h := NewHistoryManager()
+	// 清理时停止防抖定时器并落盘，避免定时器在后续用例里按新目录重放旧数据。
+	t.Cleanup(func() { h.FlushSessionsList() })
+	return h, global, sessionDir
 }
 
 func testAtomicSession(id string, turns int) map[string]any {

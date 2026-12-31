@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/llm"
 	"github.com/linanwanttodo/TNT/internal/core/retrieval"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -56,6 +57,7 @@ type warmupFixture struct {
 func newWarmupFixture(t *testing.T) *warmupFixture {
 	t.Helper()
 	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 	previous := map[string]struct {
 		value  string
 		exists bool

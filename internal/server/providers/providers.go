@@ -6,6 +6,7 @@ package providers
 import (
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 )
 
@@ -205,6 +206,10 @@ func isExecutable(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		return false
+	}
+	// Windows 不维护执行位，文件是否可执行由扩展名与 PATHEXT 决定。
+	if runtime.GOOS == "windows" {
+		return true
 	}
 	return info.Mode().Perm()&0o111 != 0
 }

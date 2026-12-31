@@ -36,11 +36,20 @@ func NewAgentFileService() *AgentFileService {
 // GetDependencies 返回空依赖：agent 文件不等待 API 客户端。
 func (s *AgentFileService) GetDependencies() []string { return []string{} }
 
+// agentLoadError 保留底层错误链（errors.As/Is 可识别 os.PathError），对外展示本地化文案。
+type agentLoadError struct {
+	message string
+	cause   error
+}
+
+func (e *agentLoadError) Error() string { return e.message }
+func (e *agentLoadError) Unwrap() error { return e.cause }
+
 // GetAgentFile 读取并解析 agent 文件（markdown 路径或 hub slug）。
 func (s *AgentFileService) GetAgentFile(agentPath string) (*markdown.AgentFile, error) {
 	fail := func(err error) error {
-		message := err.Error()
-		return fmt.Errorf("%s", i18n.T("services.agentLoadFailed", map[string]any{"path": agentPath, "message": message}))
+		message := i18n.T("services.agentLoadFailed", map[string]any{"path": agentPath, "message": err.Error()})
+		return &agentLoadError{message: message, cause: err}
 	}
 	isMarkdownPath := strings.HasSuffix(agentPath, ".md") || strings.HasSuffix(agentPath, ".markdown")
 	parts := strings.Split(agentPath, "/")

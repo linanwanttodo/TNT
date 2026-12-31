@@ -136,6 +136,7 @@ func TestHubQuotaEnforcement(t *testing.T) {
 	writeQuotaTelemetry(t, dir, "inst-ws", 150_000, "")
 
 	h := hub.New()
+	t.Cleanup(h.Close)
 	h.SetQuotaChecker(quotaErrorForEmail)
 	mux := http.NewServeMux()
 	up := websocket.Upgrader{CheckOrigin: func(r *http.Request) bool { return true }}

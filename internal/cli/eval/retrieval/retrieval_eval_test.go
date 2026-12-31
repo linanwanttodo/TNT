@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 )
 
 func TestRetrievalBenchmarkSetup(t *testing.T) {
@@ -95,6 +97,7 @@ func onlyTreeSitterChunks(t *testing.T, run BenchmarkRun) {
 func TestRetrievalBenchmark(t *testing.T) {
 	// 基准会写 config.yaml 到全局目录；测试必须把它圈在临时目录里，不能碰真实用户目录。
 	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 	run, err := RunBenchmark(context.Background())
 	if err != nil {
 		t.Fatal(err)

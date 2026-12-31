@@ -258,7 +258,9 @@ func (l *DataLogger) LogToOneDestination(dataConfig map[string]any, event DevDat
 		fmt.Fprintf(os.Stderr, "Error logging data to %s: %v\n", destination, err)
 		return
 	}
-	parsedURL, err := url.Parse(destination)
+	// Windows 调用方常用 file://C:\\... 拼接目标，反斜杠会干扰 URL 解析。
+	normalized := strings.ReplaceAll(destination, "\\", "/")
+	parsedURL, err := url.Parse(normalized)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error logging data to %s: %v\n", destination, err)
 		return
@@ -304,11 +306,7 @@ func (l *DataLogger) LogToOneDestination(dataConfig map[string]any, event DevDat
 			fmt.Fprintf(os.Stderr, "Error logging data to %s: Post request failed. %d: %s\n", destination, response.StatusCode, response.Status)
 		}
 	case "file":
-		dirURI := util.JoinPathsToURI(destination, schema)
-		dirPath := util.GetCleanURIPath(dirURI)
-		if parsedDir, parseErr := url.Parse(dirURI); parseErr == nil && parsedDir.Path != "" {
-			dirPath = parsedDir.Path
-		}
+		dirPath := filepath.Join(util.LocalPathOrUriToPath(strings.TrimSuffix(normalized, "/")), schema)
 		if err := os.MkdirAll(dirPath, 0o755); err != nil {
 			fmt.Fprintf(os.Stderr, "Error logging data to %s: %v\n", destination, err)
 			return

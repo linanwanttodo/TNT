@@ -112,9 +112,12 @@ func TestTUIChatVoiceNoRecorderError(t *testing.T) {
 	if !strings.Contains(frame, "No audio recorder found") {
 		t.Fatalf("frame missing recorder error:\n%s", frame)
 	}
-	// 安装提示按平台给出：类 Unix 提示 parecord，Windows 提示 ffmpeg。
+	// 安装提示按平台给出：Linux 提示 parecord，macOS 提示 brew，Windows 提示 ffmpeg。
 	hint := "parecord"
-	if runtime.GOOS == "windows" {
+	switch runtime.GOOS {
+	case "darwin":
+		hint = "brew install sox ffmpeg"
+	case "windows":
 		hint = "ffmpeg"
 	}
 	if !strings.Contains(frame, hint) {

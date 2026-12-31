@@ -8,11 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
 	corelsp "github.com/linanwanttodo/TNT/internal/core/lsp"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // writeShutdownPlugin 写入携带 --pid-file 参数的假服务器声明，便于测试观察子进程生命周期。
@@ -43,11 +43,7 @@ func writeShutdownPlugin(t *testing.T, pluginsDir, pidFile string) {
 
 // isAlive 判断进程是否仍存在（对应 process.kill(pid, 0)）。
 func isAlive(pid int) bool {
-	process, err := os.FindProcess(pid)
-	if err != nil {
-		return false
-	}
-	return process.Signal(syscall.Signal(0)) == nil
+	return util.IsProcessAlive(pid)
 }
 
 // waitForCondition 在超时内轮询条件，默认 4 秒、25 毫秒间隔。

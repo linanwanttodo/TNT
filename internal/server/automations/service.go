@@ -98,6 +98,12 @@ func (s *Service) Stop() {
 	s.stopOnce.Do(func() { close(s.stopCh) })
 }
 
+// Close 停止后台调度并关闭底层 SQLite 连接。
+func (s *Service) Close() {
+	s.Stop()
+	s.store.close()
+}
+
 // tick 查询当前时刻已到期的任务并依次执行，触发来源标记为 schedule。
 func (s *Service) tick(now time.Time) {
 	for _, a := range s.store.due(now.UnixMilli()) {

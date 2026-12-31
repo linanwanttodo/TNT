@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -74,6 +75,9 @@ func waitHubEvent(t *testing.T, events chan protocol.Event, method, chatID strin
 
 // TestProviderRunnerUsesSelectedAgentCommand 验证选中提供方时启动对应二进制。
 func TestProviderRunnerUsesSelectedAgentCommand(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("假 ACP 二进制是 POSIX shell 脚本，Windows 上无法按提供方解析并执行")
+	}
 	// 准备假二进制目录并前置到 PATH，同时保留 sh 等系统命令。
 	dir := t.TempDir()
 	writeProviderFakeACP(t, dir, "codex-acp")

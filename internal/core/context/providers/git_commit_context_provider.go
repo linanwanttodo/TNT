@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -56,7 +58,9 @@ func runGitCommand(args []string, cwd string) (string, error) {
 
 // fileURItoLocalPath 把 file:// URI 转成本地路径（对应 fileURLToPath）。
 func fileURItoLocalPath(uri string) (string, error) {
-	parsed, err := url.Parse(uri)
+	// Windows 调用方常用 file://C:\... 拼接 URI，反斜杠会干扰 URL 解析。
+	normalized := strings.ReplaceAll(uri, "\\", "/")
+	parsed, err := url.Parse(normalized)
 	if err != nil {
 		return "", err
 	}
@@ -66,7 +70,21 @@ func fileURItoLocalPath(uri string) (string, error) {
 	if parsed.Scheme != "file" {
 		return "", fmt.Errorf("The URL must use the file: protocol: %s", uri)
 	}
-	return parsed.Path, nil
+	path := parsed.Path
+	if unescaped, err := url.PathUnescape(path); err == nil {
+		path = unescaped
+	}
+	// file://C:/... 的 host 实际是盘符。
+	if len(parsed.Host) == 2 && parsed.Host[1] == ':' {
+		return filepath.FromSlash(parsed.Host + path), nil
+	}
+	if runtime.GOOS == "windows" {
+		trimmed := strings.TrimPrefix(path, "/")
+		if len(trimmed) >= 2 && trimmed[1] == ':' {
+			return filepath.FromSlash(trimmed), nil
+		}
+	}
+	return path, nil
 }
 
 // commitDepthOption 读取数值选项；字符串等非数值类型报错，与 TS 的 typeof 检查一致。

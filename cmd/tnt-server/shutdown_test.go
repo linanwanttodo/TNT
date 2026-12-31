@@ -71,6 +71,7 @@ func TestShutdownGracefullyDrainsActiveTurns(t *testing.T) {
 	resetShuttingDown(t)
 
 	h := hub.New()
+	t.Cleanup(h.Close)
 	if _, err := h.CreateSessionAndPrompt("repo", "hello"); err != nil {
 		t.Fatalf("启动回合失败: %v", err)
 	}
@@ -103,6 +104,7 @@ func TestShutdownGracefullyCancelsAfterTimeout(t *testing.T) {
 	resetShuttingDown(t)
 
 	h := hub.New()
+	t.Cleanup(h.Close)
 	if _, err := h.CreateSessionAndPrompt("repo", "hello"); err != nil {
 		t.Fatalf("启动回合失败: %v", err)
 	}

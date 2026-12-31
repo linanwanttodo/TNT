@@ -66,8 +66,8 @@ func newTestManager(t *testing.T) *DebugSessionManager {
 }
 
 func TestDebugSessionManagerFullFlow(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 
 	launched, err := manager.Launch(context.Background(), LaunchOptions{
 		Program: ws.program, Cwd: ws.dir, Adapter: "fake", TimeoutMs: 5_000,
@@ -167,8 +167,8 @@ func TestDebugSessionManagerFullFlow(t *testing.T) {
 }
 
 func TestDebugSessionManagerPreLaunchBreakpointsAndStopOnEntry(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 
 	pending, err := manager.SetBreakpoints(filepath.Join(ws.dir, "prog.py"), []int{3}, "")
 	if err != nil {
@@ -201,8 +201,8 @@ func TestDebugSessionManagerPreLaunchBreakpointsAndStopOnEntry(t *testing.T) {
 }
 
 func TestDebugSessionManagerContinueTimeoutReportsRunning(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 	if _, err := manager.Launch(context.Background(), LaunchOptions{
 		Program: ws.program, Cwd: ws.dir, Adapter: "fake", Args: []string{"--no-stop"},
 	}); err != nil {
@@ -218,8 +218,8 @@ func TestDebugSessionManagerContinueTimeoutReportsRunning(t *testing.T) {
 }
 
 func TestDebugSessionManagerCrashedAdapterReportsTerminated(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 	if _, err := manager.Launch(context.Background(), LaunchOptions{
 		Program: ws.program, Cwd: ws.dir, Adapter: "fake", Args: []string{"--crash"},
 	}); err != nil {
@@ -244,8 +244,8 @@ func TestDebugSessionManagerCrashedAdapterReportsTerminated(t *testing.T) {
 }
 
 func TestDebugSessionManagerPendingBreakpointsStayVisible(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 	if _, err := manager.Launch(context.Background(), LaunchOptions{
 		Program: ws.program, Cwd: ws.dir, Adapter: "fake", Args: []string{"--pending"},
 	}); err != nil {
@@ -270,8 +270,8 @@ func TestDebugSessionManagerPendingBreakpointsStayVisible(t *testing.T) {
 }
 
 func TestDebugSessionManagerRefusesSecondSessionAndAttachWithoutTarget(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 	if _, err := manager.Launch(context.Background(), LaunchOptions{
 		Program: ws.program, Cwd: ws.dir, Adapter: "fake",
 	}); err != nil {
@@ -291,8 +291,8 @@ func TestDebugSessionManagerRefusesSecondSessionAndAttachWithoutTarget(t *testin
 }
 
 func TestDebugSessionManagerNamesMissingAdapter(t *testing.T) {
-	manager := newTestManager(t)
 	ws := makeWorkspace(t)
+	manager := newTestManager(t)
 	program := filepath.Join(ws.dir, "notes.txt")
 	if err := os.WriteFile(program, []byte("plain text\n"), 0o644); err != nil {
 		t.Fatal(err)

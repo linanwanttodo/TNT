@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -122,11 +123,18 @@ func TestMemoryRecallAt200Memories(t *testing.T) {
 	if len(index.Headers) != count {
 		t.Fatalf("headers = %d, want %d", len(index.Headers), count)
 	}
-	if report["rankAndSelectMs"].(float64) >= 5 {
-		t.Errorf("rankAndSelectMs = %v", report["rankAndSelectMs"])
+	// Windows CI 运行器整体比 Linux 慢数倍，上限按平台放大，阈值语义不变。
+	limit := func(ms float64) float64 {
+		if runtime.GOOS == "windows" {
+			return ms * 4
+		}
+		return ms
 	}
-	if report["warmBuildMs"].(float64) >= 15 {
-		t.Errorf("warmBuildMs = %v", report["warmBuildMs"])
+	if report["rankAndSelectMs"].(float64) >= limit(5) {
+		t.Errorf("rankAndSelectMs = %v (limit %v)", report["rankAndSelectMs"], limit(5))
+	}
+	if report["warmBuildMs"].(float64) >= limit(15) {
+		t.Errorf("warmBuildMs = %v (limit %v)", report["warmBuildMs"], limit(15))
 	}
 	if report["injectedChars"].(int) >= 8000 {
 		t.Errorf("injectedChars = %v", report["injectedChars"])

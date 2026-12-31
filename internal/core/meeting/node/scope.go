@@ -32,6 +32,18 @@ func isInside(root, candidate string) bool {
 	return relative == "" || (!strings.HasPrefix(relative, "..") && !filepath.IsAbs(relative))
 }
 
+// canonicalizeExisting 解析路径中已存在前缀的符号链接与短名，保留尚不存在的后缀。
+func canonicalizeExisting(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	parent := filepath.Dir(path)
+	if parent == path {
+		return path
+	}
+	return filepath.Join(canonicalizeExisting(parent), filepath.Base(path))
+}
+
 // AssertPathInScope 解析 target（绝对路径，或相对 root）并返回应使用的绝对路径；
 // 越界时返回 *ScopeViolation。写入时逐段检查父链，防止符号链接目录把写操作偷运出去。
 // isDriveRootedPath 判断 Windows 风格的无盘符根路径（以 / 或 \ 开头）。
@@ -59,7 +71,9 @@ func AssertPathInScope(root, target string, options ScopeOptions) (string, error
 		absolute = filepath.Clean(filepath.Join(realRoot, target))
 	}
 
-	relative, err := filepath.Rel(realRoot, absolute)
+	// Windows 临时目录常用 8.3 短名（RUNNER~1），先解析已存在前缀再与 realRoot 比较。
+	canonical := canonicalizeExisting(absolute)
+	relative, err := filepath.Rel(realRoot, canonical)
 	if err != nil || strings.HasPrefix(relative, "..") || filepath.IsAbs(relative) {
 		return "", &ScopeViolation{Message: fmt.Sprintf("Path %s is outside the member worktree %s.", target, realRoot)}
 	}

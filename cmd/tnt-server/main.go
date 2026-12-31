@@ -212,7 +212,7 @@ func main() {
 	case err := <-serveErr:
 		// 非正常退出时记录错误并以非零状态码结束。
 		if err != nil && !errors.Is(err, http.ErrServerClosed) {
-			automationSvc.Stop()
+			automationSvc.Close()
 			h.Close()
 			_ = closeStore()
 			logger.Error("server exited", "error", err)
@@ -220,7 +220,7 @@ func main() {
 		}
 	case <-sigCtx.Done():
 		// 收到退出信号后执行优雅退出，日志中输出排空与关闭汇总。
-		shutdownGracefully(srv, h, shutdownTimeout, logger, automationSvc.Stop)
+		shutdownGracefully(srv, h, shutdownTimeout, logger, automationSvc.Close)
 	}
 }
 

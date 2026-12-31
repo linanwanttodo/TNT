@@ -566,10 +566,9 @@ func TestAsyncSubagentRuntime(t *testing.T) {
 		if stopped := subagent.StopAllBackgroundSubagents("parent-1"); stopped != 1 {
 			t.Fatalf("stopped = %d", stopped)
 		}
-		run := subagent.GetSubagentRun(dispatched.RunID)
-		if run.Status != subagent.RunStatusCancelled {
-			t.Fatalf("status = %q", run.Status)
-		}
+		aeWaitFor(t, func() bool {
+			return subagent.GetSubagentRun(dispatched.RunID).Status == subagent.RunStatusCancelled
+		}, "run cancelled")
 		if subagent.BackgroundSubagentRunCount("parent-1") != 0 {
 			t.Fatal("background count != 0")
 		}

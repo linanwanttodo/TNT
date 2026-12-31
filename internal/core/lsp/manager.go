@@ -7,7 +7,6 @@ package lsp
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -378,7 +377,8 @@ func (m *LspManager) RunningServers() []string {
 }
 
 func fileURIForPath(absolute string) string {
-	return (&url.URL{Scheme: "file", Path: filepath.ToSlash(absolute)}).String()
+	// 与客户端 documentURI 保持同一套转换，避免 Windows 盘符路径出现双斜杠/三斜杠不一致。
+	return util.LocalPathToUri(absolute)
 }
 
 func resolvePath(p string) string {

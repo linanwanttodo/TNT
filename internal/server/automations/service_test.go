@@ -37,8 +37,10 @@ func TestImmediateRunAgainstTestHub(t *testing.T) {
 	t.Setenv("BAREZEN_DATA_DIR", dir)
 	t.Setenv("BAREZEN_ACP_CMD", "")
 	h := hub.New()
+	t.Cleanup(h.Close)
 
 	svc := NewServiceWithDataDir(dir, h)
+	t.Cleanup(svc.Close)
 	// 创建任务并确认已启用且已排期。
 	a, err := svc.Create(CreateInput{Name: "Morning digest", Prompt: "Summarize open PRs", Repo: "demo", Cron: "@every 10m"})
 	if err != nil {
@@ -108,6 +110,7 @@ func TestImmediateRunAgainstTestHub(t *testing.T) {
 
 	// 重新加载服务，验证任务与运行记录已正确持久化。
 	reloaded := NewServiceWithDataDir(dir, h)
+	t.Cleanup(reloaded.Close)
 	got, ok := reloaded.Get(a.ID)
 	if !ok || got.Prompt != "Summarize open PRs" || got.Cron != "@every 10m" {
 		t.Fatalf("reloaded = %+v, ok=%v", got, ok)
@@ -122,6 +125,7 @@ func TestSchedulerTickDispatchesDueAutomation(t *testing.T) {
 	dir := t.TempDir()
 	fake := &fakeDispatcher{id: "s-scheduled"}
 	svc := NewServiceWithDataDir(dir, fake)
+	t.Cleanup(svc.Close)
 	// 固定当前时间以便精确断言调度时刻。
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
@@ -171,6 +175,7 @@ func TestDisabledAutomationDoesNotRun(t *testing.T) {
 	dir := t.TempDir()
 	fake := &fakeDispatcher{}
 	svc := NewServiceWithDataDir(dir, fake)
+	t.Cleanup(svc.Close)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	svc.now = func() time.Time { return now }
 
@@ -204,6 +209,7 @@ func TestDisabledAutomationDoesNotRun(t *testing.T) {
 func TestUpdateAndDelete(t *testing.T) {
 	dir := t.TempDir()
 	svc := NewServiceWithDataDir(dir, &fakeDispatcher{})
+	t.Cleanup(svc.Close)
 	a, err := svc.Create(CreateInput{Prompt: "first", Cron: "@every 5m"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
