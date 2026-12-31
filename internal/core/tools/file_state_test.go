@@ -137,3 +137,25 @@ func TestPartialViewBlocksEditUntilExplicitRead(t *testing.T) {
 		t.Fatalf("edit after explicit read = %v, want allowed", err)
 	}
 }
+
+func TestFailedEditInvalidatesReadView(t *testing.T) {
+	ForgetSeenFiles()
+	t.Cleanup(ForgetSeenFiles)
+	t.Setenv("TNT_READ_UNCHANGED_STUB", "")
+	path := writeStateTestFile(t, t.TempDir(), "value.txt", "alpha\nbeta\n")
+
+	if first := runReadTool(t, path, nil); !strings.Contains(first, "alpha") {
+		t.Fatalf("first read = %q", first)
+	}
+	_, err := editTool.Preprocess(map[string]any{
+		"file_path":  path,
+		"old_string": "missing",
+		"new_string": "gamma",
+	})
+	if err == nil {
+		t.Fatal("edit with stale old_string should fail")
+	}
+	if retry := runReadTool(t, path, nil); !strings.Contains(retry, "alpha") {
+		t.Fatalf("read after failed edit = %q, want full content", retry)
+	}
+}

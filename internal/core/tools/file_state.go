@@ -376,3 +376,11 @@ func ForgetSeenFiles() {
 
 // changedSinceSeen 是 ChangedSinceSeen 的包内别名（multiEdit 等同包工具按 TS 习惯调用）。
 func changedSinceSeen(filePath string) bool { return ChangedSinceSeen(filePath) }
+
+// InvalidateReadView 丢弃该文件的重复读缓存：编辑失败后模型需要重新看到全文才能修正 old_string。
+func InvalidateReadView(filePath string) {
+	key := seenKey(filePath)
+	fileStateMu.Lock()
+	defer fileStateMu.Unlock()
+	delete(readViews, key)
+}

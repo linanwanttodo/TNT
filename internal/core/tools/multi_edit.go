@@ -98,6 +98,7 @@ var multiEditTool = Tool{
 			if indexMatch != nil {
 				describedMessage = errorPrefixRe.ReplaceAllString(describedMessage, "Error: edit at index "+indexMatch[1]+" failed - ")
 			}
+			InvalidateReadView(resolvedPath)
 			return PreprocessToolCallResult{}, util.NewTntError(reason, describedMessage)
 		}
 

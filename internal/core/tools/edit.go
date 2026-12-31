@@ -306,6 +306,7 @@ WARNINGS:
 				OldString:            oldString,
 				FileChangedSinceRead: ChangedSinceSeen(resolvedPath),
 			})
+			InvalidateReadView(resolvedPath)
 			return PreprocessToolCallResult{}, util.NewTntError(reason, message)
 		}
 
