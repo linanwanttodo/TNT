@@ -411,6 +411,8 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return runSSH(args, stdout, stderr), true
 	case "serve":
 		return runServe(args, stdout, stderr), true
+	case "acp":
+		return acp.RunControlCommand(args, os.Stdin, stdout, stderr), true
 	case "checks":
 		return runChecks(args, stdout, stderr), true
 	case "review":
@@ -447,6 +449,8 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunDebugCLI(args, stdout, stderr), true
 	case "auth":
 		return commands.RunAuthCLI(args, stdout, stderr), true
+	case "login":
+		return commands.RunLoginCLI(args, stdout, stderr), true
 	case "skills":
 		return RunSkillsCLI(args, stdout, stderr), true
 	}

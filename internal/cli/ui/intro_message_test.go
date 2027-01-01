@@ -1,4 +1,4 @@
-// 启动页头部测试：品牌字标、版本/帮助指向、不同终端宽度的居中与紧凑字标。
+// 启动页头部测试：品牌字标、版本/帮助指向、不同终端宽度的左对齐与紧凑字标。
 //
 // 来源：extensions/cli/src/ui/IntroMessage.test.tsx
 package ui
@@ -58,7 +58,7 @@ func TestTNT250IntroMessage(t *testing.T) {
 		}
 	})
 
-	t.Run("centers the wordmark and the lines under it at eighty columns", func(t *testing.T) {
+	t.Run("left aligns the wordmark and the lines under it at eighty columns", func(t *testing.T) {
 		model := coreconfig.ModelConfig{Provider: "openai", Model: "gpt-4.1"}
 		frame := RenderIntroMessage(IntroMessageOptions{
 			Version:    "1.0.0",
@@ -67,34 +67,48 @@ func TestTNT250IntroMessage(t *testing.T) {
 			ModelState: coreservices.ServiceResult[coreservices.ModelServiceState]{State: coreservices.ServiceStateReady, Value: coreservices.ModelServiceState{Model: &model}},
 		})
 		lines := strings.Split(frame, "\n")
-		logo := tnt250IntroFindLine(lines, "███████")
-		version := tnt250IntroFindLine(lines, "TNT CLI v")
-		help := tnt250IntroFindLine(lines, "Send /help")
-		if logo == "" {
-			t.Fatal("missing logo line")
-		}
-		for _, pair := range []struct {
-			name string
-			line string
-		}{{"logo", logo}, {"version", version}, {"help", help}} {
-			if pair.line == "" {
-				t.Fatalf("missing %s line", pair.name)
+		logoIndex := -1
+		for i, line := range lines {
+			if strings.Contains(line, "███████") {
+				logoIndex = i
+				break
 			}
-			if diff := tnt250IntroCenterOf(pair.line) - 40; diff > 1 || diff < -1 {
-				t.Fatalf("%s center = %.1f, want 40±1:\n%s", pair.name, 40+diff, frame)
+		}
+		if logoIndex < 0 {
+			t.Fatalf("missing logo line:\n%s", frame)
+		}
+		if strings.Index(lines[logoIndex], "█") != 0 {
+			t.Fatalf("logo should start at column 0: %q", lines[logoIndex])
+		}
+		for _, needle := range []string{"TNT CLI v", "gpt-4.1", "Send /help"} {
+			index := -1
+			for i, line := range lines {
+				if strings.Contains(line, needle) {
+					index = i
+					break
+				}
+			}
+			if index < 0 {
+				t.Fatalf("missing %q line:\n%s", needle, frame)
+			}
+			if index <= logoIndex {
+				t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
+			}
+			if !strings.HasPrefix(lines[index], needle) {
+				t.Fatalf("%q should start at column 0: %q", needle, lines[index])
 			}
 		}
 	})
 
-	t.Run("keeps the centered wordmark on one line at sixty columns", func(t *testing.T) {
+	t.Run("keeps the left-aligned wordmark on one line at sixty columns", func(t *testing.T) {
 		frame := RenderIntroMessage(IntroMessageOptions{Version: "1.0.0", Columns: 60, NoColor: true})
 		lines := strings.Split(frame, "\n")
 		logo := tnt250IntroFindLine(lines, "███████")
 		if logo == "" {
 			t.Fatal("missing logo line")
 		}
-		if diff := tnt250IntroCenterOf(logo) - 30; diff > 1 || diff < -1 {
-			t.Fatalf("logo center = %.1f, want 30±1", tnt250IntroCenterOf(logo))
+		if strings.Index(logo, "█") != 0 {
+			t.Fatalf("logo should start at column 0: %q", logo)
 		}
 		for _, line := range lines {
 			if w := ansi.StringWidth(strings.TrimRight(line, " ")); w > 60 {

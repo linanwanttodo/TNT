@@ -21,6 +21,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
+	"github.com/linanwanttodo/TNT/internal/relay"
 )
 
 // defaultPairingServer 是未显式配置服务器时连接的默认服务端。
@@ -108,6 +109,15 @@ func PairRemote(opts RemotePairOptions) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	// 会话过期时先用 refresh_token 续期，续不上就要求重新登录。
+	if session := auth.LoadOpenCodeLogin(""); session != nil && session.ExpiresAt > 0 && time.Now().UnixMilli() >= session.ExpiresAt {
+		refreshed, err := refreshLoginSession(ctx, *session)
+		if err != nil {
+			fmt.Fprintln(errOut, "Your login expired. Run `tnt login` to sign in again.")
+			return 1
+		}
+		_ = auth.SaveOpenCodeLogin(refreshed, "")
+	}
 	fmt.Fprintf(out, "Signed in as %s · server %s\n", account, server)
 	return runRemotePair(ctx, newPairClient(server), opts.SessionID, out, errOut)
 }
@@ -199,7 +209,10 @@ type acceptedConnectRequest struct {
 	RequestID    string `json:"requestId"`
 	SessionID    string `json:"sessionId"`
 	RelaySession *struct {
-		SID string `json:"sid"`
+		SID       string `json:"sid"`
+		RelayURL  string `json:"relayUrl"`
+		Token     string `json:"token"`
+		ExpiresAt int64  `json:"expiresAt"`
 	} `json:"relaySession"`
 }
 
@@ -497,7 +510,8 @@ func renderQR(payload string) (string, error) {
 	return out.String(), nil
 }
 
-// remoteSessionChoice 选出手机默认操作的会话：显式指定的优先，否则取最近的本地会话。
+// remoteSessionChoice 选出手机默认操作的会话：显式指定的优先，其次运行中 TUI
+// 写入的会话指针，最后取最近的本地会话。
 func remoteSessionChoice(pinned string) (string, string) {
 	sessions := session.ListSessions(0)
 	for _, item := range sessions {
@@ -507,6 +521,14 @@ func remoteSessionChoice(pinned string) (string, string) {
 	}
 	if pinned != "" {
 		return pinned, "(not found locally)"
+	}
+	if pointer, ok := relay.ReadSessionPointer(); ok {
+		for _, item := range sessions {
+			if item.SessionID == pointer.SessionID {
+				return item.SessionID, sessionLabel(item.Title, item.FirstUserMessage)
+			}
+		}
+		return pointer.SessionID, "(running TUI)"
 	}
 	if len(sessions) == 0 {
 		return "", ""
@@ -547,8 +569,15 @@ func printSessionList(out io.Writer) {
 	}
 }
 
-// watchConnectRequests 轮询手机发起的连接请求；收到后接受并绑定到本机会话。
+// watchConnectRequests 轮询手机发起的连接请求；收到后接受并绑定到本机会话，
+// 并把中继授权写入共享文件，由运行中的 TUI 建立宿主端中继循环。
 func watchConnectRequests(ctx context.Context, client *pairClient, deviceID, defaultSessionID string, out, errOut io.Writer) {
+	latestGrant := ""
+	defer func() {
+		if latestGrant != "" {
+			relay.ClearGrant(latestGrant)
+		}
+	}()
 	for {
 		requests, err := client.pendingConnectRequests(ctx, deviceID)
 		if err != nil {
@@ -567,11 +596,25 @@ func watchConnectRequests(ctx context.Context, client *pairClient, deviceID, def
 				fmt.Fprintf(errOut, "warning: could not accept connect request %s: %v\n", request.RequestID, err)
 				continue
 			}
-			relay := ""
+			relayLabel := ""
 			if accepted.RelaySession != nil && accepted.RelaySession.SID != "" {
-				relay = " · relay " + accepted.RelaySession.SID
+				relayLabel = " · relay " + accepted.RelaySession.SID
+				if accepted.RelaySession.Token != "" && accepted.RelaySession.RelayURL != "" {
+					grant := relay.Grant{
+						SID:       accepted.RelaySession.SID,
+						RelayURL:  accepted.RelaySession.RelayURL,
+						Token:     accepted.RelaySession.Token,
+						SessionID: nonEmpty(accepted.SessionID, sessionID),
+						ExpiresAt: accepted.RelaySession.ExpiresAt,
+					}
+					if err := relay.WriteGrant(grant); err != nil {
+						fmt.Fprintf(errOut, "warning: could not hand relay to TUI: %v\n", err)
+					} else {
+						latestGrant = grant.SID
+					}
+				}
 			}
-			fmt.Fprintf(out, "Phone connected to session %s%s\n", nonEmpty(accepted.SessionID, "(none)"), relay)
+			fmt.Fprintf(out, "Phone connected to session %s%s\n", nonEmpty(accepted.SessionID, "(none)"), relayLabel)
 		}
 		select {
 		case <-ctx.Done():

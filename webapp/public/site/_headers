@@ -16,7 +16,13 @@
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 /sounds/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
-/icon.png
+/favicon.ico
+/favicon-32.png
+/apple-touch-icon.png
+/icon-192.png
+/icon-512.png
+/tnt-mark-light.svg
+/tnt-mark-dark.svg
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
 # BaoCode's icons, loaded by upstreams' key pages (/upstreams): from any

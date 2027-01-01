@@ -48,7 +48,7 @@ func TestMemoizedMessageFormatDisplay(t *testing.T) {
 			Reasoning:    &core.Reasoning{Active: false, Text: "checking the parser", StartAt: 0},
 		}
 		folded := MemoizedMessageProps{Item: item, Index: 0}.Render()
-		if !strings.Contains(folded, "Thinking  click to expand") {
+		if !strings.Contains(folded, "Thought") {
 			t.Fatalf("folded frame missing hint: %q", folded)
 		}
 		if strings.Contains(folded, "checking the parser") {

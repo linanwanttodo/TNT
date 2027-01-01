@@ -47,6 +47,16 @@ var commandSpecs = []commandSpec{
 		},
 	},
 	{
+		Name:      "acp",
+		Signature: "tnt acp [--agent <command>] [--socket <path>]",
+		Summary:   "独立运行 ACP 控制端（不启动 TUI），桥接运行中的 tnt 会话或托管外部 ACP 智能体",
+		Flags:     []string{"--agent", "--socket"},
+		Examples: []string{
+			"tnt acp",
+			"tnt acp --agent 'my-acp-agent'",
+		},
+	},
+	{
 		Name:      "checks",
 		Signature: "tnt checks [action] [--pr <url>]",
 		Summary:   "查看或触发仓库检查状态（仅支持 text 输出）",
@@ -111,6 +121,13 @@ var commandSpecs = []commandSpec{
 			"tnt trust --yes",
 			"tnt trust programs --json",
 		},
+	},
+	{
+		Name:      "login",
+		Signature: "tnt login [--server <url>] [--no-browser]",
+		Summary:   "在浏览器里登录并确认设备授权，把凭证保存到本机",
+		Flags:     []string{"--server", "--no-browser"},
+		Examples:  []string{"tnt login", "tnt login --no-browser"},
 	},
 	{
 		Name:      "auth",

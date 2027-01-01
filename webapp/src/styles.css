@@ -27,7 +27,10 @@ code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: rg
 .nav { position: sticky; top: 0; z-index: 20; backdrop-filter: saturate(180%) blur(20px); background: rgba(251, 251, 253, 0.78); border-bottom: 1px solid var(--line); }
 .nav-inner { max-width: 1040px; margin: 0 auto; height: 52px; padding: 0 22px; display: flex; align-items: center; gap: 28px; }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; letter-spacing: -0.2px; }
-.brand-mark { width: 18px; height: 18px; border-radius: 5px; background: linear-gradient(140deg, #1d1d1f, #58585c); }
+.brand-mark { width: auto; height: 18px; }
+.brand-mark.mark-dark { display: none; }
+html[data-theme="dark"] .brand-mark.mark-light { display: none; }
+html[data-theme="dark"] .brand-mark.mark-dark { display: block; }
 .nav-links { display: flex; gap: 26px; font-size: 13px; color: #333336; }
 .nav-links a { opacity: 0.8; transition: opacity 0.2s; }
 .nav-links a:hover { opacity: 1; }

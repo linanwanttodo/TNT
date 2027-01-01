@@ -327,6 +327,12 @@ func serveWebApp(mux *http.ServeMux) {
 		http.Redirect(w, r, "/login.html", http.StatusFound)
 	})
 
+	// 设备授权确认页：设备码接口返回的 verification_uri 指向这里。
+	mux.HandleFunc("/oauth/device", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+		http.ServeFile(w, r, filepath.Join(siteDir, "device.html"))
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/ws") ||
 			strings.HasPrefix(r.URL.Path, "/link-pair") || r.URL.Path == "/health" {

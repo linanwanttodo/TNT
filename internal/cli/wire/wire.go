@@ -492,6 +492,7 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			sessionUsage := session.GetSessionUsage()
 			chat.TotalCost = sessionUsage.TotalCost
 			chat.UnpricedRequests = sessionUsage.UnpricedRequests
+			chat.RemoteStatus = controller.RemoteStatusText()
 			chat.QueuedMessages = queuedTexts(controller.QueuedMessages)
 			if controller.StreamingText != nil {
 				chat.StreamingText = *controller.StreamingText

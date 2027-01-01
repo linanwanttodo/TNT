@@ -130,6 +130,8 @@ type ChatController struct {
 	closed                    bool
 	cleanups                  []func()
 	queuedPipeline            func(queued *stream.QueuedMessage)
+	remoteHostActive          bool
+	remotePhoneConnected      bool
 }
 
 // notifyChange 通知界面状态已变化。
@@ -313,7 +315,39 @@ func UseChat(props UseChatProps) *ChatController {
 		return controller.HandleInterrupt
 	}))
 
+	// 手机远程中继：读取 `tnt --remote` 写入的授权并把消息接进当前会话。
+	if !props.IsRemoteMode {
+		controller.cleanups = append(controller.cleanups, setupRemoteRelayHost(controller))
+	}
+	// 内置 ACP 控制端：默认随 TUI 启动，外部客户端可列出并操作当前会话。
+	controller.cleanups = append(controller.cleanups, setupACPControl(controller))
+
 	return controller
+}
+
+// SetRemoteHostState 更新远程托管与手机在线状态，并通知界面重绘。
+func (c *ChatController) SetRemoteHostState(active, phoneConnected bool) {
+	c.mu.Lock()
+	changed := c.remoteHostActive != active || c.remotePhoneConnected != phoneConnected
+	c.remoteHostActive = active
+	c.remotePhoneConnected = phoneConnected
+	c.mu.Unlock()
+	if changed {
+		c.notifyChange()
+	}
+}
+
+// RemoteHostState 返回远程托管与手机在线状态。
+func (c *ChatController) RemoteHostState() (bool, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.remoteHostActive, c.remotePhoneConnected
+}
+
+// RemoteStatusText 返回状态栏用的远程连接状态文案。
+func (c *ChatController) RemoteStatusText() string {
+	active, phoneConnected := c.RemoteHostState()
+	return relayStatusText(active, phoneConnected)
 }
 
 // Close 清理订阅并中止在跑的控制器（组件卸载）。

@@ -490,7 +490,7 @@ func (m *ModelSelectorModel) render() string {
 		if isAdd {
 			plain := marker + name
 			if isSelected {
-				line = ScreenBlock(plain, columns)
+				line = tuiStyle(plain, th.Accent, true, false, false)
 			} else {
 				line = tuiStyle(plain, th.Accent, false, false, false)
 			}
@@ -501,7 +501,11 @@ func (m *ModelSelectorModel) render() string {
 				plain += " " + modelCurrentLabel
 			}
 			if isSelected {
-				line = ScreenBlock(plain, columns)
+				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Accent, true, false, false) +
+					tuiStyle(providerText, th.Accent, false, false, false)
+				if isCurrent {
+					line += " " + tuiStyle(modelCurrentLabel, th.Status.Success, false, false, false)
+				}
 			} else {
 				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Text.Primary, false, false, false) +
 					tuiStyle(providerText, th.Text.Secondary, false, false, false)

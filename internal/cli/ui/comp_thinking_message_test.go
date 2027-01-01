@@ -32,7 +32,7 @@ func TestThinkingMessage(t *testing.T) {
 				t.Fatalf("missing %q:\n%s", want, frame)
 			}
 		}
-		if strings.Contains(frame, "Thinking  click to expand") || strings.Contains(frame, "│") {
+		if strings.Contains(frame, "Thought") || strings.Contains(frame, "│") {
 			t.Fatalf("unexpected decoration:\n%s", frame)
 		}
 	})
@@ -79,7 +79,7 @@ func TestThinkingMessage(t *testing.T) {
 		ResetReasoningFold()
 		message := NewThinkingMessage(ThinkingMessageProps{Thought: "one line\ntwo line"})
 		folded := strings.Join(message.Render(), "\n")
-		if !strings.Contains(folded, "Thinking  click to expand") || strings.Contains(folded, "one line") {
+		if !strings.Contains(folded, "Thought") || strings.Contains(folded, "one line") {
 			t.Fatalf("unexpected folded state:\n%s", folded)
 		}
 		message.Click()
@@ -88,7 +88,7 @@ func TestThinkingMessage(t *testing.T) {
 		}
 		message.Click()
 		again := strings.Join(message.Render(), "\n")
-		if !strings.Contains(again, "Thinking  click to expand") || strings.Contains(again, "one line") {
+		if !strings.Contains(again, "Thought") || strings.Contains(again, "one line") {
 			t.Fatalf("second click should fold:\n%s", again)
 		}
 	})
@@ -101,7 +101,7 @@ func TestThinkingMessage(t *testing.T) {
 		}
 		message.Props.IsStreaming = false
 		done := strings.Join(message.Render(), "\n")
-		if !strings.Contains(done, "Thinking  click to expand") || strings.Contains(done, "live thought") {
+		if !strings.Contains(done, "Thought") || strings.Contains(done, "live thought") {
 			t.Fatalf("finished block should fold:\n%s", done)
 		}
 	})
@@ -116,7 +116,7 @@ func TestThinkingMessage(t *testing.T) {
 		}
 		ToggleReasoningExpanded()
 		folded := c192ThinkingFrame(thought, false)
-		if !strings.Contains(folded, "Thinking  click to expand") || strings.Contains(folded, "first line") {
+		if !strings.Contains(folded, "Thought") || strings.Contains(folded, "first line") {
 			t.Fatalf("unexpected folded frame:\n%s", folded)
 		}
 	})
@@ -126,7 +126,7 @@ func TestThinkingMessage(t *testing.T) {
 		i18n.SetLocale(i18n.LocaleZhCN)
 		defer i18n.SetLocale(i18n.LocaleEn)
 		frame := c192ThinkingFrame("first line", false)
-		if !strings.Contains(frame, "思考过程  点击展开") || strings.Contains(frame, "Thinking...") {
+		if !strings.Contains(frame, "Thought") || strings.Contains(frame, "Thinking...") {
 			t.Fatalf("unexpected zh frame:\n%s", frame)
 		}
 	})
@@ -180,7 +180,7 @@ func TestMemoizedMessageWithThinkTags(t *testing.T) {
 			frames = append(frames, MemoizedMessageProps{Item: item, Index: index}.Render())
 		}
 		frame := strings.Join(frames, "\n")
-		if count := strings.Count(frame, "Thinking  click to expand"); count != 2 {
+		if count := strings.Count(frame, "Thought"); count != 2 {
 			t.Fatalf("folded reasoning count = %d, want 2:\n%s", count, frame)
 		}
 		if strings.Contains(frame, "first thought") || strings.Contains(frame, "second thought") {
@@ -195,7 +195,7 @@ func TestMemoizedMessageWithThinkTags(t *testing.T) {
 			ContextItems: []core.ContextItemWithID{},
 		}
 		frame := MemoizedMessageProps{Item: item, Index: 1}.Render()
-		if !strings.Contains(frame, "Thinking  click to expand") {
+		if !strings.Contains(frame, "Thought") {
 			t.Fatalf("missing folded hint:\n%s", frame)
 		}
 		if strings.Contains(frame, "Ongoing reasoning stream") || strings.Contains(frame, "<think>") {

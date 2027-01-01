@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="/">
+<title>Authorize device — TNT</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" href="/favicon-32.png" sizes="32x32">
+<link rel="icon" type="image/svg+xml" href="/tnt-mark-light.svg" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/svg+xml" href="/tnt-mark-dark.svg" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><img class="mark mark-light" src="/tnt-mark-light.svg" alt=""><img class="mark mark-dark" src="/tnt-mark-dark.svg" alt="">TNT</a>
+  <a href="index.html#download">Download</a>
+  <a href="index.html#interface">Features</a>
+  <a href="login.html">Log in</a>
+  <a href="register.html"><strong>Get started</strong></a>
+  <button class="theme-toggle" id="themeToggle" type="button">暗色</button>
+</header>
+<main class="auth-shell">
+  <h1>Authorize device</h1>
+  <p class="lead">确认后，终端上的 TNT CLI 将以你的账号登录。</p>
+  <label>设备码<input id="code" type="text" autocomplete="off" autocapitalize="characters" placeholder="ABCD-EFGH"></label>
+  <div class="err" id="err" hidden></div>
+  <form id="loginForm">
+    <label>邮箱<input id="email" type="email" required autocomplete="email" placeholder="you@example.com"></label>
+    <label>密码<input id="password" type="password" required minlength="6" autocomplete="current-password" placeholder="至少 6 位"></label>
+    <button class="submit" id="loginBtn" type="submit">Log in</button>
+    <p class="alt">还没有账号？<a href="register.html">立即注册</a></p>
+  </form>
+  <form id="confirmForm" hidden>
+    <p class="alt" id="who"></p>
+    <button class="submit" id="confirmBtn" type="submit">确认授权此设备</button>
+  </form>
+  <p class="alt" id="done" hidden>已授权，可以关闭此页面并回到终端。</p>
+</main>
+<script>
+(function(){var t=localStorage.getItem('bz-theme');if(!t)t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.setAttribute('data-theme',t);var b=document.getElementById('themeToggle');function l(){b.textContent=document.documentElement.getAttribute('data-theme')==='dark'?'浅色':'暗色'}l();b.addEventListener('click',function(){var n=document.documentElement.getAttribute('data-theme')==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('bz-theme',n);l()})})();
+</script>
+<script>
+const TOKEN_KEY = 'acplink_token';
+const codeInput = document.getElementById('code');
+const err = document.getElementById('err');
+const loginForm = document.getElementById('loginForm');
+const confirmForm = document.getElementById('confirmForm');
+const who = document.getElementById('who');
+const done = document.getElementById('done');
+codeInput.value = (new URLSearchParams(location.search).get('user_code') || '').toUpperCase();
+
+function fail(message, btn) {
+  err.textContent = message || '操作失败';
+  err.hidden = false;
+  if (btn) btn.disabled = false;
+}
+function showConfirm(email) {
+  err.hidden = true;
+  loginForm.hidden = true;
+  confirmForm.hidden = false;
+  who.textContent = '当前账号：' + email;
+}
+function showDone() {
+  err.hidden = true;
+  confirmForm.hidden = true;
+  done.hidden = false;
+}
+
+// 已登录的浏览器直接进入确认步骤；会话失效则回到登录表单。
+(async () => {
+  const token = localStorage.getItem(TOKEN_KEY) || '';
+  if (!token) return;
+  const res = await fetch('/api/me', { headers: { 'Authorization': 'Bearer ' + token } });
+  const data = res.ok ? await res.json() : {};
+  if (res.ok && data.email) showConfirm(data.email);
+  else localStorage.removeItem(TOKEN_KEY);
+})();
+
+loginForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  err.hidden = true;
+  const btn = document.getElementById('loginBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    localStorage.setItem(TOKEN_KEY, data.token);
+    showConfirm((data.user && data.user.email) || document.getElementById('email').value);
+  } catch (ex) {
+    fail(ex.message, btn);
+  }
+});
+
+confirmForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  err.hidden = true;
+  const code = codeInput.value.trim();
+  if (!code) return fail('请输入设备码');
+  const btn = document.getElementById('confirmBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/oauth/device/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem(TOKEN_KEY) || '') },
+      body: JSON.stringify({ user_code: code }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || '操作失败');
+    showDone();
+  } catch (ex) {
+    fail(ex.message, btn);
+  }
+});
+</script>
+</body>
+</html>

@@ -550,6 +550,7 @@ func (s *pairingService) acceptConnectRequest(id, relayURL, sessionID string) (*
 		ExpiresAt: now.Add(relaySessionTTL).UnixMilli(),
 		Protocol:  req.Protocol,
 	}
+	registerRelaySession(req.RelaySession, req.SessionID)
 	return copyConnectRequest(req), nil
 }
 

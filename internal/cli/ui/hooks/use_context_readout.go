@@ -7,10 +7,7 @@ package hooks
 import (
 	clicache "github.com/linanwanttodo/TNT/internal/cli/cache"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/utils"
-	corecache "github.com/linanwanttodo/TNT/internal/core/cache"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
-	"github.com/linanwanttodo/TNT/internal/core/session"
-	"github.com/linanwanttodo/TNT/internal/core/stream"
 )
 
 // ContextData 是上下文读数的输入。
@@ -22,20 +19,7 @@ type ContextData struct {
 
 // UseContextReadout 计算页脚读数；没有可显示内容时返回 nil（对应 undefined）。
 func UseContextReadout(contextData *ContextData) *string {
-	sessionPercent := clicache.GetCacheHitRatio(session.GetSessionUsage())
-	last := corecache.GetLastRequestCacheState(nil)
-	var rate *float64
-	if sessionPercent == nil {
-		if last != nil {
-			value := last.HitRate
-			rate = &value
-		} else {
-			rate = stream.LastRoundCacheRate()
-		}
-	} else {
-		value := *sessionPercent / 100
-		rate = &value
-	}
+	rate := clicache.SessionCacheHitRate()
 	context := ""
 	if contextData != nil {
 		context = utils.FormatContextUsage(utils.ContextUsage{

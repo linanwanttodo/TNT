@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	tntstore "github.com/linanwanttodo/TNT/internal/server/store"
@@ -14,11 +15,70 @@ import (
 const (
 	// 授权码有效期：10 分钟内需完成确认与令牌兑换。
 	oauthDeviceCodeTTL = 10 * time.Minute
+	// 设备登录会话有效期；过期后用 refresh_token 续期。
+	oauthSessionTTL = 30 * 24 * time.Hour
 	// 用户码字符集，去除容易混淆的 0/O/1/I。
 	oauthUserCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	// 用户码长度（不含分隔符）。
 	oauthUserCodeLen = 8
 )
+
+type oauthRefreshSession struct {
+	Email     string
+	ExpiresAt time.Time
+}
+
+var (
+	oauthRefreshMu sync.Mutex
+	// oauthRefreshSessions 与会话令牌同寿命（仅内存），重启后需重新登录。
+	oauthRefreshSessions = map[string]oauthRefreshSession{}
+)
+
+// issueOAuthSession 签发内存 Bearer 令牌与可续期的 refresh_token。
+func issueOAuthSession(email string) map[string]any {
+	access := newToken()
+	refresh := newToken()
+	usersMu.Lock()
+	tokens[access] = email
+	usersMu.Unlock()
+	oauthRefreshMu.Lock()
+	oauthRefreshSessions[refresh] = oauthRefreshSession{Email: email, ExpiresAt: time.Now().Add(oauthSessionTTL)}
+	oauthRefreshMu.Unlock()
+	return map[string]any{
+		"access_token":  access,
+		"token":         access,
+		"refresh_token": refresh,
+		"token_type":    "Bearer",
+		"expires_in":    int(oauthSessionTTL.Seconds()),
+	}
+}
+
+// redeemOAuthRefreshToken 消费一个 refresh_token（轮换使用），返回所属邮箱。
+func redeemOAuthRefreshToken(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	oauthRefreshMu.Lock()
+	sess, ok := oauthRefreshSessions[raw]
+	if ok {
+		delete(oauthRefreshSessions, raw)
+		if time.Now().After(sess.ExpiresAt) {
+			ok = false
+		}
+	}
+	oauthRefreshMu.Unlock()
+	if !ok {
+		return ""
+	}
+	usersMu.Lock()
+	u := users[sess.Email]
+	usersMu.Unlock()
+	if u == nil || u.Disabled {
+		return ""
+	}
+	return sess.Email
+}
 
 // oauthDevicePollInterval 是设备轮询令牌的最小间隔，测试可临时调整为 0。
 var oauthDevicePollInterval = 5 * time.Second
@@ -138,7 +198,37 @@ func handleOAuthDeviceCode(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleOAuthDeviceApprove 处理已登录用户的授权确认：校验邮箱密码后将授权码标记为已批准。
+// verifyLoginPassword 按 /api/auth/login 的规则校验邮箱密码；失败时已写入错误响应。
+func verifyLoginPassword(w http.ResponseWriter, email, password string) (*userRecord, bool) {
+	if !validEmail(email) {
+		writeErr(w, http.StatusBadRequest, "邮箱格式不正确")
+		return nil, false
+	}
+	if !validPassword(password) {
+		writeErr(w, http.StatusBadRequest, "密码至少 8 位")
+		return nil, false
+	}
+	usersMu.Lock()
+	defer usersMu.Unlock()
+	u, ok := users[email]
+	if !ok || !u.passwordMatches(password) {
+		writeErr(w, http.StatusUnauthorized, "邮箱或密码不正确")
+		return nil, false
+	}
+	if u.Disabled {
+		writeErr(w, http.StatusForbidden, "该账号已被禁用")
+		return nil, false
+	}
+	// 旧哈希登录成功后自动升级为 bcrypt。
+	if u.needsPasswordRehash() {
+		u.PasswordHash = hashPassword(password)
+		u.Password = ""
+		_ = saveUsersLocked()
+	}
+	return u, true
+}
+
+// handleOAuthDeviceApprove 处理授权确认：已登录会话直接确认，否则校验邮箱密码。
 func handleOAuthDeviceApprove(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -152,14 +242,27 @@ func handleOAuthDeviceApprove(w http.ResponseWriter, r *http.Request) {
 	if !readJSONBody(w, r, &body, maxJSONBodyBytes, true) {
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(body.Email))
-	if !validEmail(email) {
-		writeErr(w, http.StatusBadRequest, "邮箱格式不正确")
-		return
-	}
-	if !validPassword(body.Password) {
-		writeErr(w, http.StatusBadRequest, "密码至少 8 位")
-		return
+	// 已登录的网页会话直接确认；没有会话时用账号密码登录确认。
+	email := ""
+	pub := map[string]any(nil)
+	if u := currentUser(r); u != nil {
+		if u.Disabled {
+			writeErr(w, http.StatusForbidden, "该账号已被禁用")
+			return
+		}
+		email = u.Email
+		usersMu.Lock()
+		pub = publicUser(u)
+		usersMu.Unlock()
+	} else {
+		lu, ok := verifyLoginPassword(w, strings.ToLower(strings.TrimSpace(body.Email)), body.Password)
+		if !ok {
+			return
+		}
+		email = lu.Email
+		usersMu.Lock()
+		pub = publicUser(lu)
+		usersMu.Unlock()
 	}
 	userCode := normalizeOAuthUserCode(body.UserCode)
 	if userCode == "" {
@@ -191,27 +294,6 @@ func handleOAuthDeviceApprove(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "该授权码已被使用")
 		return
 	}
-	// 与 /api/auth/login 一致的账号密码校验。
-	usersMu.Lock()
-	u, ok := users[email]
-	if !ok || !u.passwordMatches(body.Password) {
-		usersMu.Unlock()
-		writeErr(w, http.StatusUnauthorized, "邮箱或密码不正确")
-		return
-	}
-	if u.Disabled {
-		usersMu.Unlock()
-		writeErr(w, http.StatusForbidden, "该账号已被禁用")
-		return
-	}
-	// 旧哈希登录成功后自动升级为 bcrypt。
-	if u.needsPasswordRehash() {
-		u.PasswordHash = hashPassword(body.Password)
-		u.Password = ""
-		_ = saveUsersLocked()
-	}
-	pub := publicUser(u)
-	usersMu.Unlock()
 	approved, err := db.ApproveDeviceCode(rec.UserCode, email, now.Unix())
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "store error")
@@ -231,11 +313,22 @@ func handleOAuthDeviceToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		DeviceCode string `json:"device_code"`
-		GrantType  string `json:"grant_type"`
-		ClientID   string `json:"client_id"`
+		DeviceCode   string `json:"device_code"`
+		GrantType    string `json:"grant_type"`
+		ClientID     string `json:"client_id"`
+		RefreshToken string `json:"refresh_token"`
 	}
 	if !readJSONBody(w, r, &body, maxJSONBodyBytes, true) {
+		return
+	}
+	// refresh_token 续期：换发新的访问令牌与 refresh_token，旧值立即失效。
+	if strings.TrimSpace(body.GrantType) == "refresh_token" {
+		email := redeemOAuthRefreshToken(body.RefreshToken)
+		if email == "" {
+			writeErr(w, http.StatusBadRequest, "invalid_grant")
+			return
+		}
+		writeJSON(w, issueOAuthSession(email))
 		return
 	}
 	deviceCode := strings.TrimSpace(body.DeviceCode)
@@ -302,15 +395,8 @@ func handleOAuthDeviceToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid_grant")
 		return
 	}
-	// 签发与 /api/auth/login 相同的内存 Bearer 令牌。
-	tok := newToken()
-	usersMu.Lock()
-	tokens[tok] = rec.Email
-	usersMu.Unlock()
-	writeJSON(w, map[string]any{
-		"access_token": tok,
-		"token":        tok,
-		"token_type":   "Bearer",
-		"user":         pub,
-	})
+	// 签发与 /api/auth/login 相同的内存 Bearer 令牌，并附带可续期的 refresh_token。
+	resp := issueOAuthSession(rec.Email)
+	resp["user"] = pub
+	writeJSON(w, resp)
 }

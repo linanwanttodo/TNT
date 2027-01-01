@@ -9,6 +9,8 @@ import (
 	"math"
 
 	corecache "github.com/linanwanttodo/TNT/internal/core/cache"
+	"github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/stream"
 )
 
 // GetCacheHitRatio 返回缓存命中百分比（两位小数）；无缓存活动或用量为空返回 nil。
@@ -21,4 +23,17 @@ func GetCacheHitRatio(usage any) *float64 {
 	// 与会话对 provider 控制台的计费数字不一致。
 	value := math.Round(split.HitRate*100*100) / 100
 	return &value
+}
+
+// SessionCacheHitRate 返回会话缓存命中率（0..1）：优先会话账本，回退最近一次请求。
+func SessionCacheHitRate() *float64 {
+	if percent := GetCacheHitRatio(session.GetSessionUsage()); percent != nil {
+		value := *percent / 100
+		return &value
+	}
+	if last := corecache.GetLastRequestCacheState(nil); last != nil {
+		value := last.HitRate
+		return &value
+	}
+	return stream.LastRoundCacheRate()
 }

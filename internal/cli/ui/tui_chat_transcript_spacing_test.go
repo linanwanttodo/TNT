@@ -53,7 +53,7 @@ func TestTUIChatTranscriptSpacing(t *testing.T) {
 	if userIndex+1 >= len(lines) || strings.TrimSpace(lines[userIndex+1]) != "" {
 		t.Fatalf("blank line expected after the user message: %v", lines[userIndex:userIndex+2])
 	}
-	thinkingIndex := tSpacingIndex(lines, "Thinking  click to expand")
+	thinkingIndex := tSpacingIndex(lines, "Thought")
 	if thinkingIndex < 0 || strings.TrimSpace(lines[thinkingIndex+1]) != "" {
 		t.Fatalf("one blank line expected between the thinking block and the answer: %v", lines)
 	}

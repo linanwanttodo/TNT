@@ -55,3 +55,77 @@ func TestBottomStatusBarWidth(t *testing.T) {
 		}
 	})
 }
+
+func TestBottomStatusBarContextAndCache(t *testing.T) {
+	t191SetLocaleEn(t)
+	origShouldExit := bsbShouldShowExitMessage
+	origSetExit := bsbSetExitMessageCallback
+	origBranch := bsbGetGitBranch
+	origCache := bsbGetLastRequestCacheState
+	origGetwd := bsbGetwd
+	origHome := bsbUserHomeDir
+	t.Cleanup(func() {
+		bsbShouldShowExitMessage = origShouldExit
+		bsbSetExitMessageCallback = origSetExit
+		bsbGetGitBranch = origBranch
+		bsbGetLastRequestCacheState = origCache
+		bsbGetwd = origGetwd
+		bsbUserHomeDir = origHome
+	})
+	bsbShouldShowExitMessage = func() bool { return false }
+	bsbSetExitMessageCallback = func(func()) {}
+	branch := "feature/status-bar"
+	bsbGetGitBranch = func(now ...int64) *string { return &branch }
+	bsbGetLastRequestCacheState = func(scope *string) *cache.LastRequestCacheState { return nil }
+	bsbGetwd = func() (string, error) { return "/home/user/All_projects/GithubProjects/tnt-go", nil }
+	bsbUserHomeDir = func() (string, error) { return "/home/user", nil }
+	tokens, percent, window := 12300, 12.3, 100000
+	rate := 0.98
+	props := BottomStatusBarProps{
+		Model:          &ModelStatus{Name: "deepseek-chat"},
+		Columns:        120,
+		ContextTokens:  &tokens,
+		ContextWindow:  window,
+		ContextPercent: &percent,
+		CacheHitRate:   &rate,
+	}
+
+	t.Run("renders percent with tokens and cache hit rate on the right", func(t *testing.T) {
+		bar := NewBottomStatusBar(props)
+		frame := bar.Render()
+		for _, want := range []string{"12.3% 12k/100k", "cache 98%"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q: %q", want, frame)
+			}
+		}
+		if lipgloss.Width(frame) > 120 {
+			t.Fatalf("line wider than 120 columns (%d): %q", lipgloss.Width(frame), frame)
+		}
+	})
+
+	t.Run("keeps the readouts on an 80 column terminal", func(t *testing.T) {
+		narrow := props
+		narrow.Columns = 80
+		frame := NewBottomStatusBar(narrow).Render()
+		for _, want := range []string{"12.3% 12k/100k", "cache 98%"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("narrow frame missing %q: %q", want, frame)
+			}
+		}
+		if lipgloss.Width(frame) > 80 {
+			t.Fatalf("line wider than 80 columns (%d): %q", lipgloss.Width(frame), frame)
+		}
+	})
+
+	t.Run("hides the cache segment when there is no data", func(t *testing.T) {
+		noCache := props
+		noCache.CacheHitRate = nil
+		frame := NewBottomStatusBar(noCache).Render()
+		if strings.Contains(frame, "cache ") {
+			t.Fatalf("frame should not show an empty cache segment: %q", frame)
+		}
+		if !strings.Contains(frame, "12.3% 12k/100k") {
+			t.Fatalf("frame missing context usage: %q", frame)
+		}
+	})
+}

@@ -236,6 +236,11 @@ func registerPublicRateLimitedRoutes(mux *http.ServeMux, h *hub.Hub) {
 			writeErr(w, http.StatusServiceUnavailable, "server shutting down")
 			return
 		}
+		// 带 sid 的中继连接使用 accept 下发的 relaySession 授权，不走账号令牌。
+		if strings.TrimSpace(r.URL.Query().Get("sid")) != "" {
+			handleRelayWS(w, r)
+			return
+		}
 		email, ok := authorizeWS(r)
 		if !ok {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")

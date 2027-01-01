@@ -93,7 +93,8 @@ function Nav({ go, user, onLogout, theme, onToggleTheme, onOpenSettings }: { go:
     <header className="nav">
       <div className="nav-inner">
         <a className="brand" onClick={() => go('landing')}>
-          <span className="brand-mark" />
+          <img className="brand-mark mark-light" src={`${import.meta.env.BASE_URL}site/tnt-mark-light.svg`} alt="" />
+          <img className="brand-mark mark-dark" src={`${import.meta.env.BASE_URL}site/tnt-mark-dark.svg`} alt="" />
           {t('app.brand')}
         </a>
         <nav className="nav-links">

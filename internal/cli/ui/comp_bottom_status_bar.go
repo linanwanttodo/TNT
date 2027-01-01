@@ -6,10 +6,14 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
+	"github.com/mattn/go-runewidth"
+
 	"github.com/linanwanttodo/TNT/internal/cli"
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/cache"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
@@ -178,6 +182,14 @@ type BottomStatusBarProps struct {
 	}
 	// SessionSaveWarning 非空时在状态栏左侧追加保存失败提示。
 	SessionSaveWarning string
+	// RemoteStatus 是手机远程连接状态（已连接/断开），未托管远程时为空。
+	RemoteStatus string
+	// ContextTokens/ContextWindow/ContextPercent 是最近一次请求实测的上下文占用。
+	ContextTokens  *int
+	ContextWindow  int
+	ContextPercent *float64
+	// CacheHitRate 是会话缓存命中率（0..1），没有数据时为 nil。
+	CacheHitRate *float64
 	// BlinkVisible 控制 running 会话圆点的闪烁相位（默认 true）。
 	BlinkVisible *bool
 }
@@ -218,6 +230,80 @@ func (b *BottomStatusBar) prefixState() string {
 	return ""
 }
 
+// ContextUsageText 输出 `12.3% 12k/100k`；没有实测上下文时返回空串。
+func ContextUsageText(tokens *int, window int, percent *float64) string {
+	if tokens == nil || percent == nil || window <= 0 {
+		return ""
+	}
+	clamped := math.Min(100, math.Max(0, *percent))
+	return fmt.Sprintf("%.1f%% %s/%s", clamped, uiutils.FormatTokens(float64(*tokens)), uiutils.FormatTokens(float64(window)))
+}
+
+// CacheHitText 输出 `cache 98%`；没有缓存数据时返回空串。
+func CacheHitText(rate *float64) string {
+	if rate == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s %d%%", i18n.T("status.cache", nil), int(math.Round(*rate*100)))
+}
+
+// contextPercentColor 按用量给百分比着色：低灰、中黄、高红。
+func contextPercentColor(percent float64) string {
+	switch {
+	case percent >= 80:
+		return tuiTheme().Status.Error
+	case percent >= 50:
+		return tuiTheme().Status.Warning
+	default:
+		return tuiTheme().Text.Subtle
+	}
+}
+
+// compTruncateEnd 保留头部、末尾补省略号。
+func compTruncateEnd(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if compRunewidth(text) <= width {
+		return text
+	}
+	if width == 1 {
+		return "…"
+	}
+	return compTruncateWidth(text, width-1) + "…"
+}
+
+// compTruncateMiddle 保留头尾、中间省略（路径用）。
+func compTruncateMiddle(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if compRunewidth(text) <= width {
+		return text
+	}
+	if width <= 2 {
+		return compTruncateWidth(text, width)
+	}
+	headWidth := (width - 1) / 3
+	tailWidth := width - 1 - headWidth
+	runes := []rune(text)
+	var tail strings.Builder
+	used := 0
+	for i := len(runes) - 1; i >= 0; i-- {
+		rw := runewidth.RuneWidth(runes[i])
+		if used+rw > tailWidth {
+			break
+		}
+		tail.WriteRune(runes[i])
+		used += rw
+	}
+	tailRunes := []rune(tail.String())
+	for i, j := 0, len(tailRunes)-1; i < j; i, j = i+1, j-1 {
+		tailRunes[i], tailRunes[j] = tailRunes[j], tailRunes[i]
+	}
+	return compTruncateWidth(string(runes), headWidth) + "…" + string(tailRunes)
+}
+
 // Render 渲染单行状态栏文本，宽度不超过 Columns。
 func (b *BottomStatusBar) Render() string {
 	props := b.Props
@@ -226,6 +312,7 @@ func (b *BottomStatusBar) Render() string {
 		columns = 80
 	}
 	compact := columns < 100
+	th := tuiTheme()
 
 	showingExitMessage := bsbShouldShowExitMessage()
 	modelName := props.Model.DisplayName()
@@ -241,28 +328,6 @@ func (b *BottomStatusBar) Render() string {
 	}
 	prefixState := b.prefixState()
 
-	leftPlainParts := make([]string, 0, 3)
-	if workspaceName != "" {
-		leftPlainParts = append(leftPlainParts, workspaceName)
-	}
-	if branch != nil && *branch != "" {
-		leftPlainParts = append(leftPlainParts, "⊦ "+*branch)
-	}
-	if prefixState != "" {
-		leftPlainParts = append(leftPlainParts, "⟲ "+prefixState)
-	}
-	leftContent := strings.Join(leftPlainParts, bsbSeparator)
-	if showingExitMessage {
-		leftContent = i18n.T("status.exit", nil)
-	}
-	saveWarning := props.SessionSaveWarning
-	if saveWarning == "" {
-		saveWarning = RenderSessionSaveWarning()
-	}
-	if saveWarning != "" {
-		leftContent += saveWarning
-	}
-
 	displayModelName := modelName
 	if displayModelName == "" {
 		displayModelName = i18n.T("status.noModel", nil)
@@ -273,26 +338,25 @@ func (b *BottomStatusBar) Render() string {
 		shownModelName = string(runes[:21]) + "..."
 	}
 
+	// 右组：费用、思考深度、任务计数、远程状态，以及始终保留的上下文与缓存读数。
+	type rightSegment struct {
+		text      string
+		fg        string
+		dim       bool
+		essential bool
+		thinking  bool
+	}
+	styleRight := func(segment rightSegment) string {
+		return compStyle(segment.text, segment.fg, "", false, false, false, false, segment.dim)
+	}
+	right := make([]rightSegment, 0, 6)
+	if costLine := CostLineText(props.TotalCost, props.UnpricedRequests); costLine != "" {
+		right = append(right, rightSegment{text: costLine, fg: th.Text.Subtle})
+	}
+	thinkingPos := len(right)
 	thinkingText := ""
 	if modelName != "" && thinkingDepth != "" && !compact {
 		thinkingText = "effort:" + thinkingDepth
-	}
-	showThinking := thinkingText != "" && EstimateStatusRowWidth(StatusRowWidthInput{
-		WorkspaceName:  workspaceName,
-		Branch:         branch,
-		PrefixState:    prefixState,
-		ModelName:      displayModelName,
-		ShownModelName: shownModelName,
-		ThinkingText:   thinkingText,
-	}) <= columns
-
-	rightPlainParts := make([]string, 0, 4)
-	if costLine := CostLineText(props.TotalCost, props.UnpricedRequests); costLine != "" {
-		rightPlainParts = append(rightPlainParts, costLine)
-	}
-	rightPlainParts = append(rightPlainParts, shownModelName)
-	if showThinking {
-		rightPlainParts = append(rightPlainParts, compSymbols().Thinking+" "+thinkingText)
 	}
 	if props.OnOpenJobs != nil {
 		counts := map[string]int{}
@@ -300,88 +364,208 @@ func (b *BottomStatusBar) Render() string {
 			counts[job.Kind]++
 		}
 		if len(counts) > 0 {
-			rightPlainParts = append(rightPlainParts, JobsFooterText(counts))
+			right = append(right, rightSegment{text: JobsFooterText(counts), fg: "cyan"})
 		}
 	}
-	rightContent := strings.Join(rightPlainParts, bsbSeparator)
+	if props.RemoteStatus != "" {
+		right = append(right, rightSegment{text: props.RemoteStatus, fg: "cyan"})
+	}
+	contextText := ContextUsageText(props.ContextTokens, props.ContextWindow, props.ContextPercent)
+	contextColor := th.Text.Subtle
+	if props.ContextPercent != nil {
+		contextColor = contextPercentColor(*props.ContextPercent)
+	}
+	if contextText != "" {
+		right = append(right, rightSegment{text: contextText, fg: contextColor, essential: true})
+	}
+	if cacheText := CacheHitText(props.CacheHitRate); cacheText != "" {
+		right = append(right, rightSegment{text: cacheText, fg: th.Text.Subtle, essential: true})
+	}
+	plainRight := func(segments []rightSegment) string {
+		parts := make([]string, 0, len(segments))
+		for _, segment := range segments {
+			parts = append(parts, segment.text)
+		}
+		return strings.Join(parts, bsbSeparator)
+	}
+	if thinkingText != "" && EstimateStatusRowWidth(StatusRowWidthInput{
+		WorkspaceName:  workspaceName,
+		Branch:         branch,
+		PrefixState:    prefixState,
+		UsageLine:      plainRight(right),
+		ModelName:      displayModelName,
+		ShownModelName: shownModelName,
+		ThinkingText:   thinkingText,
+	}) <= columns {
+		insertAt := thinkingPos
+		if insertAt > len(right) {
+			insertAt = len(right)
+		}
+		segment := rightSegment{text: compSymbols().Thinking + " " + thinkingText, fg: "cyan", thinking: true}
+		right = append(right, rightSegment{})
+		copy(right[insertAt+1:], right[insertAt:])
+		right[insertAt] = segment
+	}
+
 	badge := RenderRemoteModeBadge(props.IsRemoteMode)
-
-	// 圆点颜色：error 红，running 灰白闪烁，idle 绿。
-	dotColor := tuiTheme().Status.Success
-	switch props.SessionStatus {
-	case "error":
-		dotColor = tuiTheme().Status.Error
-	case "running":
-		blink := true
-		if props.BlinkVisible != nil {
-			blink = *props.BlinkVisible
+	rightWidth := func(segments []rightSegment) int {
+		width := compRunewidth(plainRight(segments))
+		if badge != "" {
+			width += compRunewidth(bsbSeparator) + compRunewidth(badge)
 		}
-		if blink {
-			dotColor = tuiTheme().Text.Primary
+		return width
+	}
+	leading, trailing := 2, 2
+
+	// 窄屏先丢右组的次要字段，上下文与缓存读数优先保留。
+	for leading+trailing+4+1+rightWidth(right) > columns {
+		drop := -1
+		for i := len(right) - 1; i >= 0; i-- {
+			if !right[i].essential {
+				drop = i
+				break
+			}
+		}
+		if drop < 0 {
+			break
+		}
+		right = append(right[:drop], right[drop+1:]...)
+	}
+
+	avail := columns - leading - trailing - 1 - rightWidth(right)
+	if avail < 0 {
+		avail = 0
+	}
+	// 左组：模式由调用方放在最左，这里依次是模型、目录、分支、前缀状态。
+	type leftSegment struct {
+		kind string
+		text string
+		fg   string
+		dim  bool
+	}
+	left := make([]leftSegment, 0, 5)
+	if showingExitMessage {
+		left = append(left, leftSegment{kind: "exit", text: i18n.T("status.exit", nil), dim: true})
+	} else {
+		modelColor := th.Text.Secondary
+		if modelName == "" {
+			modelColor = "yellow"
+		}
+		left = append(left, leftSegment{kind: "model", text: shownModelName, fg: modelColor})
+		if workspaceName != "" {
+			left = append(left, leftSegment{kind: "workspace", text: workspaceName, dim: true})
+		}
+		if branch != nil && *branch != "" {
+			left = append(left, leftSegment{kind: "branch", text: "⊦ " + *branch, fg: th.Accent})
+		}
+		if prefixState != "" {
+			left = append(left, leftSegment{kind: "prefix", text: "⟲ " + prefixState, dim: true})
+		}
+	}
+	saveWarning := props.SessionSaveWarning
+	if saveWarning == "" {
+		saveWarning = RenderSessionSaveWarning()
+	}
+	if saveWarning != "" {
+		left = append(left, leftSegment{kind: "save", text: saveWarning, dim: true})
+	}
+	plainLeft := func(segments []leftSegment) string {
+		parts := make([]string, 0, len(segments))
+		for _, segment := range segments {
+			parts = append(parts, segment.text)
+		}
+		return strings.Join(parts, bsbSeparator)
+	}
+	leftWidth := func(segments []leftSegment) int { return compRunewidth(plainLeft(segments)) }
+	removeLeft := func(kind string) {
+		for i := range left {
+			if left[i].kind == kind {
+				left = append(left[:i], left[i+1:]...)
+				return
+			}
+		}
+	}
+	// 把某字段压缩到剩余预算内；middle 为真时中间省略，否则末尾省略。
+	shrinkLeft := func(kind string, middle bool) {
+		index := -1
+		for i := range left {
+			if left[i].kind == kind {
+				index = i
+				break
+			}
+		}
+		if index < 0 {
+			return
+		}
+		others := make([]leftSegment, 0, len(left)-1)
+		others = append(others, left[:index]...)
+		others = append(others, left[index+1:]...)
+		budget := avail - leftWidth(others)
+		if len(others) > 0 {
+			budget -= compRunewidth(bsbSeparator)
+		}
+		if budget < 4 {
+			left = others
+			return
+		}
+		if middle {
+			left[index].text = compTruncateMiddle(left[index].text, budget)
 		} else {
-			dotColor = tuiTheme().Text.Subtle
+			left[index].text = compTruncateEnd(left[index].text, budget)
 		}
 	}
-	dot := compStyle(compFilledDot()+" ", dotColor, "", false, false, false, false, false)
 
-	// 右组：模型名（缺模型黄色）、思考深度（青色）、任务计数 + 徽标。
-	styledRightParts := make([]string, 0, len(rightPlainParts))
-	modelColor := tuiTheme().Text.Primary
-	if modelName == "" {
-		modelColor = "yellow"
+	if leftWidth(left) > avail {
+		removeLeft("prefix")
 	}
-	index := 0
-	if costLine := CostLineText(props.TotalCost, props.UnpricedRequests); costLine != "" {
-		styledRightParts = append(styledRightParts, compStyle(costLine, tuiTheme().Text.Subtle, "", false, false, false, false, false))
-		index++
+	if leftWidth(left) > avail {
+		shrinkLeft("workspace", true)
 	}
-	styledRightParts = append(styledRightParts, compStyle(shownModelName, modelColor, "", false, false, false, false, false))
-	index++
-	if showThinking {
-		styledRightParts = append(styledRightParts, compStyle(compSymbols().Thinking+" "+thinkingText, "cyan", "", false, false, false, false, false))
-		index++
+	if leftWidth(left) > avail {
+		shrinkLeft("branch", false)
 	}
-	for ; index < len(rightPlainParts); index++ {
-		styledRightParts = append(styledRightParts, compStyle(rightPlainParts[index], "cyan", "", false, false, false, false, false))
+	if leftWidth(left) > avail {
+		shrinkLeft("model", false)
 	}
-	b.ThinkStart, b.ThinkEnd = -1, -1
-	styledRight := strings.Join(styledRightParts, bsbSeparator)
+	if leftWidth(left) > avail {
+		left = left[:0]
+	}
+
+	leftParts := make([]string, 0, len(left))
+	for _, segment := range left {
+		leftParts = append(leftParts, compStyle(segment.text, segment.fg, "", false, false, false, false, segment.dim))
+	}
+	styledLeft := strings.Join(leftParts, bsbSeparator)
+
+	rightParts := make([]string, 0, len(right))
+	for _, segment := range right {
+		rightParts = append(rightParts, styleRight(segment))
+	}
+	styledRight := strings.Join(rightParts, bsbSeparator)
 	if badge != "" {
 		styledRight += bsbSeparator + badge
 	}
 
-	// 测宽用纯文本。
-	leftWidth := compRunewidth(compFilledDot() + " " + leftContent)
-	rightWidth := compRunewidth(rightContent)
-	if badge != "" {
-		rightWidth += compRunewidth(bsbSeparator) + compRunewidth(badge)
-	}
-	leading := 2
-	trailing := 2
-	fittingLeft := leftContent
-	if leading+leftWidth+1+rightWidth+trailing > columns {
-		// 位置字段最先被截断：给右侧留出最少空间。
-		budget := columns - leading - trailing - 1 - rightWidth - 2 // 2 = 圆点与空格
-		if budget < 0 {
-			budget = 0
-		}
-		fittingLeft = compTruncateWidth(leftContent, budget)
-		leftWidth = compRunewidth(compFilledDot() + " " + fittingLeft)
-	}
-	gap := columns - leading - leftWidth - rightWidth - trailing
+	totalLeftWidth := leftWidth(left)
+	gap := columns - leading - totalLeftWidth - rightWidth(right) - trailing
 	if gap < 1 {
 		gap = 1
 	}
-	if showThinking {
-		offset := compRunewidth(shownModelName) + compRunewidth(bsbSeparator)
-		if costLine := CostLineText(props.TotalCost, props.UnpricedRequests); costLine != "" {
-			offset += compRunewidth(costLine) + compRunewidth(bsbSeparator)
+	b.ThinkStart, b.ThinkEnd = -1, -1
+	for i, segment := range right {
+		if !segment.thinking {
+			continue
 		}
-		start := leading + leftWidth + gap + offset
+		offset := 0
+		for j := 0; j < i; j++ {
+			offset += compRunewidth(right[j].text) + compRunewidth(bsbSeparator)
+		}
+		start := leading + totalLeftWidth + gap + offset
 		b.ThinkStart = start
-		b.ThinkEnd = start + compRunewidth(compSymbols().Thinking+" "+thinkingText) - 1
+		b.ThinkEnd = start + compRunewidth(segment.text) - 1
+		break
 	}
-	line := strings.Repeat(" ", leading) + dot + compStyle(fittingLeft, "", "", false, false, false, false, true) +
+	line := strings.Repeat(" ", leading) + styledLeft +
 		strings.Repeat(" ", gap) + styledRight + strings.Repeat(" ", trailing)
 	// 最后一道保险：任何情况下不出超过列宽的行。
 	if compRunewidth(stripAnsi(line)) > columns {

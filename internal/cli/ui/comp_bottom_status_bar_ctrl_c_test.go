@@ -137,7 +137,7 @@ func TestBottomStatusBarCtrlCMessage(t *testing.T) {
 		}
 	})
 
-	t.Run("keeps workspace metadata on the left and the model on the right", func(t *testing.T) {
+	t.Run("orders model, workspace and branch from left to right", func(t *testing.T) {
 		bsbShouldShowExitMessage = func() bool { return false }
 		bsbSetExitMessageCallback = func(func()) {}
 		bsbGetGitBranch = func(now ...int64) *string { return strPtr("main") }
@@ -146,13 +146,13 @@ func TestBottomStatusBarCtrlCMessage(t *testing.T) {
 			Columns: 120,
 		})
 		frame := bar.Render()
-		workspaceIndex := strings.Index(frame, "main")
 		modelIndex := strings.Index(frame, "gpt-5")
-		if workspaceIndex < 0 {
-			t.Fatalf("frame missing branch: %q", frame)
+		branchIndex := strings.Index(frame, "main")
+		if modelIndex < 0 || branchIndex < 0 {
+			t.Fatalf("frame missing model or branch: %q", frame)
 		}
-		if modelIndex <= workspaceIndex {
-			t.Fatalf("model should sit to the right of the workspace metadata: %q", frame)
+		if modelIndex >= branchIndex {
+			t.Fatalf("model should sit to the left of the workspace and branch: %q", frame)
 		}
 	})
 

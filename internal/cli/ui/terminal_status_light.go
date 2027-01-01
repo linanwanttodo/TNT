@@ -42,7 +42,7 @@ func SessionTitle(status SessionStatus, sessionName string, elapsedMs ...int64) 
 	name := strings.TrimSpace(sessionName)
 	label := "TNT"
 	if name != "" {
-		label += " " + name
+		label = name + " \u2014 TNT"
 	}
 	if status != SessionStatusWorking {
 		return label

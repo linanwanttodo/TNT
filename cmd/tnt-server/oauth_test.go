@@ -262,3 +262,68 @@ func TestOAuthDeviceValidation(t *testing.T) {
 		t.Fatalf("短密码审批状态 = %d, 期望 400", rec.Code)
 	}
 }
+
+// TestOAuthDeviceApproveWithSessionAndRefresh 验证已登录会话可直接确认授权，
+// refresh_token 能续期且轮换后旧值失效。
+func TestOAuthDeviceApproveWithSessionAndRefresh(t *testing.T) {
+	setTestDataDir(t, t.TempDir())
+	useHighLimit(t)
+	t.Cleanup(setOAuthPollInterval(0))
+	mux := oauthTestMux()
+
+	email := "oauth-session@example.com"
+	password := "devicepass123"
+	seedTestUser(email, password)
+	defer dropTestUser(email)
+
+	// 模拟浏览器里已登录的网页会话。
+	sess := "web-sess-" + email
+	usersMu.Lock()
+	tokens[sess] = email
+	usersMu.Unlock()
+
+	code := decodeJSON(t, testRequest(t, mux, http.MethodPost, "/api/oauth/device/code", `{"client_id":"cli-1"}`, ""))
+	deviceCode, _ := code["device_code"].(string)
+	userCode, _ := code["user_code"].(string)
+	if deviceCode == "" || userCode == "" {
+		t.Fatalf("申请授权码响应异常: %#v", code)
+	}
+
+	// 未登录且缺密码确认应被拒绝，授权码保持待确认。
+	if rec := testRequest(t, mux, http.MethodPost, "/api/oauth/device/approve", fmt.Sprintf(`{"user_code":%q}`, userCode), ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("无会话无密码审批状态 = %d, 响应 = %s", rec.Code, rec.Body.String())
+	}
+
+	// 带会话令牌确认，无需再传邮箱密码。
+	if rec := testRequest(t, mux, http.MethodPost, "/api/oauth/device/approve", fmt.Sprintf(`{"user_code":%q}`, userCode), sess); rec.Code != http.StatusOK {
+		t.Fatalf("会话审批状态 = %d, 响应 = %s", rec.Code, rec.Body.String())
+	}
+
+	tokenBody := decodeJSON(t, testRequest(t, mux, http.MethodPost, "/api/oauth/device/token", fmt.Sprintf(`{"device_code":%q}`, deviceCode), ""))
+	refresh, _ := tokenBody["refresh_token"].(string)
+	if refresh == "" {
+		t.Fatalf("令牌响应缺少 refresh_token: %#v", tokenBody)
+	}
+	if exp, _ := tokenBody["expires_in"].(float64); exp <= 0 {
+		t.Fatalf("令牌响应缺少 expires_in: %#v", tokenBody)
+	}
+
+	// 用 refresh_token 续期拿到新令牌，旧 refresh_token 立即失效。
+	refreshBody := fmt.Sprintf(`{"grant_type":"refresh_token","refresh_token":%q}`, refresh)
+	renewed := testRequest(t, mux, http.MethodPost, "/api/oauth/device/token", refreshBody, "")
+	if renewed.Code != http.StatusOK {
+		t.Fatalf("续期状态 = %d, 响应 = %s", renewed.Code, renewed.Body.String())
+	}
+	renewedBody := decodeJSON(t, renewed)
+	newAccess, _ := renewedBody["access_token"].(string)
+	if newAccess == "" || renewedBody["refresh_token"] == refresh {
+		t.Fatalf("续期响应异常: %#v", renewedBody)
+	}
+	me := testRequest(t, mux, http.MethodGet, "/api/me", "", newAccess)
+	if me.Code != http.StatusOK || decodeJSON(t, me)["email"] != email {
+		t.Fatalf("续期后的访问令牌无效: %d %s", me.Code, me.Body.String())
+	}
+	if rec := testRequest(t, mux, http.MethodPost, "/api/oauth/device/token", refreshBody, ""); rec.Code != http.StatusBadRequest || decodeJSON(t, rec)["error"] != "invalid_grant" {
+		t.Fatalf("旧 refresh_token 应失效: %d %s", rec.Code, rec.Body.String())
+	}
+}

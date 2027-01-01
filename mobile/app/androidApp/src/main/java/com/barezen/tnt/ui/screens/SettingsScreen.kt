@@ -1,5 +1,6 @@
 package com.barezen.tnt.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -748,18 +752,13 @@ fun OnboardingScreen(store: TntStore) {
                 Modifier.widthIn(max = 360.dp).fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // 品牌艺术字：高对比度衬线体的大写 TNT 字标。
-                TntText(
-                    text = "TNT",
-                    style = TextStyle(
-                        fontFamily = FontFamily.Serif,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 72.sp,
-                        lineHeight = 76.sp,
-                        letterSpacing = 6.sp,
-                    ),
-                    color = colors.textPrimary,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                // 品牌标志：按当前主题着色（浅色主题用深色 mark，深色主题用浅色 mark）。
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    contentDescription = null,
+                    modifier = Modifier.size(128.dp),
+                    colorFilter = ColorFilter.tint(colors.textPrimary),
+                    contentScale = ContentScale.Fit,
                 )
                 TntSpacer(height = 12.dp)
                 TntText(

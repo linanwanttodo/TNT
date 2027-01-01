@@ -1,26 +1,22 @@
-// BrandBanner 测试：字标、版本与帮助指向，居中与窄屏紧凑字标。
+// BrandBanner 测试：字标在上、三行说明在下方左对齐，窄屏紧凑字标。
 //
 // 来源：extensions/cli/src/ui/components/BrandBanner.test.tsx
 package ui
 
 import (
-	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
-	"math"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
+
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
-func brandTestCenterOf(line string) float64 {
-	line = ansi.Strip(line)
-	text := strings.TrimSpace(line)
-	idx := strings.Index(line, text)
-	if idx < 0 {
-		return 0
-	}
-	return float64(idx) + float64(utf8.RuneCountInString(text))/2
+// brandTestLeftEdge 返回一行去掉 ANSI 后首个可见字符的显示列。
+func brandTestLeftEdge(line string) int {
+	plain := ansi.Strip(line)
+	trimmed := strings.TrimLeft(plain, " ")
+	return uiutils.GetCachedStringWidth(plain[:len(plain)-len(trimmed)])
 }
 
 func TestBrandBanner(t *testing.T) {
@@ -41,23 +37,33 @@ func TestBrandBanner(t *testing.T) {
 		}
 	})
 
-	t.Run("centers the wordmark over the version line", func(t *testing.T) {
-		frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 80})
+	t.Run("puts the three info lines under the wordmark, left aligned", func(t *testing.T) {
+		model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
+		frame := RenderBrandBanner(BrandBannerProps{Version: "0.0.1", Columns: 120, Model: model})
 		lines := strings.Split(frame, "\n")
-		logo, version := "", ""
-		for _, line := range lines {
-			if strings.Contains(line, "███████") {
-				logo = line
-			}
-			if strings.Contains(line, "TNT CLI v") {
-				version = line
+		lastLogo := -1
+		for index, line := range lines {
+			if strings.Contains(line, "█") || strings.Contains(line, "▀") {
+				lastLogo = index
 			}
 		}
-		if logo == "" || version == "" {
-			t.Fatalf("missing logo or version line:\n%s", frame)
+		if lastLogo < 0 {
+			t.Fatalf("missing wordmark:\n%s", frame)
 		}
-		if math.Abs(brandTestCenterOf(logo)-brandTestCenterOf(version)) > 1 {
-			t.Fatalf("logo and version are not centered together:\n%s", frame)
+		for _, needle := range []string{"TNT CLI v0.0.1", "deepseek-flash · default", "Send /help for help information."} {
+			index := -1
+			for i, line := range lines {
+				if strings.Contains(line, needle) {
+					index = i
+					break
+				}
+			}
+			if index <= lastLogo {
+				t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
+			}
+			if edge := brandTestLeftEdge(lines[index]); edge != 0 {
+				t.Fatalf("%q starts at column %d, want 0:\n%s", needle, edge, frame)
+			}
 		}
 	})
 
@@ -89,36 +95,35 @@ func TestBrandBanner(t *testing.T) {
 	})
 }
 
-func TestBrandBannerRightLinesShareLeftEdge(t *testing.T) {
+// 三行说明共享同一条左边缘，且贴终端的第 0 列（真实终端里方块字符按一格画，
+// 不能用字标宽度去补空格，否则三行会被推出不同的偏移）。
+func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {
 	t191SetLocaleEn(t)
 	t.Setenv("NO_COLOR", "1")
 	model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
 	frame := RenderBrandBanner(BrandBannerProps{Version: "0.0.1", Columns: 100, Model: model})
 	lines := strings.Split(ansi.Strip(frame), "\n")
-	leftEdge := func(needle string) int {
+	columns := make([]int, 0, 3)
+	for _, needle := range []string{"TNT CLI v0.0.1", "deepseek-flash · default", "Send /help for help information."} {
 		for _, line := range lines {
-			idx := strings.Index(line, needle)
-			if idx >= 0 {
-				return utf8.RuneCountInString(line[:idx])
+			if strings.Contains(line, needle) {
+				columns = append(columns, brandTestLeftEdge(line))
+				break
 			}
 		}
-		return -1
 	}
-	version := leftEdge("TNT CLI v0.0.1")
-	modelCol := leftEdge("deepseek-flash · default")
-	help := leftEdge("Send /help for help information.")
-	if version < 0 || modelCol < 0 || help < 0 {
+	if len(columns) != 3 {
 		t.Fatalf("missing banner lines:\n%s", frame)
 	}
-	if version != modelCol || modelCol != help {
-		t.Fatalf("right lines do not share a left edge: version=%d model=%d help=%d\n%s", version, modelCol, help, frame)
+	if columns[0] != 0 || columns[0] != columns[1] || columns[1] != columns[2] {
+		t.Fatalf("info lines left edges differ: %v\n%s", columns, frame)
 	}
 	if len(lines) < 4 {
 		t.Fatalf("expected 4 logo lines:\n%s", frame)
 	}
 }
 
-func TestBrandBannerRightLinesAlignUnderAmbiguousWide(t *testing.T) {
+func TestBrandBannerInfoLinesStayLeftAlignedUnderAmbiguousWide(t *testing.T) {
 	t191SetLocaleEn(t)
 	t.Setenv("NO_COLOR", "1")
 	uiutils.SetAmbiguousCharactersWide(true)
@@ -126,22 +131,19 @@ func TestBrandBannerRightLinesAlignUnderAmbiguousWide(t *testing.T) {
 	model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
 	frame := RenderBrandBanner(BrandBannerProps{Version: "0.0.1", Columns: 120, Model: model})
 	lines := strings.Split(ansi.Strip(frame), "\n")
-	displayColumn := func(needle string) int {
+	for _, needle := range []string{"TNT CLI v0.0.1", "deepseek-flash · default", "Send /help for help information."} {
+		found := false
 		for _, line := range lines {
-			idx := strings.Index(line, needle)
-			if idx >= 0 {
-				return uiutils.GetCachedStringWidth(line[:idx])
+			if !strings.Contains(line, needle) {
+				continue
+			}
+			found = true
+			if edge := brandTestLeftEdge(line); edge != 0 {
+				t.Fatalf("ambiguous-wide column for %q = %d, want 0\n%s", needle, edge, frame)
 			}
 		}
-		return -1
-	}
-	version := displayColumn("TNT CLI v0.0.1")
-	modelCol := displayColumn("deepseek-flash · default")
-	help := displayColumn("Send /help for help information.")
-	if version < 0 || modelCol < 0 || help < 0 {
-		t.Fatalf("missing banner lines:\n%s", frame)
-	}
-	if version != modelCol || modelCol != help {
-		t.Fatalf("ambiguous-wide columns differ: version=%d model=%d help=%d\n%s", version, modelCol, help, frame)
+		if !found {
+			t.Fatalf("missing banner line %q:\n%s", needle, frame)
+		}
 	}
 }

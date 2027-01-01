@@ -1,4 +1,4 @@
-// TUIChat 布局测试：顶部 logo 居中、输入区上下两条规则线、单行页脚无边框。
+// TUIChat 布局测试：顶部 logo 左对齐、输入区贴底且上下两条规则线、单行页脚无边框。
 //
 // 来源：extensions/cli/src/ui/TUIChat.layout.test.tsx
 package ui
@@ -44,31 +44,34 @@ func TestTUIChatLayoutHeaderAndComposer(t *testing.T) {
 	if logoIndex > 2 {
 		t.Fatalf("logo too low: %d", logoIndex)
 	}
-	// 字标与右侧三行说明是一个整体：整块在终端里水平居中（各行共享同一块偏移）。
-	blockLeft, blockRight := 1000, 0
-	for _, line := range lines[logoIndex:] {
-		if strings.TrimSpace(line) == "" {
-			break
+	// 字标与下方三行说明整块贴在左侧：三行首个可见字符都在第 0 列。
+	for _, needle := range []string{"TNT CLI v", "Send /help for help information."} {
+		index := -1
+		for i, line := range lines {
+			if strings.Contains(line, needle) {
+				index = i
+				break
+			}
 		}
-		trimmed := strings.TrimRight(line, " ")
-		text := strings.TrimLeft(trimmed, " ")
-		left := len([]rune(trimmed)) - len([]rune(text))
-		if left < blockLeft {
-			blockLeft = left
+		if index < 0 {
+			t.Fatalf("frame missing %q:\n%s", needle, frame)
 		}
-		if right := len([]rune(trimmed)); right > blockRight {
-			blockRight = right
+		if index <= logoIndex {
+			t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
 		}
-	}
-	center := float64(blockLeft+blockRight) / 2
-	if diff := center - 50; diff < -2 || diff > 2 {
-		t.Fatalf("banner block center %.1f not within 2 of 50", center)
-	}
-	if !strings.Contains(lines[logoIndex], "TNT CLI v") {
-		t.Fatalf("version line should sit right of the wordmark: %q", lines[logoIndex])
+		if !strings.HasPrefix(lines[index], needle) {
+			t.Fatalf("%q should start at column 0: %q", needle, lines[index])
+		}
 	}
 	if composerIndex <= logoIndex+2 {
 		t.Fatalf("composer index %d not below logo + 2", composerIndex)
+	}
+	// 输入区固定在屏幕最底部：框高等于终端行数，最后一行就是页脚。
+	if len(lines) != chat.Props.Rows {
+		t.Fatalf("frame has %d lines, want terminal height %d", len(lines), chat.Props.Rows)
+	}
+	if strings.TrimSpace(lines[len(lines)-1]) == "" {
+		t.Fatalf("composer should sit at the bottom of the screen: %q", lines[len(lines)-1])
 	}
 
 	content := make([]string, 0, len(lines))

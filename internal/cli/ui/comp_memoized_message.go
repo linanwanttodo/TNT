@@ -206,6 +206,7 @@ type MessageDisplay struct {
 	FormattedContent  string
 	UserEditSource    string
 	ReasoningText     string
+	ThinkingMs        *int64
 	ThinkingMargin    int
 	BottomMargin      int
 	IsUser            bool
@@ -288,8 +289,13 @@ func BuildMessageDisplay(item core.ChatHistoryItem) MessageDisplay {
 		cleanedBody = extracted.CleanedText
 	}
 	reasoningText := ""
+	var reasoningMs *int64
 	if item.Reasoning != nil {
 		reasoningText = item.Reasoning.Text
+		if item.Reasoning.EndAt != nil && item.Reasoning.StartAt > 0 && *item.Reasoning.EndAt >= item.Reasoning.StartAt {
+			elapsed := *item.Reasoning.EndAt - item.Reasoning.StartAt
+			reasoningMs = &elapsed
+		}
 	}
 	if reasoningText == "" {
 		reasoningText = extractedThought
@@ -319,6 +325,7 @@ func BuildMessageDisplay(item core.ChatHistoryItem) MessageDisplay {
 		FormattedContent:  formattedContent,
 		UserEditSource:    userEditSource,
 		ReasoningText:     reasoningText,
+		ThinkingMs:        reasoningMs,
 		ToolThinking:      toolThinking,
 		IsStreaming:       isStreaming,
 		IsLiveStreaming:   isLiveStreaming,
@@ -341,8 +348,8 @@ func memRawFormattedContent(userText string, content any, isUser bool) string {
 }
 
 // renderThinkingMessage 渲染思考块（使用 ThinkingMessage 组件）。
-func renderThinkingMessage(thought string, isStreaming bool, expanded *bool) string {
-	message := NewThinkingMessage(ThinkingMessageProps{Thought: thought, IsStreaming: isStreaming})
+func renderThinkingMessage(thought string, isStreaming bool, expanded *bool, durationMs *int64) string {
+	message := NewThinkingMessage(ThinkingMessageProps{Thought: thought, IsStreaming: isStreaming, DurationMs: durationMs})
 	if expanded != nil {
 		message.Override = expanded
 	}
@@ -428,7 +435,7 @@ func (m MemoizedMessageProps) RenderLines() []tuiTranscriptLine {
 	view := BuildMessageDisplay(item)
 	reasoningKey := "reasoning:" + itoa(m.Index)
 	if view.ReasoningText != "" && view.ToolThinking == nil {
-		thinking := renderThinkingMessage(view.ReasoningText, view.ThinkingStreaming, m.ReasoningExpanded)
+		thinking := renderThinkingMessage(view.ReasoningText, view.ThinkingStreaming, m.ReasoningExpanded, view.ThinkingMs)
 		if thinking != "" {
 			for _, line := range strings.Split(thinking, "\n") {
 				lines = append(lines, tuiTranscriptLine{text: line, clickKey: reasoningKey})

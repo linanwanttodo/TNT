@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	clicache "github.com/linanwanttodo/TNT/internal/cli/cache"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	clisession "github.com/linanwanttodo/TNT/internal/cli/session"
 	"github.com/linanwanttodo/TNT/internal/cli/stream"
@@ -80,6 +81,7 @@ type TUIChat struct {
 	DiffContent          string
 	NavScreen            string
 	IsRemoteMode         bool
+	RemoteStatus         string
 
 	InputBuffer   string
 	Mode          string
@@ -747,18 +749,25 @@ func centerLine(text string, width int) string {
 
 // modelStatus 把当前模型信息转成状态栏与横幅需要的结构。
 func (c *TUIChat) modelStatus() *ModelStatus {
-	if c.Props.ModelName == "" {
-		return nil
-	}
 	status := &ModelStatus{Name: c.Props.ModelName}
 	if services.Services.Model != nil {
-		if state := services.Services.Model.GetState(); state.Model != nil && state.Model.DefaultCompletionOptions != nil {
-			options := state.Model.DefaultCompletionOptions
-			status.DefaultCompletionOptions = &ModelThinkingOptions{
-				Reasoning:       options.Reasoning,
-				ReasoningEffort: options.ReasoningEffort,
+		if state := services.Services.Model.GetState(); state.Model != nil {
+			// 切换模型后立即读取当前模型名，而不是启动参数里的旧名字。
+			if name := state.Model.Name; name != "" {
+				status.Name = name
+			} else if state.Model.Model != "" {
+				status.Name = state.Model.Model
+			}
+			if options := state.Model.DefaultCompletionOptions; options != nil {
+				status.DefaultCompletionOptions = &ModelThinkingOptions{
+					Reasoning:       options.Reasoning,
+					ReasoningEffort: options.ReasoningEffort,
+				}
 			}
 		}
+	}
+	if status.Name == "" {
+		return nil
 	}
 	return status
 }
@@ -1078,6 +1087,7 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 		barColumns = 20
 	}
 	totalCost := c.TotalCost
+	contextUsage := c.contextUsage()
 	bar := &BottomStatusBar{Props: BottomStatusBarProps{
 		RemoteURL:          c.Props.RemoteURL,
 		IsRemoteMode:       c.IsRemoteMode,
@@ -1089,6 +1099,11 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 		TotalCost:          &totalCost,
 		UnpricedRequests:   c.UnpricedRequests,
 		SessionSaveWarning: c.SessionSaveWarning,
+		RemoteStatus:       c.RemoteStatus,
+		ContextTokens:      contextUsage.Tokens,
+		ContextWindow:      contextUsage.ContextWindow,
+		ContextPercent:     contextUsage.Percent,
+		CacheHitRate:       clicache.SessionCacheHitRate(),
 	}}
 	rendered := " " + tuiStyle(mode, th.Accent, true, false, false) + vimLabel + bar.Render()
 	c.footerThinkStart, c.footerThinkEnd = -1, -1
@@ -1188,18 +1203,25 @@ func (c *TUIChat) handleVimKey(input string, key lo18Key) bool {
 	return run(vimKey).Handled
 }
 
-// contextReadoutLine 返回上下文用量提示行；模型未声明窗口或未测到用量时返回空串。
-func (c *TUIChat) contextReadoutLine(th theme.Theme) string {
+// contextUsage 返回最近一次请求实测的上下文占用；模型未声明窗口时为空。
+func (c *TUIChat) contextUsage() uiutils.ContextUsage {
 	model := services.Services.Model.GetState().Model
 	if model == nil || model.ContextLength == nil || *model.ContextLength <= 0 {
-		return ""
+		return uiutils.ContextUsage{}
 	}
-	usage := session.GetSessionUsage()
-	measured := usage.PromptTokens
+	measured := session.GetSessionUsage().PromptTokens
 	if measured <= 0 {
+		return uiutils.ContextUsage{ContextWindow: *model.ContextLength}
+	}
+	return uiutils.ContextUsageFrom(&measured, *model.ContextLength)
+}
+
+// contextReadoutLine 返回上下文用量提示行；模型未声明窗口或未测到用量时返回空串。
+func (c *TUIChat) contextReadoutLine(th theme.Theme) string {
+	contextUsage := c.contextUsage()
+	if contextUsage.Percent == nil {
 		return ""
 	}
-	contextUsage := uiutils.ContextUsageFrom(&measured, *model.ContextLength)
 	text := i18n.T("context.usage", nil) + " " + uiutils.FormatContextUsage(contextUsage)
 	return tuiStyle(text, th.Text.Secondary, false, false, false)
 }
@@ -2905,6 +2927,13 @@ func (c *TUIChat) View() string {
 		hint := i18n.T("ui.jumpToLatest", nil)
 		pad := maxInt(0, (c.Props.Columns-compRunewidth(hint))/2)
 		addLine(strings.Repeat(" ", pad)+tuiStyle(hint, th.Accent, false, false, false), "jump")
+	}
+	// 内容不足一屏时补空行，把输入区压在屏幕底部，不随内容长度上下浮动。
+	if useViewport && c.Props.Rows > 0 {
+		chrome := len(status) + len(palette) + len(composer)
+		for pad := c.Props.Rows - chrome - len(lines); pad > 0; pad-- {
+			addLine("", "")
+		}
 	}
 	for _, line := range status {
 		addLine(line, "")

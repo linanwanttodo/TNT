@@ -135,6 +135,7 @@
 | 路径 | 说明 |
 | --- | --- |
 | `GET /app/` | 302 重定向到 `/login.html` |
+| `GET /oauth/device` | 设备授权确认页（`webapp/dist/site/device.html`），登录后确认设备码 |
 | `GET /` 及其它非 API 路径 | 从 `webapp/dist/site` 提供静态文件，未命中时回退 `index.html` |
 | `GET /admin`、`/admin/` | 返回内嵌管理后台 HTML；`/admin/` 会重定向到 `/admin` |
 
@@ -340,11 +341,13 @@
 
 #### `POST /api/oauth/device/approve`
 
+网页确认页 `/oauth/device` 提交此接口。请求头带 `Authorization: Bearer <会话令牌>` 时直接按该会话确认，`email`/`password` 可省略；否则校验账号密码。
+
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `user_code` | string | 是 | 用户码，忽略大小写与 `-`/空格 |
-| `email` | string | 是 | 已注册账号邮箱 |
-| `password` | string | 是 | 账号密码 |
+| `email` | string | 否 | 已注册账号邮箱（无会话令牌时必填） |
+| `password` | string | 否 | 账号密码（无会话令牌时必填） |
 
 成功响应：
 
@@ -363,16 +366,19 @@
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `device_code` | string | 是 | 设备码 |
-| `grant_type` | string | 否 | RFC 8628 字段，当前忽略 |
+| `device_code` | string | 是 | 设备码（`grant_type=refresh_token` 时不需要） |
+| `grant_type` | string | 否 | RFC 8628 字段；`refresh_token` 表示续期 |
+| `refresh_token` | string | 否 | 续期用的刷新令牌，轮换后旧值立即失效 |
 | `client_id` | string | 否 | 当前忽略 |
 
-成功响应：
+成功响应（`refresh_token` 与设备码流程相同）：
 
 ```json
 {
   "access_token": "4c1e...48位hex",
   "token": "4c1e...48位hex",
+  "refresh_token": "9b2d...48位hex",
+  "expires_in": 2592000,
   "token_type": "Bearer",
   "user": {"email": "alice@example.com", "name": "alice", "plan": "Free", "disabled": false, "verified": true, "createdAt": 1798348800}
 }

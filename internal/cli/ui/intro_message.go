@@ -1,4 +1,4 @@
-// 启动页头部：居中品牌字标 + 版本、当前模型、帮助提示与更新横幅；模型缺失时提示 /model。
+// 启动页头部：左对齐品牌字标 + 版本、当前模型、帮助提示与更新横幅；模型缺失时提示 /model。
 //
 // 来源：extensions/cli/src/ui/IntroMessage.tsx
 package ui
@@ -101,6 +101,16 @@ func uiWrapText(text string, width int) []string {
 	return lines
 }
 
+// uiLeftLines 按显示宽度折行后左对齐输出，不做居中补齐。
+func uiLeftLines(text string, width int, style func(string) string) []string {
+	wrapped := uiWrapText(text, width)
+	out := make([]string, 0, len(wrapped))
+	for _, line := range wrapped {
+		out = append(out, style(line))
+	}
+	return out
+}
+
 func uiCenteredLines(text string, width int, style func(string) string) []string {
 	if width <= 0 {
 		return []string{style(text)}
@@ -176,7 +186,7 @@ func RenderIntroMessage(opts IntroMessageOptions) string {
 	}
 	if len(logo) > 0 {
 		for _, row := range logo {
-			lines = append(lines, uiCenteredLines(row, columns, logoStyle)...)
+			lines = append(lines, logoStyle(row))
 		}
 		lines = append(lines, "")
 	}
@@ -187,14 +197,14 @@ func RenderIntroMessage(opts IntroMessageOptions) string {
 		modelLine += " · " + thinking
 	}
 	lines = append(lines,
-		uiCenteredLines("TNT CLI v"+version, columns, func(text string) string {
+		uiLeftLines("TNT CLI v"+version, columns, func(text string) string {
 			return uiStyle(text, "", "", true, false, false, false, false)
 		})...,
 	)
-	lines = append(lines, uiCenteredLines(modelLine, columns, func(text string) string {
+	lines = append(lines, uiLeftLines(modelLine, columns, func(text string) string {
 		return uiStyle(text, theme.TextSecondary, "", false, false, false, false, false)
 	})...)
-	lines = append(lines, uiCenteredLines(i18n.T("intro.helpHint", nil), columns, func(text string) string {
+	lines = append(lines, uiLeftLines(i18n.T("intro.helpHint", nil), columns, func(text string) string {
 		return uiStyle(text, theme.TextSecondary, "", false, false, false, false, false)
 	})...)
 

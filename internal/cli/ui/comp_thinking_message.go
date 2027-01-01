@@ -8,13 +8,22 @@ import (
 	"strings"
 
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
-	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
+
+func formatThoughtDuration(ms int64) string {
+	if ms < 0 {
+		ms = 0
+	}
+	return coreutil.FormatThinkingDuration(ms, "en")
+}
 
 // ThinkingMessageProps 是思考块的输入。
 type ThinkingMessageProps struct {
 	Thought     string
 	IsStreaming bool
+	// DurationMs 是思考耗时；折叠时显示 Thought for <duration>。
+	DurationMs *int64
 }
 
 // NormalizeThoughtLines 规范化思考文本：去掉行尾空白、保留段落空行，
@@ -76,9 +85,12 @@ func (m *ThinkingMessage) Render() []string {
 	}
 	if !m.Expanded() {
 		if m.Props.IsStreaming {
-			return []string{i18n.T("ui.reasoningFolded", nil)}
+			return []string{"Thinking"}
 		}
-		return []string{i18n.T("ui.reasoningFoldedHint", nil)}
+		if m.Props.DurationMs != nil {
+			return []string{"Thought for " + formatThoughtDuration(*m.Props.DurationMs)}
+		}
+		return []string{"Thought"}
 	}
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
