@@ -29,6 +29,7 @@ type SlashCommandResult struct {
 	Exit                  bool   `json:"exit,omitempty"`
 	Clear                 bool   `json:"clear,omitempty"`
 	OpenModelSelector     bool   `json:"openModelSelector,omitempty"`
+	OpenThinkingSelector  bool   `json:"openThinkingSelector,omitempty"`
 	OpenMcpSelector       bool   `json:"openMcpSelector,omitempty"`
 	OpenMcpMarketplace    bool   `json:"openMcpMarketplace,omitempty"`
 	OpenPluginsBrowser    bool   `json:"openPluginsBrowser,omitempty"`

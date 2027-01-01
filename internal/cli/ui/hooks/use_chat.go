@@ -696,6 +696,7 @@ func (c *ChatController) handleSlashCommandProcessing(message string) *string {
 		ChatHistory:             c.ChatHistory,
 		SetChatHistory:          c.setChatHistorySetter(),
 		OnShowModelSelector:     c.Props.OnShowModelSelector,
+		OnShowThinkingSelector:  c.Props.OnShowThinkingSelector,
 		OnShowUpdateSelector:    c.Props.OnShowUpdateSelector,
 		OnShowThemeSelector:     c.Props.OnShowThemeSelector,
 		OnShowConfigSelector:    c.Props.OnShowConfigSelector,

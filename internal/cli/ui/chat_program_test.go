@@ -2,9 +2,12 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 func newTestChatModel(t *testing.T, bridge *ChatBridge) *chatTUIModel {
@@ -118,4 +121,33 @@ func TestChatProgramPasteAndMouseStillWork(t *testing.T) {
 	}
 	model.Update(tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft})
 	model.Update(tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelUp})
+}
+
+func TestChatProgramJumpHintClickReturnsToTail(t *testing.T) {
+	t18SetLocale(t, i18n.LocaleEn)
+	t.Setenv("TNT_ALT_SCREEN", "1")
+	model := newTestChatModel(t, &ChatBridge{})
+	model.chat.Props.Columns = 80
+	model.chat.Props.Rows = 12
+	model.chat.ShowIntroMessage = false
+	model.chat.ChatHistory = t18Conversation(20)
+	model.chat.HandleKey("", lo18Key{WheelUp: true})
+	frame := model.chat.View()
+	row := -1
+	for i, line := range strings.Split(frame, "\n") {
+		if strings.Contains(line, "Jump to latest message") {
+			row = i
+			break
+		}
+	}
+	if row < 0 || model.chat.following {
+		t.Fatalf("expected jump hint while scrolled back:\n%s", frame)
+	}
+	model.Update(tea.MouseClickMsg{X: 10, Y: row, Button: tea.MouseLeft})
+	if !model.chat.following {
+		t.Fatalf("clicking jump hint should return to the tail:\n%s", model.chat.View())
+	}
+	if strings.Contains(model.chat.View(), "Jump to latest message") {
+		t.Fatalf("jump hint should disappear after click")
+	}
 }

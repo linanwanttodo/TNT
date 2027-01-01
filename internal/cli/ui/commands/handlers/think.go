@@ -74,7 +74,11 @@ func HandleThink(args []string) SlashCommandResult {
 	}
 
 	if len(args) == 0 || args[0] == "" {
-		return SlashCommandResult{Output: i18n.T("think.current", map[string]any{"depth": EffectiveReasoningDepth(model)})}
+		// 不带参数时打开选择器（同时保留当前深度文案给非交互调用）。
+		return SlashCommandResult{
+			Output:               i18n.T("think.current", map[string]any{"depth": EffectiveReasoningDepth(model)}),
+			OpenThinkingSelector: true,
+		}
 	}
 
 	value := strings.Join(args, " ")

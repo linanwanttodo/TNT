@@ -1596,8 +1596,7 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.CtrlEnd {
-		c.following = true
-		c.scrollTop = 0
+		c.jumpToLatest()
 		return
 	}
 	if key.Ctrl && key.Home {
@@ -1826,6 +1825,12 @@ func (c *TUIChat) scrollBy(rows int) {
 	next := clampInt(start+rows, 0, maxStart)
 	c.scrollTop = next
 	c.following = next >= maxStart
+}
+
+// jumpToLatest 滚动到底部并恢复跟随尾部。
+func (c *TUIChat) jumpToLatest() {
+	c.following = true
+	c.scrollTop = 0
 }
 
 func (c *TUIChat) scrollToTop() {
@@ -2246,6 +2251,10 @@ func (c *TUIChat) ClickRow(row int) {
 		c.OpenScreen("jobs")
 		return
 	}
+	if key == "jump" {
+		c.jumpToLatest()
+		return
+	}
 	if strings.HasPrefix(key, "reasoning:") {
 		base := strings.TrimPrefix(key, "reasoning:")
 		c.ExpandedReasoning[base] = !c.reasoningExpanded(base, base == "streaming")
@@ -2314,7 +2323,7 @@ func (c *TUIChat) View() string {
 		th := tuiTheme()
 		hint := i18n.T("ui.jumpToLatest", nil)
 		pad := maxInt(0, (c.Props.Columns-compRunewidth(hint))/2)
-		addLine(strings.Repeat(" ", pad)+tuiStyle(hint, th.Accent, false, false, false), "")
+		addLine(strings.Repeat(" ", pad)+tuiStyle(hint, th.Accent, false, false, false), "jump")
 	}
 	for _, line := range status {
 		addLine(line, "")

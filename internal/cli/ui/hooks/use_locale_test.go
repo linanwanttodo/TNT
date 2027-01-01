@@ -19,8 +19,8 @@ func TestUseLocaleRerendersTranslatedText(t *testing.T) {
 		t.Fatalf("locale = %q, want en", got)
 	}
 	frame := i18n.T("status.think", nil) + " " + string(UseLocale())
-	if !strings.Contains(frame, "think") {
-		t.Fatalf("frame = %q, want think", frame)
+	if !strings.Contains(frame, "effort") {
+		t.Fatalf("frame = %q, want effort", frame)
 	}
 
 	// 订阅回调对应 TS 的 useSyncExternalStore 重渲染。
@@ -32,8 +32,8 @@ func TestUseLocaleRerendersTranslatedText(t *testing.T) {
 		t.Fatal("locale subscribers were not notified")
 	}
 	frame = i18n.T("status.think", nil) + " " + string(UseLocale())
-	if strings.Contains(frame, "think") {
-		t.Fatalf("frame = %q, should not contain think", frame)
+	if strings.Contains(frame, "effort") {
+		t.Fatalf("frame = %q, should not contain effort", frame)
 	}
 	if !strings.Contains(frame, "zh-CN") {
 		t.Fatalf("frame = %q, want zh-CN", frame)

@@ -416,6 +416,7 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 	}
 	controller.Props.OnShowUsageScreen = func() { openScreen("usage") }
 	controller.Props.OnShowModelSelector = func() { openScreen("model") }
+	controller.Props.OnShowThinkingSelector = func() { openScreen("thinking") }
 	controller.Props.OnShowThemeSelector = func() { openScreen("theme") }
 	controller.Props.OnShowConfigSelector = func() { openScreen("config") }
 	controller.Props.OnShowMCPSelector = func() { openScreen("mcp") }

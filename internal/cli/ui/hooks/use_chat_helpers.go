@@ -47,6 +47,7 @@ type ProcessSlashCommandResultOptions struct {
 	SetChatHistory SetChatHistory
 
 	OnShowModelSelector     func()
+	OnShowThinkingSelector  func()
 	OnShowUpdateSelector    func()
 	OnShowThemeSelector     func()
 	OnShowConfigSelector    func()
@@ -115,6 +116,7 @@ func ProcessSlashCommandResult(options ProcessSlashCommandResultOptions) *string
 		{result.OpenThemeSelector, options.OnShowThemeSelector},
 		{result.OpenConfigSelector, options.OnShowConfigSelector},
 		{result.OpenModelSelector, options.OnShowModelSelector},
+		{result.OpenThinkingSelector, options.OnShowThinkingSelector},
 		{result.OpenSessionSelector, options.OnShowSessionSelector},
 		{result.OpenSubagentsSelector, options.OnShowSubagentsSelector},
 		{result.OpenTreeSelector, options.OnShowTreeSelector},
