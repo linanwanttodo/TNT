@@ -60,6 +60,7 @@ type uiMCPSelectorMessage struct {
 type MCPSelectorOptions struct {
 	OnCancel          func()
 	OnOpenMarketplace func()
+	Columns           int
 	// Connections 非 nil 时直接作为连接列表（测试注入）；nil 时读取全局 MCP 服务状态。
 	Connections []coreservices.MCPConnectionInfo
 	// Service 为空时使用进程级 services.Services.MCP。
@@ -344,13 +345,12 @@ func (m *MCPSelectorModel) serverConfigText(conn coreservices.MCPConnectionInfo)
 func (m *MCPSelectorModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *MCPSelectorModel) render() string {
-	theme := uiDefaultTheme
+	theme := currentUIThemeTokens()
 	connections := m.connections()
 	lines := make([]string, 0, 32)
+	title := i18n.T("mcp.title", nil)
 	if m.menuState == "server-detail" && m.selectedServer != "" {
-		lines = append(lines, uiStyle(i18n.T("mcp.serverTitle", map[string]any{"name": m.selectedServer}), theme.Accent, "", true, false, false, false, false))
-	} else {
-		lines = append(lines, uiStyle(i18n.T("mcp.title", nil), theme.Accent, "", true, false, false, false, false))
+		title = i18n.T("mcp.serverTitle", map[string]any{"name": m.selectedServer})
 	}
 	if len(connections) == 0 {
 		lines = append(lines, uiStyle(i18n.T("mcp.none", nil), theme.TextSecondary, "", false, false, false, false, false))
@@ -396,8 +396,16 @@ func (m *MCPSelectorModel) render() string {
 		}
 		lines = append(lines, uiStyle(prefix+item.label, color, "", isSelected, false, false, false, false))
 	}
-	lines = append(lines, "", uiStyle(i18n.T("mcp.footerHint", nil), "", "", false, false, false, false, true))
-	return strings.Join(lines, "\n")
+	columns := m.opts.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   title,
+		Body:    lines,
+		Footer:  i18n.T("mcp.footerHint", nil),
+		Columns: columns,
+	}), "\n")
 }
 
 func (m *MCPSelectorModel) serverInfoLines(theme uiThemeTokens) []string {

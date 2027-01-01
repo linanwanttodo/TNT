@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func tnt250DiffWith(count int) string {
@@ -145,8 +146,8 @@ func TestTNT250DiffViewer(t *testing.T) {
 		maxWidth := 0
 		tailRows := 0
 		for _, row := range rows {
-			if len(row) > maxWidth {
-				maxWidth = len(row)
+			if width := ansi.StringWidth(row); width > maxWidth {
+				maxWidth = width
 			}
 			if strings.Contains(row, "xxxxxxxxxx") {
 				tailRows++

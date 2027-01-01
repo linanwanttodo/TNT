@@ -38,6 +38,7 @@ type UseChatProps struct {
 	OnShowJobsSelector      func()
 	OnShowTaskBoard         func()
 	OnShowExportSelector    func()
+	OnShowReport            func(title, body string)
 	OnReload                func()
 	OnClear                 func()
 	OnRefreshStatic         func()

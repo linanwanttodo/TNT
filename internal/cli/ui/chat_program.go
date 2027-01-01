@@ -45,6 +45,8 @@ type ChatBridge struct {
 	TreeEntry func(entryID, mode string)
 	// ShowDiff 打开差异查看屏。
 	ShowDiff func(diffContent string)
+	// OpenReport 打开文本报告屏（/status、/doctor、/cost、/agents）。
+	OpenReport func(title, body string)
 	// FileAttached 记录 @ 补全附带的文件。
 	FileAttached func(filePath, content string)
 }
@@ -105,6 +107,7 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 		bridge.OpenScreen = chat.OpenScreen
 		bridge.ShowStatusMessage = chat.SetStatusMessage
 		bridge.ShowDiff = chat.ShowDiff
+		bridge.OpenReport = chat.OpenReport
 	}
 	chat.OnSubmit = func(text string) {
 		if bridge != nil && bridge.Submit != nil {

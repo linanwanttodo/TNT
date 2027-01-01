@@ -30,6 +30,7 @@ var (
 // TaskBoardSelectorProps 是任务板选择器的属性。
 type TaskBoardSelectorProps struct {
 	OnCancel func()
+	Columns  int
 }
 
 // TaskBoardSelector 是任务板选择器状态。
@@ -114,32 +115,39 @@ func (s *TaskBoardSelector) HandleKey(input string, key lo18Key) {
 	}
 }
 
-// View 渲染任务板文本。
+// View 渲染任务板文本（全屏圆角框 + 主题配色）。
 func (s *TaskBoardSelector) View() string {
-	lines := []string{
-		i18n.T("taskBoard.title", map[string]any{"count": len(s.Items)}),
-		i18n.T("taskBoard.hint", nil),
-		"",
+	th := currentUIThemeTokens()
+	columns := s.Props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
 	}
+	lines := []string{}
 	if len(s.Items) == 0 {
-		lines = append(lines, i18n.T("taskBoard.none", nil))
+		lines = append(lines, uiStyle(i18n.T("taskBoard.none", nil), th.TextSecondary, "", false, false, false, false, true))
 	} else {
 		symbol := CurrentSymbols().Selected
 		for index, item := range s.Items {
 			pointer := "  "
+			color := th.TextPrimary
 			if index == s.selected {
 				pointer = symbol + " "
+				color = th.Accent
 			}
 			title := item.Title
 			if runes := []rune(title); len(runes) > 70 {
 				title = string(runes[:70])
 			}
-			lines = append(lines,
-				pointer+lo18PadRight(item.Status, 7)+" "+lo18PadRight(item.Source, 8)+" "+title+" "+item.ID)
+			lines = append(lines, uiStyle(pointer+lo18PadRight(item.Status, 7)+" "+lo18PadRight(item.Source, 8)+" "+title+" "+item.ID, color, "", index == s.selected, false, false, false, false))
 		}
 	}
 	if s.notice != "" {
-		lines = append(lines, s.notice)
+		lines = append(lines, uiStyle(s.notice, th.StatusSuccess, "", false, false, false, false, false))
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("taskBoard.title", map[string]any{"count": len(s.Items)}),
+		Body:    lines,
+		Footer:  i18n.T("taskBoard.hint", nil),
+		Columns: columns,
+	}), "\n")
 }

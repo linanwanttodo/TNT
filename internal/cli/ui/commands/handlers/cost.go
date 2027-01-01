@@ -174,8 +174,8 @@ func HandleCost() SlashCommandResult {
 	}
 
 	if len(lines) == 0 {
-		return SlashCommandResult{Output: i18n.T("cost.none", nil)}
+		return SlashCommandResult{Output: i18n.T("cost.none", nil), OpenReport: true, ReportTitle: "Cost"}
 	}
 	lines = append(lines, cacheReportLines()...)
-	return SlashCommandResult{Output: strings.Join(lines, "\n")}
+	return SlashCommandResult{Output: strings.Join(lines, "\n"), OpenReport: true, ReportTitle: "Cost"}
 }

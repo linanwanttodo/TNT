@@ -22,7 +22,8 @@ type uiMarketplaceStatus struct {
 type MCPMarketplaceOptions struct {
 	OnCancel func()
 	// Home 覆盖全局目录（测试用）；空串使用 env 的 continueHome。
-	Home string
+	Home    string
+	Columns int
 }
 
 // MCPMarketplaceModel 是 MCP 市场界面的 Bubble Tea 模型。
@@ -106,8 +107,7 @@ func (m *MCPMarketplaceModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *MCPMarketplaceModel) render() string {
 	lines := []string{
-		uiStyle(i18n.T("mcp.marketTitle", nil), "", "", true, false, false, false, false),
-		uiStyle(mcp.MarketplaceConfigPath(m.opts.Home), "", "", false, false, false, false, true),
+		ScreenSubtle(mcp.MarketplaceConfigPath(m.opts.Home)),
 		"",
 	}
 	selected := uiSelected()
@@ -130,13 +130,22 @@ func (m *MCPMarketplaceModel) render() string {
 			uiStyle(prefix+uiPadRight(server.Title, 22), titleColor, "", isSelected, false, false, false, false)+
 				uiStyle(desc, descColor, "", false, false, false, false, false))
 	}
-	lines = append(lines, "", uiStyle(i18n.T("mcp.marketHint", nil), "gray", "", false, false, false, false, true))
 	if m.status != nil {
-		color := "green"
+		lines = append(lines, "")
 		if m.status.isError {
-			color = "red"
+			lines = append(lines, ScreenError(m.status.message))
+		} else {
+			lines = append(lines, ScreenSuccess(m.status.message))
 		}
-		lines = append(lines, uiStyle(m.status.message, color, "", false, false, false, false, false))
 	}
-	return strings.Join(lines, "\n")
+	columns := m.opts.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("mcp.marketTitle", nil),
+		Body:    lines,
+		Footer:  i18n.T("mcp.marketHint", nil),
+		Columns: columns,
+	}), "\n")
 }

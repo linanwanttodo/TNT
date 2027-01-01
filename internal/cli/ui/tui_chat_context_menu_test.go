@@ -81,7 +81,35 @@ func TestTUIChatContextMenu(t *testing.T) {
 		}
 	})
 
-	t.Run("clicking an enabled entry copies the selection", func(t *testing.T) {
+	t.Run("clicking an enabled entry runs its action", func(t *testing.T) {
+		chat := setup()
+		chat.HandleRightClick(0, 0)
+		// 菜单第三项是 Select all。
+		top := chat.contextMenu.Menu.MenuTop()
+		left := chat.contextMenu.Menu.MenuLeft()
+		if !chat.HandleContextMenuMouse(top+3, left+1, "press") {
+			t.Fatal("menu click not handled")
+		}
+		if chat.contextMenu != nil {
+			t.Fatal("menu stayed open after click")
+		}
+		if !chat.hasTranscriptSelection() {
+			t.Fatal("select all action did not run")
+		}
+	})
+
+	t.Run("hover highlights an enabled entry", func(t *testing.T) {
+		chat := setup()
+		chat.HandleRightClick(0, 0)
+		top := chat.contextMenu.Menu.MenuTop()
+		left := chat.contextMenu.Menu.MenuLeft()
+		chat.HandleContextMenuMouse(top+3, left+1, "move")
+		if got := chat.contextMenu.SelectedIndex; got != 2 {
+			t.Fatalf("hover selection = %d, want 2", got)
+		}
+	})
+
+	t.Run("right click with a selection copies instead of opening the menu", func(t *testing.T) {
 		chat := setup()
 		chat.selectAllTranscript()
 		copiedText := ""
@@ -89,32 +117,40 @@ func TestTUIChatContextMenu(t *testing.T) {
 		t.Cleanup(func() { tuiCopyText = original })
 		tuiCopyText = func(text string, opts cliutils.CopyOptions) (cliutils.CopyOutcome, error) {
 			copiedText = text
-			return cliutils.CopyOutcome{Channels: []cliutils.CopyChannel{cliutils.CopyChannelNative}}, nil
+			return cliutils.CopyOutcome{Channels: []cliutils.CopyChannel{cliutils.CopyChannelOSC52}}, nil
 		}
 		chat.HandleRightClick(0, 0)
-		// 菜单第一项是 Copy（有选区时启用）。
-		top := chat.contextMenu.Menu.MenuTop()
-		left := chat.contextMenu.Menu.MenuLeft()
-		if !chat.HandleContextMenuMouse(top+1, left+1, "press") {
-			t.Fatal("menu click not handled")
-		}
 		if chat.contextMenu != nil {
-			t.Fatal("menu stayed open after click")
+			t.Fatal("menu opened although the transcript had a selection")
 		}
-		if copiedText == "" {
-			t.Fatal("copy action did not run")
+		if !strings.Contains(copiedText, "hello world") {
+			t.Fatalf("copied text = %q, want the transcript selection", copiedText)
+		}
+		if !chat.hasTranscriptSelection() {
+			t.Fatal("right-click copy should keep the highlight")
+		}
+		if !strings.Contains(chat.View(), "copied") {
+			t.Fatalf("frame missing the copy hint:\n%s", chat.View())
 		}
 	})
 
-	t.Run("hover highlights an enabled entry", func(t *testing.T) {
+	t.Run("right click with a composer selection copies it", func(t *testing.T) {
 		chat := setup()
-		chat.selectAllTranscript()
+		t18Send(chat, "hello world")
+		chat.selectAllComposer()
+		copiedText := ""
+		original := tuiCopyText
+		t.Cleanup(func() { tuiCopyText = original })
+		tuiCopyText = func(text string, opts cliutils.CopyOptions) (cliutils.CopyOutcome, error) {
+			copiedText = text
+			return cliutils.CopyOutcome{Channels: []cliutils.CopyChannel{cliutils.CopyChannelOSC52}}, nil
+		}
 		chat.HandleRightClick(0, 0)
-		top := chat.contextMenu.Menu.MenuTop()
-		left := chat.contextMenu.Menu.MenuLeft()
-		chat.HandleContextMenuMouse(top+3, left+1, "move")
-		if got := chat.contextMenu.SelectedIndex; got != 2 {
-			t.Fatalf("hover selection = %d, want 2", got)
+		if chat.contextMenu != nil {
+			t.Fatal("menu opened although the composer had a selection")
+		}
+		if copiedText != "hello world" {
+			t.Fatalf("copied text = %q, want hello world", copiedText)
 		}
 	})
 

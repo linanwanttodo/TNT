@@ -178,6 +178,7 @@ func newModelNavModel(props screens.ScreenProps) navScreenModel {
 type addModelNavModel struct {
 	screen  *startup.ProviderSetupScreen
 	pending chan tea.Msg
+	columns int
 }
 
 func (m *addModelNavModel) pump(cmd tea.Cmd) {
@@ -205,7 +206,13 @@ func (m *addModelNavModel) drain() {
 
 func (m *addModelNavModel) Render() string {
 	m.drain()
-	return m.screen.View().Content
+	body := strings.Split(m.screen.View().Content, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("setup.title", nil),
+		Body:    body,
+		Footer:  i18n.T("setup.confirm", nil),
+		Columns: m.columns,
+	}), "\n")
 }
 
 func (m *addModelNavModel) HandleKey(input string, key lo18Key) {
@@ -215,7 +222,7 @@ func (m *addModelNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newAddModelNavModel(props screens.ScreenProps) navScreenModel {
-	model := &addModelNavModel{pending: make(chan tea.Msg, 8)}
+	model := &addModelNavModel{pending: make(chan tea.Msg, 8), columns: props.Columns}
 	model.screen = startup.NewProviderSetupScreen(startup.ProviderSetupScreenOptions{
 		Embedded: true,
 		OnComplete: func(setup cliconfig.ProviderSetup) error {
@@ -262,6 +269,7 @@ func (m *mcpNavModel) HandleKey(input string, key lo18Key) {
 func newMCPNavModel(props screens.ScreenProps) navScreenModel {
 	model := NewMCPSelectorModel(MCPSelectorOptions{
 		OnCancel: props.CloseCurrentScreen,
+		Columns:  props.Columns,
 		OnOpenMarketplace: func() {
 			if props.OpenScreen != nil {
 				props.OpenScreen(string(screens.ScreenMCPMarket))
@@ -282,7 +290,7 @@ func (m *mcpMarketNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newMCPMarketNavModel(props screens.ScreenProps) navScreenModel {
-	return &mcpMarketNavModel{model: NewMCPMarketplaceModel(MCPMarketplaceOptions{OnCancel: props.CloseCurrentScreen})}
+	return &mcpMarketNavModel{model: NewMCPMarketplaceModel(MCPMarketplaceOptions{OnCancel: props.CloseCurrentScreen, Columns: props.Columns})}
 }
 
 // ---- /session ----
@@ -298,10 +306,14 @@ func (m *sessionNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newSessionNavModelWith(sessions []session.ExtendedSessionMetadata, props screens.ScreenProps) *sessionNavModel {
+	columns := props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	selector := NewSessionSelector(SessionSelectorProps{
 		Sessions: sessions,
-		Columns:  100,
-		Rows:     30,
+		Columns:  columns,
+		Rows:     CurrentTerminalSize().Rows,
 		OnSelect: func(sessionID string) {
 			if props.SelectSession != nil {
 				props.SelectSession(sessionID)
@@ -324,9 +336,21 @@ func newSessionNavModel(props screens.ScreenProps) navScreenModel {
 
 type treeNavModel struct {
 	selector *TreeSelector
+	columns  int
 }
 
-func (m *treeNavModel) Render() string { return strings.Join(m.selector.Lines(), "\n") }
+func (m *treeNavModel) Render() string {
+	columns := m.columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("tree.title", nil),
+		Body:    m.selector.Lines(),
+		Footer:  i18n.T("tree.hint", nil),
+		Columns: columns,
+	}), "\n")
+}
 
 func (m *treeNavModel) HandleKey(input string, key lo18Key) {
 	m.selector.HandleKey(input, navInputKey(input, key))
@@ -374,7 +398,7 @@ func (m *configNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newConfigNavModelWith(ports *ConfigSelectorOptions, props screens.ScreenProps) *configNavModel {
-	opts := ConfigSelectorOptions{OnCancel: props.CloseCurrentScreen}
+	opts := ConfigSelectorOptions{OnCancel: props.CloseCurrentScreen, Columns: props.Columns}
 	if ports != nil {
 		opts.Ports = ports.Ports
 	}

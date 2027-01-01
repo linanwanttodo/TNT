@@ -270,7 +270,7 @@ func FormatCostAmount(cost float64) string {
 }
 
 func compRunewidth(text string) int {
-	return runewidth.StringWidth(text)
+	return uiutils.GetCachedStringWidth(text)
 }
 
 // compTruncateWidth 把文本按显示宽度截断，超出时补 “...” 或直接截断。

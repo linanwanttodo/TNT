@@ -4,6 +4,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -137,5 +138,40 @@ func TestTUIChatMouseCaptureToggle(t *testing.T) {
 	chat.HandleKey("t", lo18Key{Input: "t", Ctrl: true})
 	if !chat.mouseCapture {
 		t.Fatalf("Ctrl+T should re-enable mouse capture")
+	}
+}
+
+func TestTUIChatTranscriptMultiClickSelection(t *testing.T) {
+	t18SetLocale(t, i18n.LocaleEn)
+	t.Setenv("TNT_ALT_SCREEN", "1")
+	t.Setenv("TNT_COPY_ON_SELECT", "0")
+	chat := NewTUIChat(TUIChatProps{Columns: 80, Rows: 12})
+	chat.ShowIntroMessage = false
+	chat.ChatHistory = []core.ChatHistoryItem{t18HistoryItem("assistant", "alpha beta gamma")}
+	now := time.Unix(1000, 0)
+	chat.now = func() time.Time { return now }
+	row, col := -1, -1
+	for index, line := range strings.Split(chat.View(), "\n") {
+		if at := strings.Index(stripANSIForWidth(line), "beta"); at >= 0 {
+			row, col = index, at
+			break
+		}
+	}
+	if row < 0 {
+		t.Fatalf("word row not found:\n%s", chat.View())
+	}
+	chat.HandleTranscriptMouse(row, col, "press")
+	chat.HandleTranscriptMouse(row, col, "release")
+	now = now.Add(100 * time.Millisecond)
+	chat.HandleTranscriptMouse(row, col, "press")
+	chat.HandleTranscriptMouse(row, col, "release")
+	if got := chat.selectedTranscriptText(); got != "beta" {
+		t.Fatalf("double click selected %q, want beta", got)
+	}
+	now = now.Add(100 * time.Millisecond)
+	chat.HandleTranscriptMouse(row, col, "press")
+	chat.HandleTranscriptMouse(row, col, "release")
+	if got := chat.selectedTranscriptText(); !strings.Contains(got, "alpha beta gamma") {
+		t.Fatalf("triple click selected %q, want the whole line", got)
 	}
 }

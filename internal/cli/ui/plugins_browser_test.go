@@ -6,6 +6,7 @@ package ui
 
 import (
 	"encoding/json"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"os"
 	"path/filepath"
 	"strings"
@@ -504,7 +505,7 @@ func TestPluginsBrowserLayoutAndMouse(t *testing.T) {
 	frame := env.browser.View()
 	for _, want := range []string{
 		"Plugins",
-		"Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel",
+		i18n.T("plugins.browser.hints", nil),
 		"Installed", "Official", "Curated", "Custom",
 		"1 installed",
 	} {
@@ -608,7 +609,15 @@ func TestPluginsBrowserUsesThemeColors(t *testing.T) {
 	if !strings.HasPrefix(strings.TrimLeft(firstLine, " "), "\x1b[") {
 		t.Fatalf("frame border not colored:\n%q", firstLine)
 	}
-	if !strings.Contains(frame, tuiStyle("Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel", th.Text.Secondary, false, false, false)) {
+	hint := i18n.T("plugins.browser.hints", nil)
+	foundHint := false
+	for _, line := range strings.Split(frame, "\n") {
+		if strings.Contains(line, hint) && strings.Contains(line, "\x1b[") {
+			foundHint = true
+			break
+		}
+	}
+	if !foundHint {
 		t.Fatalf("hint line not colored with secondary:\n%q", frame)
 	}
 }

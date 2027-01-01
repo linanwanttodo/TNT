@@ -266,7 +266,6 @@ func (s *ThemeSelector) View() []string {
 	inner := boxWidth - 4
 
 	content := make([]string, 0, len(options)+14)
-	content = append(content, tuiStyle(i18n.T("theme.title", nil), th.Accent, true, false, false))
 	content = append(content, tuiStyle(i18n.T("theme.subtitle", nil), th.Text.Primary, false, false, false))
 	content = append(content, " ")
 	for index, option := range options {
@@ -320,16 +319,13 @@ func (s *ThemeSelector) View() []string {
 		syntaxName = "none"
 	}
 	content = append(content, tuiStyle(i18n.T("theme.syntaxLine", map[string]any{"name": syntaxName, "action": action}), th.Text.Secondary, false, false, false))
-	content = append(content, tuiStyle(i18n.T("theme.footer", nil), th.Text.Secondary, false, true, false))
 
-	edge := func(text string) string { return tuiStyle(text, th.Border.Default, false, false, false) }
-	lines := make([]string, 0, len(content)+2)
-	lines = append(lines, edge("╭"+strings.Repeat("─", boxWidth-2)+"╮"))
-	for _, line := range content {
-		lines = append(lines, edge("│")+" "+c192PadRightStyled(line, inner)+" "+edge("│"))
-	}
-	lines = append(lines, edge("╰"+strings.Repeat("─", boxWidth-2)+"╯"))
-	return lines
+	return RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("theme.title", nil),
+		Body:    content,
+		Footer:  i18n.T("theme.footer", nil),
+		Columns: columns,
+	})
 }
 
 // c192PadRightStyled 按显示宽度补空格；宽度计算忽略 ANSI 样式码。

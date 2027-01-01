@@ -823,10 +823,16 @@ func (s *ProviderSetupScreen) View() tea.View {
 		} else {
 			field = grayText.Render(s.placeholder()) + accent.Render("▋")
 		}
+		// 输入框占满可用宽度：内容再短也保持一个稳定的大输入框，便于看清与选中复制。
+		fieldWidth := 60
+		if s.width > 0 {
+			fieldWidth = max(20, s.width-8)
+		}
 		lines = append(lines, lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
 			BorderForeground(lipgloss.Color(setupAccent)).
 			Padding(0, 1).
+			Width(fieldWidth).
 			Render(field))
 	}
 
@@ -989,6 +995,18 @@ func (s *ProviderSetupScreen) View() tea.View {
 			clipped = append(clipped, lines[bodyEnd:]...)
 			lines = clipped
 		}
+	}
+
+	// 嵌入 TUI 时由共享屏幕外壳负责圆角框/标题/底部提示，这里只回传正文。
+	if s.opts.Embedded {
+		body := lines
+		if len(body) > 0 {
+			body = body[1:]
+		}
+		if len(body) > 0 && strings.Contains(body[len(body)-1], footer) {
+			body = body[:len(body)-1]
+		}
+		return tea.NewView(strings.Join(body, "\n"))
 	}
 
 	content := strings.Join(lines, "\n")

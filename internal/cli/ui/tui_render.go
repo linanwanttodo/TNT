@@ -131,6 +131,32 @@ func resolveTUITheme(name string) theme.Theme {
 }
 
 // markdownSyntaxTheme 把主题里的语法配色转成 Markdown 渲染器使用的结构。
+// currentUIThemeTokens 把当前主题投影成旧组件使用的轻量令牌结构。
+func currentUIThemeTokens() uiThemeTokens {
+	th := tuiBaseTheme()
+	return uiThemeTokens{
+		TextPrimary:   th.Text.Primary,
+		TextSecondary: th.Text.Secondary,
+		TextSubtle:    th.Text.Subtle,
+		StatusSuccess: th.Status.Success,
+		StatusError:   th.Status.Error,
+		StatusWarning: th.Status.Warning,
+		BorderDefault: th.Border.Default,
+		BorderFocus:   th.Border.Focus,
+		Accent:        th.Accent,
+		ClaudeShimmer: th.ClaudeShimmer,
+		DiffAddBg:     th.Diff.AddBackground,
+		DiffAddText:   th.Diff.AddText,
+		DiffDelBg:     th.Diff.DelBackground,
+		DiffDelText:   th.Diff.DelText,
+		DiffContext:   th.Diff.ContextText,
+		DiffGutter:    th.Diff.GutterText,
+		DiffHunkBg:    th.Diff.HunkBackground,
+		DiffHunkText:  th.Diff.HunkText,
+		SyntaxDefault: th.Syntax.Default,
+	}
+}
+
 func markdownSyntaxTheme(th theme.Theme) *MarkdownSyntaxTheme {
 	syntax := SyntaxHighlighterTheme(th.Syntax)
 	return &syntax

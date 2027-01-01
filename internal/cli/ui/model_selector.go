@@ -197,8 +197,8 @@ func (m *ModelSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *ModelSelectorModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *ModelSelectorModel) render() string {
-	theme := uiDefaultTheme
-	lines := []string{uiStyle(i18n.T("models.title", nil), theme.Accent, "", true, false, false, false, false)}
+	theme := currentUIThemeTokens()
+	lines := []string{}
 	if m.loading {
 		lines = append(lines, uiStyle(m.loadingMessage, theme.TextSecondary, "", false, false, false, false, true))
 	}
@@ -224,5 +224,10 @@ func (m *ModelSelectorModel) render() string {
 	if columns <= 0 {
 		columns = CurrentTerminalSize().Columns
 	}
-	return strings.Join(RenderScreenFrame(lines, nil, columns), "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("models.title", nil),
+		Body:    lines,
+		Footer:  i18n.T("selector.navigateHint", nil),
+		Columns: columns,
+	}), "\n")
 }

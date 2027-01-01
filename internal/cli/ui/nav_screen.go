@@ -152,9 +152,15 @@ func usageSessionLines() []string {
 }
 
 func newUsageNavModel(props screens.ScreenProps) navScreenModel {
+	columns := props.Columns
 	screen := NewUsageScreen(UsageScreenOptions{
 		OnCancel: props.CloseCurrentScreen,
-		Columns:  func() int { return 100 },
+		Columns: func() int {
+			if columns > 0 {
+				return columns
+			}
+			return CurrentTerminalSize().Columns
+		},
 		LoadPages: func(width int) UsageScreenData {
 			summary := coreusage.ReadUsageSummary(coreusage.ReadUsageSummaryOptions{})
 			tabs := cliusage.RenderUsageTabs(summary, cliusage.UsageReportOptions{
@@ -172,4 +178,75 @@ func init() {
 	screens.ScreenRenderers[screens.ScreenUsage] = func(props screens.ScreenProps) any {
 		return newUsageNavModel(props)
 	}
+}
+
+// reportNavModel 把文本报告放进共享屏幕外壳，支持翻页与 Esc 关闭。
+type reportNavModel struct {
+	title    string
+	lines    []string
+	columns  int
+	offset   int
+	onCancel func()
+}
+
+const reportPageRows = 20
+
+func (m *reportNavModel) Render() string {
+	columns := m.columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	total := len(m.lines)
+	pages := (total + reportPageRows - 1) / reportPageRows
+	if pages < 1 {
+		pages = 1
+	}
+	if m.offset > total-1 {
+		m.offset = maxInt(0, total-1)
+	}
+	if m.offset < 0 {
+		m.offset = 0
+	}
+	end := minInt(total, m.offset+reportPageRows)
+	body := []string{}
+	for _, line := range m.lines[m.offset:end] {
+		body = append(body, ScreenDim(line))
+	}
+	footer := "↑/↓ page · Esc close"
+	if pages > 1 {
+		page := m.offset/reportPageRows + 1
+		footer = "↑/↓ page · Esc close " + itoa(page) + "/" + itoa(pages)
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   m.title,
+		Body:    body,
+		Footer:  footer,
+		Columns: columns,
+	}), "\n")
+}
+
+func (m *reportNavModel) HandleKey(input string, key lo18Key) {
+	switch {
+	case key.Escape || input == "q" || (key.Ctrl && input == "c"):
+		if m.onCancel != nil {
+			m.onCancel()
+		}
+	case key.DownArrow || input == "j" || key.PageDown:
+		if m.offset+reportPageRows < len(m.lines) {
+			m.offset += reportPageRows
+		}
+	case key.UpArrow || input == "k" || key.PageUp:
+		if m.offset > 0 {
+			m.offset = maxInt(0, m.offset-reportPageRows)
+		}
+	}
+}
+
+// OpenReport 打开文本报告屏（/status、/doctor、/cost、/agents）。
+func (c *TUIChat) OpenReport(title, body string) {
+	lines := strings.Split(strings.TrimRight(body, "\n"), "\n")
+	c.navModel = &reportNavModel{title: title, lines: lines, columns: c.Props.Columns, onCancel: func() { c.CloseScreen() }}
+	c.NavScreen = "report"
+	c.following = true
+	c.scrollTop = 0
 }

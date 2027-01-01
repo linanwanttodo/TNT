@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -283,18 +284,19 @@ func (u *UsageScreen) HandleKey(input string, key InputKey) bool {
 	return false
 }
 
-// Lines 返回当前帧的逐行文本：页签行、可见内容与页脚。
+// Lines 返回当前帧的逐行文本：共享外壳（标题/页签/内容/底部提示）。
 func (u *UsageScreen) Lines() []string {
-	// 页签行
-	tabs := make([]string, 0, len(usageTabs))
-	for i, id := range usageTabs {
-		label := usageTabLabel(id)
-		if i == u.tabIndex {
-			label = "[ " + label + " ]"
-		}
-		tabs = append(tabs, label)
+	th := tuiBaseTheme()
+	columns := u.opts.Columns()
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
 	}
-	lines := []string{strings.Join(tabs, " ")}
+	inner := frameInnerWidth(columns)
+
+	tabs := make([]ScreenTab, 0, len(usageTabs))
+	for i, id := range usageTabs {
+		tabs = append(tabs, ScreenTab{Label: usageTabLabel(id), Active: i == u.tabIndex})
+	}
 
 	body := u.bodyLines()
 	pageCount := u.pageCount()
@@ -310,8 +312,11 @@ func (u *UsageScreen) Lines() []string {
 	if end > len(body) {
 		end = len(body)
 	}
+	content := []string{}
 	if start < len(body) {
-		lines = append(lines, body[start:end]...)
+		content = styleUsageBody(body[start:end], th, inner)
+	} else {
+		content = append(content, ScreenDim(i18n.T("usage.empty", nil)))
 	}
 
 	footer := i18n.T("usage.screenHint", nil)
@@ -319,6 +324,78 @@ func (u *UsageScreen) Lines() []string {
 		footer += " · " + i18n.T("usage.quota.sortHint", map[string]any{"mode": usageSortLabel(u.quotaSort)})
 	}
 	footer += fmt.Sprintf(" %d/%d", currentPage+1, pageCount)
-	lines = append(lines, footer)
-	return lines
+	return RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("usage.title", nil),
+		Tabs:    tabs,
+		Body:    content,
+		Footer:  footer,
+		Columns: columns,
+	})
+}
+
+// styleUsageBody 给用量文字上主题色：标题走强调色，热力图按活跃度给每一天着色。
+func styleUsageBody(lines []string, th theme.Theme, width int) []string {
+	out := make([]string, 0, len(lines))
+	heatmapStart, heatmapEnd := -1, -1
+	caption := i18n.T("usage.heatmapCaption", nil)
+	for index, line := range lines {
+		if line == caption && index >= 9 {
+			heatmapStart = index - 8
+			heatmapEnd = index - 2
+			break
+		}
+	}
+	heatmapCols := min(53, max(8, width/2))
+	titles := map[string]bool{
+		i18n.T("usage.statsTitle", nil):     true,
+		i18n.T("usage.dailyBarsTitle", nil): true,
+		i18n.T("usage.modelsTitle", nil):    true,
+		i18n.T("usage.title", nil):          true,
+	}
+	for index, line := range lines {
+		if index >= heatmapStart && index <= heatmapEnd && heatmapStart >= 0 {
+			out = append(out, styleUsageHeatmapRow(line, th, heatmapCols))
+			continue
+		}
+		switch {
+		case titles[line] || strings.HasPrefix(line, strings.TrimSuffix(i18n.T("usage.sessionsTitle", map[string]any{"shown": 0, "total": 0}), " (top 0 of 0, sorted by cost)")) && line != "":
+			out = append(out, tuiStyle(line, th.Accent, true, false, false))
+		case line == caption || line == i18n.T("usage.heatmapLegend", map[string]any{"glyphs": ""}) || strings.HasPrefix(line, "Less "):
+			out = append(out, tuiStyle(line, th.Text.Secondary, false, false, true))
+		default:
+			out = append(out, tuiStyle(line, th.Text.Primary, false, false, false))
+		}
+	}
+	return out
+}
+
+// styleUsageHeatmapRow 把一行 0..4 级字形换成主题色并按完整周数铺满：
+// 空日显示浅点，活跃度越高颜色越亮（warning → accent → success）。
+func styleUsageHeatmapRow(line string, th theme.Theme, cols int) string {
+	runes := []rune(line)
+	parts := make([]string, 0, cols)
+	for cell := 0; cell < cols; cell++ {
+		glyph := ' '
+		pos := cell * 2
+		if pos < len(runes) {
+			glyph = runes[pos]
+		}
+		if glyph == ' ' {
+			parts = append(parts, tuiStyle("·", th.Text.Subtle, false, false, true))
+			continue
+		}
+		color := th.Text.Secondary
+		switch glyph {
+		case '.':
+			color = th.Status.Warning
+		case ':':
+			color = th.Status.Running
+		case '+':
+			color = th.Accent
+		case '#':
+			color = th.Status.Success
+		}
+		parts = append(parts, tuiStyle(string(glyph), color, glyph == '#', false, false))
+	}
+	return strings.Join(parts, " ")
 }

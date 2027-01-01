@@ -113,7 +113,7 @@ func (s *ThinkingSelector) Render() string {
 	th := tuiBaseTheme()
 	options := thinkingDepthOptions()
 	_, check := c192ThemeSymbols()
-	content := []string{tuiStyle(i18n.T("cmd.think", nil), th.Accent, true, false, false), " "}
+	content := []string{}
 	for index, depth := range options {
 		selected := index == s.SelectedIndex
 		marker := "  "
@@ -128,8 +128,12 @@ func (s *ThinkingSelector) Render() string {
 		}
 		content = append(content, tuiStyle(line, color, selected, false, false))
 	}
-	footer := []string{tuiStyle(i18n.T("selector.navigateHint", nil), th.Text.Secondary, false, false, true)}
-	return strings.Join(RenderScreenFrame(content, footer, columns), "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("cmd.think", nil),
+		Body:    content,
+		Footer:  i18n.T("selector.navigateHint", nil),
+		Columns: columns,
+	}), "\n")
 }
 
 // ThinkingNavModel 把选择器适配成导航屏幕模型。

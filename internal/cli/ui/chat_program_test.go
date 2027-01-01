@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
+	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -149,5 +151,47 @@ func TestChatProgramJumpHintClickReturnsToTail(t *testing.T) {
 	}
 	if strings.Contains(model.chat.View(), "Jump to latest message") {
 		t.Fatalf("jump hint should disappear after click")
+	}
+}
+
+func TestChatProgramRightClickCopiesSelection(t *testing.T) {
+	t18SetLocale(t, i18n.LocaleEn)
+	t.Setenv("TNT_ALT_SCREEN", "1")
+	t.Setenv("TNT_COPY_ON_SELECT", "0")
+	model := newTestChatModel(t, &ChatBridge{})
+	model.chat.Props.Columns = 80
+	model.chat.Props.Rows = 12
+	model.chat.ShowIntroMessage = false
+	model.chat.ChatHistory = []core.ChatHistoryItem{t18HistoryItem("assistant", "alpha beta gamma")}
+	row, start, end := -1, -1, -1
+	for index, line := range strings.Split(model.chat.View(), "\n") {
+		plain := stripANSIForWidth(line)
+		if at := strings.Index(plain, "alpha"); at >= 0 {
+			row, start, end = index, at, at+len("alpha beta gamma")
+			break
+		}
+	}
+	if row < 0 {
+		t.Fatalf("row not found:\n%s", model.chat.View())
+	}
+	copied := ""
+	original := tuiCopyText
+	t.Cleanup(func() { tuiCopyText = original })
+	tuiCopyText = func(text string, opts cliutils.CopyOptions) (cliutils.CopyOutcome, error) {
+		copied = text
+		return cliutils.CopyOutcome{Channels: []cliutils.CopyChannel{cliutils.CopyChannelOSC52}}, nil
+	}
+	model.Update(tea.MouseClickMsg{X: start, Y: row, Button: tea.MouseLeft})
+	model.Update(tea.MouseMotionMsg{X: end, Y: row, Button: tea.MouseLeft})
+	model.Update(tea.MouseReleaseMsg{X: end, Y: row, Button: tea.MouseLeft})
+	if !model.chat.hasTranscriptSelection() {
+		t.Fatalf("drag did not select text:\n%s", model.chat.View())
+	}
+	model.Update(tea.MouseClickMsg{X: start, Y: row, Button: tea.MouseRight})
+	if copied != "alpha beta gamma" {
+		t.Fatalf("right click copied %q, want alpha beta gamma", copied)
+	}
+	if model.chat.contextMenu != nil {
+		t.Fatal("right click with a selection must not open the menu")
 	}
 }

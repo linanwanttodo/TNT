@@ -51,6 +51,7 @@ type CommandPaletteOptions struct {
 	LoadCommands func() []PaletteCommand
 	OnRun        func(command string)
 	OnCancel     func()
+	Columns      int
 }
 
 // CommandPaletteModel 是命令面板的 Bubble Tea 模型。
@@ -187,10 +188,8 @@ func (m *CommandPaletteModel) render() string {
 
 	lines := make([]string, 0, 16)
 	lines = append(lines,
-		uiStyle(i18n.T("palette.title", nil), theme.Accent, "", true, false, false, false, false)+" "+
-			uiStyle(i18n.T("palette.filter", nil), theme.TextSubtle, "", false, false, false, false, true),
-		"",
-		"> "+m.filter+uiStyle("|", theme.Accent, "", false, false, false, false, false),
+		uiStyle(i18n.T("palette.filter", nil), theme.TextSubtle, "", false, false, false, false, true),
+		ScreenValue("> "+m.filter+"|"),
 		"",
 	)
 	if len(matches) == 0 {
@@ -211,6 +210,14 @@ func (m *CommandPaletteModel) render() string {
 					uiStyle(command.Description, theme.TextSecondary, "", false, false, false, false, true))
 		}
 	}
-	lines = append(lines, "", uiStyle(i18n.T("palette.hint", nil), theme.TextSubtle, "", false, false, false, false, true))
-	return strings.Join(lines, "\n")
+	columns := m.opts.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("palette.title", nil),
+		Body:    lines,
+		Footer:  i18n.T("palette.hint", nil),
+		Columns: columns,
+	}), "\n")
 }

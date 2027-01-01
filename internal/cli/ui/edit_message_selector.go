@@ -204,16 +204,17 @@ func uiFirstRunes(text string, limit int) string {
 func (m *EditMessageSelectorModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *EditMessageSelectorModel) render() string {
-	theme := uiDefaultTheme
+	theme := currentUIThemeTokens()
+	columns := CurrentTerminalSize().Columns
 	if len(m.userMessages) == 0 {
-		return uiStyle(i18n.T("edit.none", nil), theme.StatusWarning, "", false, false, false, false, false) + "\n" +
-			uiStyle(i18n.T("edit.exitHint", nil), theme.TextSecondary, "", false, false, false, false, false)
+		return strings.Join(RenderScreenShell(ScreenShellProps{
+			Title:   i18n.T("edit.title", nil),
+			Body:    []string{uiStyle(i18n.T("edit.none", nil), theme.StatusWarning, "", false, false, false, false, false)},
+			Footer:  i18n.T("edit.exitHint", nil),
+			Columns: columns,
+		}), "\n")
 	}
-	lines := []string{
-		uiStyle(i18n.T("edit.title", nil), theme.BorderFocus, "", true, false, false, false, false),
-		uiStyle(i18n.T("edit.navHint", nil), theme.TextSecondary, "", false, false, false, false, false),
-		"",
-	}
+	lines := []string{}
 	if m.isEditing {
 		lines[1] = uiStyle(i18n.T("edit.inputHint", nil), theme.TextSecondary, "", false, false, false, false, false)
 		lines = append(lines, uiStyle(i18n.T("edit.editingTitle", map[string]any{"index": m.selectedIndex + 1}), theme.Accent, "", false, false, false, false, false), "")
@@ -260,7 +261,12 @@ func (m *EditMessageSelectorModel) render() string {
 				}
 			}
 		}
-		return strings.Join(lines, "\n")
+		return strings.Join(RenderScreenShell(ScreenShellProps{
+			Title:   i18n.T("edit.title", nil),
+			Body:    lines,
+			Footer:  i18n.T("edit.inputHint", nil),
+			Columns: columns,
+		}), "\n")
 	}
 
 	lines = append(lines,
@@ -276,9 +282,9 @@ func (m *EditMessageSelectorModel) render() string {
 			color = theme.BorderFocus
 		}
 		firstLine := strings.Split(msg.content, "\n")[0]
-		preview := uiFirstRunes(firstLine, 60)
+		preview := uiFirstRunes(firstLine, 54)
 		truncated := ""
-		if len([]rune(msg.content)) > 60 {
+		if len([]rune(msg.content)) > 54 {
 			truncated = "..."
 		}
 		label := i18n.T("edit.messageLabel", map[string]any{
@@ -288,5 +294,10 @@ func (m *EditMessageSelectorModel) render() string {
 		})
 		lines = append(lines, uiStyle(indicator+label, color, "", isSelected, false, false, false, false))
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("edit.title", nil),
+		Body:    lines,
+		Footer:  i18n.T("edit.navHint", nil),
+		Columns: columns,
+	}), "\n")
 }

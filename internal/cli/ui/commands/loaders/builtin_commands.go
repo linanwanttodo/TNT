@@ -119,6 +119,11 @@ func builtinSlashCommandSpecs() []SlashCommand {
 			{Name: "restore", Description: i18n.T("checkpoint.sub.restore", nil)},
 		},
 	})
+	commands = append(commands,
+		SlashCommand{Name: "status", Description: i18n.T("cmd.status", nil), Category: "system"},
+		SlashCommand{Name: "doctor", Description: i18n.T("cmd.doctor", nil), Category: "system"},
+		SlashCommand{Name: "goals", Description: i18n.T("cmd.goals", nil), Category: "system"},
+	)
 	return commands
 }
 

@@ -713,6 +713,7 @@ func (c *ChatController) handleSlashCommandProcessing(message string) *string {
 		OnShowJobsSelector:      c.Props.OnShowJobsSelector,
 		OnShowTaskBoard:         c.Props.OnShowTaskBoard,
 		OnShowExportSelector:    c.Props.OnShowExportSelector,
+		OnShowReport:            c.Props.OnShowReport,
 		OnClear:                 c.Props.OnClear,
 	})
 

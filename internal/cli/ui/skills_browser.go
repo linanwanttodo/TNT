@@ -17,6 +17,7 @@ const skillsMaxVisibleRows = 10
 type SkillsBrowserProps struct {
 	OnCancel func()
 	OnRun    func(input string)
+	Columns  int
 }
 
 // SkillsBrowserStatus 是面板底部的一次性提示。
@@ -144,27 +145,32 @@ func (b *SkillsBrowser) HandleKey(input string, key lo18Key) {
 	}
 }
 
-// View 渲染技能面板文本。
+// View 渲染技能面板文本（全屏圆角框 + 主题配色）。
 func (b *SkillsBrowser) View() string {
+	th := currentUIThemeTokens()
+	columns := b.Props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	if !b.loaded {
 		return i18n.T("skills.browser.loading", nil)
 	}
 	allRows := b.allRows()
 	rows := b.rows()
 	lines := []string{
-		i18n.T("skills.browser.title", map[string]any{"count": len(allRows)}),
-		"",
-		i18n.T("skills.browser.searchLabel", nil) + b.query + "_",
+		ScreenDim(i18n.T("skills.browser.searchLabel", nil)) +
+			uiStyle(b.query, th.TextPrimary, "", false, false, false, false, false) +
+			ScreenValue("_"),
 	}
 	if len(b.diagnostics) > 0 {
-		lines = append(lines, i18n.T("skills.browser.warnings", map[string]any{"count": len(b.diagnostics)}))
+		lines = append(lines, uiStyle(i18n.T("skills.browser.warnings", map[string]any{"count": len(b.diagnostics)}), th.StatusWarning, "", false, false, false, false, false))
 	}
 	lines = append(lines, "")
 	if len(b.skills) == 0 {
-		lines = append(lines, i18n.T("skills.none", nil))
+		lines = append(lines, uiStyle(i18n.T("skills.none", nil), th.TextSecondary, "", false, false, false, false, true))
 	}
 	if len(b.skills) > 0 && len(rows) == 0 {
-		lines = append(lines, i18n.T("plugins.browser.noMatches", nil))
+		lines = append(lines, uiStyle(i18n.T("plugins.browser.noMatches", nil), th.TextSecondary, "", false, false, false, false, true))
 	}
 	windowStart := maxInt(0, minInt(b.selected-(skillsMaxVisibleRows-1), len(rows)-skillsMaxVisibleRows))
 	visible := rows
@@ -190,16 +196,24 @@ func (b *SkillsBrowser) View() string {
 		if !row.Enabled {
 			line += " [" + i18n.T("plugin.stateDisabled", nil) + "]"
 		}
-		lines = append(lines, line, "      "+row.Path)
+		color := th.TextPrimary
+		if isSelected {
+			color = th.Accent
+		}
+		lines = append(lines, uiStyle(line, color, "", isSelected, false, false, false, false), uiStyle("      "+row.Path, th.TextSecondary, "", false, false, false, false, true))
 	}
 	lines = append(lines, "")
+	if b.status != nil {
+		lines = append(lines, uiStyle(b.status.Message, th.StatusSuccess, "", false, false, false, false, false))
+	}
 	hints := i18n.T("skills.browser.hints", nil)
 	if len(rows) > 0 {
 		hints = hints + " (" + itoa(minInt(b.selected+1, len(rows))) + "/" + itoa(len(rows)) + ")"
 	}
-	lines = append(lines, hints)
-	if b.status != nil {
-		lines = append(lines, b.status.Message)
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("skills.browser.title", map[string]any{"count": len(allRows)}),
+		Body:    lines,
+		Footer:  hints,
+		Columns: columns,
+	}), "\n")
 }

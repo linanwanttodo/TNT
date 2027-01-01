@@ -172,13 +172,20 @@ func (s *SessionSelector) displaySessions() ([]session.ExtendedSessionMetadata, 
 	return s.Props.Sessions[scrollOffset:end], scrollOffset
 }
 
-// View 渲染会话选择器文本。
+// View 渲染会话选择器文本（全屏圆角框 + 主题配色）。
 func (s *SessionSelector) View() string {
+	th := currentUIThemeTokens()
+	columns := s.Props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	if len(s.Props.Sessions) == 0 {
-		return strings.Join([]string{
-			i18n.T("session.empty", nil),
-			i18n.T("session.pressEsc", nil),
-		}, "\n")
+		return strings.Join(RenderScreenShell(ScreenShellProps{
+			Title:   i18n.T("session.recent", nil),
+			Body:    []string{ScreenDim(i18n.T("session.empty", nil))},
+			Footer:  i18n.T("session.pressEsc", nil),
+			Columns: columns,
+		}), "\n")
 	}
 	displaySessions, scrollOffset := s.displaySessions()
 	title := s.Props.Title
@@ -189,15 +196,17 @@ func (s *SessionSelector) View() string {
 	if len(s.Props.Sessions) > len(displaySessions) {
 		header += " (" + itoa(s.selectedIndex+1) + "/" + itoa(len(s.Props.Sessions)) + ")"
 	}
-	lines := []string{header, i18n.T("session.navigate", nil), ""}
+	lines := []string{}
 	now := s.now()
 	for index, item := range displaySessions {
 		globalIndex := index + scrollOffset
 		indicator := "  "
+		titleColor := th.TextPrimary
 		if globalIndex == s.selectedIndex {
 			indicator = "> "
+			titleColor = th.Accent
 		}
-		lines = append(lines, indicator+formatSessionMessage(item.Title))
+		lines = append(lines, uiStyle(indicator+formatSessionMessage(item.Title), titleColor, "", globalIndex == s.selectedIndex, false, false, false, false))
 		dateText := ""
 		if created, ok := parseSessionDate(item.DateCreated); ok {
 			dateText = formatTimestamp(created, now)
@@ -206,27 +215,34 @@ func (s *SessionSelector) View() string {
 		if item.IsRemote {
 			location = i18n.T("session.remote", nil)
 		}
-		lines = append(lines, "  "+dateText+" "+location)
+		lines = append(lines, uiStyle("  "+dateText+" "+location, th.TextSecondary, "", false, false, false, false, false))
 		if index < len(displaySessions)-1 {
 			lines = append(lines, " ")
 		}
 	}
 
-	showPreview := s.Props.Columns > 100
+	showPreview := columns > 100
 	if showPreview {
-		lines = append(lines, strings.Repeat("─", s.Props.Columns))
+		lines = append(lines, uiStyle(strings.Repeat("─", frameInnerWidth(columns)), th.TextSubtle, "", false, false, false, false, false))
 		if s.preview != nil {
-			lines = append(lines, s.preview.View())
+			for _, line := range strings.Split(s.preview.View(), "\n") {
+				lines = append(lines, uiStyle(line, th.TextPrimary, "", false, false, false, false, false))
+			}
 		} else {
-			lines = append(lines, i18n.T("session.preview", nil))
+			lines = append(lines, uiStyle(i18n.T("session.preview", nil), th.TextSecondary, "", false, false, false, false, false))
 			if s.selectedIndex < len(s.Props.Sessions) && s.Props.Sessions[s.selectedIndex].IsRemote {
-				lines = append(lines, i18n.T("session.remotePreviewUnavailable", nil))
+				lines = append(lines, uiStyle(i18n.T("session.remotePreviewUnavailable", nil), th.TextSecondary, "", false, false, false, false, false))
 			} else {
-				lines = append(lines, i18n.T("session.loadingPreview", nil))
+				lines = append(lines, uiStyle(i18n.T("session.loadingPreview", nil), th.TextSecondary, "", false, false, false, false, false))
 			}
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   header,
+		Body:    lines,
+		Footer:  i18n.T("session.navigate", nil),
+		Columns: columns,
+	}), "\n")
 }
 
 func itoa(value int) string {

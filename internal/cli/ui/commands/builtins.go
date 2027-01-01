@@ -45,6 +45,9 @@ var cliOnlySlashCommands = []BuiltinCommandSpec{
 			{Name: "restore", Description: i18n.T("checkpoint.sub.restore", nil)},
 		},
 	},
+	{Name: "status", DescriptionKey: "cmd.status"},
+	{Name: "doctor", DescriptionKey: "cmd.doctor"},
+	{Name: "goals", DescriptionKey: "cmd.goals"},
 }
 
 // BuiltinSlashCommands 是 CLI 内置命令规格表（TS 名 BUILTIN_SLASH_COMMANDS）。

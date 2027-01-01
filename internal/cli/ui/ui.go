@@ -136,7 +136,7 @@ var (
 	setDetectedTerminalIsDarkFn  = func(value bool) { theme.SetDetectedTerminalIsDark(&value) }
 	detectCapabilitiesFn         = func() error { return uiutils.TerminalCapabilityManager.DetectCapabilities() }
 	areAmbiguousCharactersWideFn = func() bool { return uiutils.TerminalCapabilityManager.AreAmbiguousCharactersWide() }
-	setAmbiguousCharactersWideFn = func(bool) {}
+	setAmbiguousCharactersWideFn = uiutils.SetAmbiguousCharactersWide
 	alternateScreenEnabledFn     = func() bool { return uiutils.AlternateScreenEnabled() }
 	enterAlternateScreenFn       = uiutils.EnterAlternateScreen
 	leaveAlternateScreenFn       = uiutils.LeaveAlternateScreen

@@ -63,6 +63,7 @@ func (m *skillsNavModel) HandleKey(input string, key lo18Key) {
 func newSkillsNavModel(props screens.ScreenProps) navScreenModel {
 	return &skillsNavModel{browser: NewSkillsBrowser(SkillsBrowserProps{
 		OnCancel: props.CloseCurrentScreen,
+		Columns:  props.Columns,
 		OnRun: func(input string) {
 			if props.CloseCurrentScreen != nil {
 				props.CloseCurrentScreen()
@@ -79,11 +80,12 @@ func newSkillsNavModel(props screens.ScreenProps) navScreenModel {
 type updateNavModel struct {
 	selector *UpdateSelector
 	selected int
+	columns  int
 }
 
 func (m *updateNavModel) Render() string {
 	th := tuiTheme()
-	rows := []string{tuiStyle(m.selector.Title(), th.Accent, true, false, false)}
+	rows := []string{}
 	if err := m.selector.Error(); err != "" {
 		rows = append(rows, tuiStyle(err, th.Status.Error, false, false, false))
 	}
@@ -101,8 +103,16 @@ func (m *updateNavModel) Render() string {
 		}
 		rows = append(rows, tuiStyle(pointer+option.Name, color, index == m.selected, false, false))
 	}
-	rows = append(rows, tuiStyle(i18n.T("selector.navigateHint", nil), th.Text.Secondary, false, false, false))
-	return strings.Join(rows, "\n")
+	columns := m.columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   m.selector.Title(),
+		Body:    rows,
+		Footer:  i18n.T("selector.navigateHint", nil),
+		Columns: columns,
+	}), "\n")
 }
 
 func (m *updateNavModel) HandleKey(input string, key lo18Key) {
@@ -132,7 +142,7 @@ func (m *updateNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newUpdateNavModel(props screens.ScreenProps) navScreenModel {
-	return &updateNavModel{selector: NewUpdateSelector(UpdateSelectorOptions{OnCancel: props.CloseCurrentScreen})}
+	return &updateNavModel{selector: NewUpdateSelector(UpdateSelectorOptions{OnCancel: props.CloseCurrentScreen}), columns: props.Columns}
 }
 
 // ---- Ctrl+P 命令面板 ----
@@ -165,16 +175,21 @@ func newPaletteNavModel(props screens.ScreenProps) navScreenModel {
 			}
 		},
 		OnCancel: props.CloseCurrentScreen,
+		Columns:  props.Columns,
 	})}
 }
 
 // ---- /export 与 /subagents（会话选择器的两个变体） ----
 
 func newExportNavModel(props screens.ScreenProps) navScreenModel {
+	columns := props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	selector := NewSessionSelector(SessionSelectorProps{
 		Sessions: session.ListSessions(0),
-		Columns:  100,
-		Rows:     30,
+		Columns:  columns,
+		Rows:     CurrentTerminalSize().Rows,
 		OnSelect: func(sessionID string) {
 			if props.CloseCurrentScreen != nil {
 				props.CloseCurrentScreen()
@@ -190,10 +205,14 @@ func newExportNavModel(props screens.ScreenProps) navScreenModel {
 
 func newSubagentsNavModel(props screens.ScreenProps) navScreenModel {
 	sessions := session.ListSubagentSessions(session.GetCurrentSessionID())
+	columns := props.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	selector := NewSessionSelector(SessionSelectorProps{
 		Sessions: sessions,
-		Columns:  100,
-		Rows:     30,
+		Columns:  columns,
+		Rows:     CurrentTerminalSize().Rows,
 		Title:    i18n.T("subagent.selectorTitle", nil),
 		OnSelect: func(sessionID string) {
 			if props.SelectSession != nil {
@@ -222,7 +241,7 @@ func (m *jobsNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newJobsNavModel(props screens.ScreenProps) navScreenModel {
-	return &jobsNavModel{model: NewJobsSelectorModel(JobsSelectorOptions{OnCancel: props.CloseCurrentScreen})}
+	return &jobsNavModel{model: NewJobsSelectorModel(JobsSelectorOptions{OnCancel: props.CloseCurrentScreen, Columns: props.Columns})}
 }
 
 // ---- /tasks 任务板 ----
@@ -238,23 +257,35 @@ func (m *taskBoardNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newTaskBoardNavModel(props screens.ScreenProps) navScreenModel {
-	return &taskBoardNavModel{selector: NewTaskBoardSelector(TaskBoardSelectorProps{OnCancel: props.CloseCurrentScreen})}
+	return &taskBoardNavModel{selector: NewTaskBoardSelector(TaskBoardSelectorProps{OnCancel: props.CloseCurrentScreen, Columns: props.Columns})}
 }
 
 // ---- 团队任务 ----
 
 type teamTasksNavModel struct {
 	selector *TeamTasksSelector
+	columns  int
 }
 
-func (m *teamTasksNavModel) Render() string { return strings.Join(m.selector.Lines(), "\n") }
+func (m *teamTasksNavModel) Render() string {
+	columns := m.columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   "Team Tasks",
+		Body:    m.selector.Lines(),
+		Footer:  i18n.T("session.pressEsc", nil),
+		Columns: columns,
+	}), "\n")
+}
 
 func (m *teamTasksNavModel) HandleKey(input string, key lo18Key) {
 	m.selector.HandleKey(input, navInputKey(input, key))
 }
 
 func newTeamTasksNavModel(props screens.ScreenProps) navScreenModel {
-	return &teamTasksNavModel{selector: NewTeamTasksSelector(TeamTasksSelectorOptions{OnCancel: props.CloseCurrentScreen})}
+	return &teamTasksNavModel{selector: NewTeamTasksSelector(TeamTasksSelectorOptions{OnCancel: props.CloseCurrentScreen}), columns: props.Columns}
 }
 
 // ---- 差异查看 ----

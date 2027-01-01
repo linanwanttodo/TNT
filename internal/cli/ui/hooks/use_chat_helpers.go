@@ -64,6 +64,7 @@ type ProcessSlashCommandResultOptions struct {
 	OnShowJobsSelector      func()
 	OnShowTaskBoard         func()
 	OnShowExportSelector    func()
+	OnShowReport            func(title, body string)
 	OnClear                 func()
 }
 
@@ -84,6 +85,12 @@ func ProcessSlashCommandResult(options ProcessSlashCommandResultOptions) *string
 
 	if result.Exit {
 		go coreutils.GracefulExit(0)
+	}
+
+	// 文本报告（/status、/doctor、/cost、/agents）在共享屏幕外壳里展示，不进对话历史。
+	if result.OpenReport && options.OnShowReport != nil {
+		options.OnShowReport(result.ReportTitle, result.Output)
+		return nil
 	}
 
 	// 仅屏幕输出：写进聊天历史会把带 token 的 URL 持久化进会话文件，

@@ -606,8 +606,6 @@ func (b *PluginsBrowser) View() string {
 		lines = append(lines, text)
 		lineHits = append(lineHits, hit)
 	}
-	addLine(tuiStyle("Plugins", th.Accent, true, false, false), pluginsHit{})
-	addLine(tuiStyle("Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel", th.Text.Secondary, false, false, false), pluginsHit{})
 	tabParts := make([]string, 0, len(BrowserTabs))
 	b.tabRanges = make([]pluginsTabRange, 0, len(BrowserTabs))
 	column := 0
@@ -715,9 +713,8 @@ func (b *PluginsBrowser) View() string {
 		addLine(tuiStyle(b.actions.Status.Message, statusColor, false, false, false), pluginsHit{})
 	}
 	columns := b.frameColumns()
-	addLine(tuiStyle(itoa(len(snapshot.All))+" installed", th.Text.Secondary, false, false, false), pluginsHit{})
-	addLine(tuiStyle(strings.Repeat("─", frameInnerWidth(columns)), th.Accent, false, false, false), pluginsHit{})
-	frame, meta := renderScreenFrameRows(lines, nil, columns)
+	footer := i18n.T("plugins.browser.hints", nil) + " · " + itoa(len(snapshot.All)) + " installed"
+	frame, meta := renderScreenShellRows(ScreenShellProps{Title: "Plugins", Body: lines, Footer: footer, Columns: columns})
 	b.contentLeft = frameContentLeft(columns)
 	b.hits = map[int]pluginsHit{}
 	for rowIndex, childIndex := range meta {

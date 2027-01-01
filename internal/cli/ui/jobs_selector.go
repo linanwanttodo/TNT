@@ -29,6 +29,7 @@ type JobsSelectorOptions struct {
 	OnCancel func()
 	Service  JobsSource
 	Now      func() time.Time
+	Columns  int
 }
 
 type jobsSelectorTickMsg struct{}
@@ -176,24 +177,24 @@ func jobsFormatDuration(job coreservices.BackgroundJob, now time.Time) string {
 func (m *JobsSelectorModel) View() tea.View { return tea.NewView(m.render()) }
 
 func (m *JobsSelectorModel) render() string {
-	theme := uiDefaultTheme
+	theme := currentUIThemeTokens()
+	columns := m.opts.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
 	if len(m.jobs) == 0 {
-		return strings.Join([]string{
-			uiStyle(i18n.T("jobs.title", nil), theme.Accent, "", true, false, false, false, false),
-			"",
-			uiStyle(i18n.T("jobs.none", nil), theme.TextSecondary, "", false, false, false, false, false),
-			"",
-			uiStyle(i18n.T("jobs.backHint", nil), theme.TextSecondary, "", false, false, false, false, false),
-		}, "\n")
+		return strings.Join(RenderScreenShell(ScreenShellProps{
+			Title:   i18n.T("jobs.title", nil),
+			Body:    []string{ScreenDim(i18n.T("jobs.none", nil))},
+			Footer:  i18n.T("jobs.backHint", nil),
+			Columns: columns,
+		}), "\n")
 	}
 	if m.viewMode == "detail" && m.selectedJob != nil {
 		job := m.selectedJob
 		truncated := util.TruncateOutputFromStart(job.Output, util.TruncationLimits{MaxLines: 10, MaxChars: 2000})
 		lastOutput := truncated.Output
 		lines := []string{
-			uiStyle(i18n.T("jobs.detailTitle", nil), theme.Accent, "", true, false, false, false, false),
-			uiStyle(i18n.T("jobs.listHint", nil), theme.TextSecondary, "", false, false, false, false, false),
-			"",
 			uiStyle(i18n.T("jobs.id", nil), theme.TextSecondary, "", false, false, false, false, false) + " " + uiStyle(job.ID, theme.BorderFocus, "", false, false, false, false, false),
 			uiStyle(i18n.T("jobs.status", nil), theme.TextSecondary, "", false, false, false, false, false) + " " + uiStyle(job.Status, jobsStatusColor(theme, job.Status), "", false, false, false, false, false),
 			uiStyle(i18n.T("jobs.duration", nil), theme.TextSecondary, "", false, false, false, false, false) + " " + jobsFormatDuration(*job, m.now()),
@@ -216,14 +217,15 @@ func (m *JobsSelectorModel) render() string {
 			lastOutput = i18n.T("jobs.noOutput", nil)
 		}
 		lines = append(lines, lastOutput)
-		return strings.Join(lines, "\n")
+		return strings.Join(RenderScreenShell(ScreenShellProps{
+			Title:   i18n.T("jobs.detailTitle", nil),
+			Body:    lines,
+			Footer:  i18n.T("jobs.listHint", nil),
+			Columns: columns,
+		}), "\n")
 	}
 
-	lines := []string{
-		uiStyle(i18n.T("jobs.titleWithCount", map[string]any{"count": len(m.jobs)}), theme.Accent, "", true, false, false, false, false),
-		uiStyle(i18n.T("jobs.listNavHint", nil), theme.TextSecondary, "", false, false, false, false, false),
-		"",
-	}
+	lines := []string{}
 	selected := uiSelected()
 	for index, job := range m.jobs {
 		isSelected := index == m.selectedIndex
@@ -245,5 +247,10 @@ func (m *JobsSelectorModel) render() string {
 				uiStyle("("+jobsFormatDuration(job, m.now())+")", theme.TextSecondary, "", false, false, false, false, false)+" "+
 				command)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   i18n.T("jobs.titleWithCount", map[string]any{"count": len(m.jobs)}),
+		Body:    lines,
+		Footer:  i18n.T("jobs.listNavHint", nil),
+		Columns: columns,
+	}), "\n")
 }

@@ -220,12 +220,10 @@ func (m *DiffViewerModel) render() string {
 
 	output := make([]string, 0, 32)
 	title := i18n.T("diff.title", map[string]any{"file": file, "added": added, "removed": removed})
-	titleLine := uiStyle(title, theme.Accent, "", true, false, false, false, false)
 	if len(hunks) > 0 {
 		hunkText := i18n.T("diff.hunk", map[string]any{"current": currentHunk, "total": len(hunks)})
-		titleLine += "  " + uiStyle(hunkText, theme.TextSecondary, "", false, false, false, false, true)
+		title += "  " + hunkText
 	}
-	output = append(output, titleLine, "")
 
 	if strings.TrimSpace(m.diffContent) != "" {
 		body := RenderColoredDiff(m.diffContent, &ColoredDiffOptions{MaxLines: height, Offset: view.Offset, NoFooter: true})
@@ -236,17 +234,17 @@ func (m *DiffViewerModel) render() string {
 		output = append(output, uiStyle(i18n.T("diff.empty", nil), theme.TextSecondary, "", false, true, false, false, false))
 	}
 
-	output = append(output, "")
 	position := i18n.T("diff.position", map[string]any{
 		"start": view.Offset + 1,
 		"end":   view.End,
 		"total": len(displayable),
 	})
-	output = append(output,
-		uiStyle(position, theme.TextSecondary, "", false, false, false, false, true)+"  "+
-			uiStyle(i18n.T("diff.hint", nil), theme.TextSecondary, "", false, false, false, false, true),
-	)
-	return strings.Join(output, "\n")
+	return strings.Join(RenderScreenShell(ScreenShellProps{
+		Title:   title,
+		Body:    output,
+		Footer:  position + "  " + i18n.T("diff.hint", nil),
+		Columns: m.columns,
+	}), "\n")
 }
 
 // uiWrapANSI 按显示宽度折行，ANSI CSI 序列不计宽度且不拆分（等价 Ink 的自动换行）。

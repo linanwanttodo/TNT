@@ -401,6 +401,7 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 	}
 	var bridge *ui.ChatBridge
 	controller.OnChange = notify
+	ui.SubscribeSessionNotices(notify)
 	controller.Props.OnShowStatusMessage = func(message string) {
 		if bridge.ShowStatusMessage != nil {
 			bridge.ShowStatusMessage(message)
@@ -431,6 +432,12 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 	controller.Props.OnShowTaskBoard = func() { openScreen("taskBoard") }
 	controller.Props.OnShowUpdateSelector = func() { openScreen("update") }
 	controller.Props.OnShowExportSelector = func() { openScreen("export") }
+	controller.Props.OnShowReport = func(title, body string) {
+		if bridge.OpenReport != nil {
+			bridge.OpenReport(title, body)
+			notify()
+		}
+	}
 	controller.Props.OnShowDiff = func(diffContent string) {
 		if bridge != nil && bridge.ShowDiff != nil {
 			bridge.ShowDiff(diffContent)

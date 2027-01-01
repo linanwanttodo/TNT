@@ -267,7 +267,7 @@ func HandleHooks(args []string, depsArgs ...ManagementDeps) SlashCommandResult {
 func HandleAgents(_ []string, depsArgs ...ManagementDeps) SlashCommandResult {
 	deps := firstDeps(depsArgs)
 	cwd := CwdOf(deps)
-	lines := []string{i18n.T("agents.title", nil)}
+	lines := []string{}
 
 	for _, agent := range subagent.BUILT_IN_AGENTS {
 		enabled := subagent.IsSubagentEnabled(subagent.SubagentStateKey("builtin", agent.Name))
@@ -304,5 +304,5 @@ func HandleAgents(_ []string, depsArgs ...ManagementDeps) SlashCommandResult {
 			}))
 		}
 	}
-	return SlashCommandResult{Output: strings.Join(lines, "\n"), LocalOnly: true}
+	return SlashCommandResult{Output: strings.Join(lines, "\n"), OpenReport: true, ReportTitle: i18n.T("agents.title", nil)}
 }

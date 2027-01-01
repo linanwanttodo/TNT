@@ -4,6 +4,7 @@
 package ui
 
 import (
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"math"
 	"strings"
 	"testing"
@@ -114,5 +115,33 @@ func TestBrandBannerRightLinesShareLeftEdge(t *testing.T) {
 	}
 	if len(lines) < 4 {
 		t.Fatalf("expected 4 logo lines:\n%s", frame)
+	}
+}
+
+func TestBrandBannerRightLinesAlignUnderAmbiguousWide(t *testing.T) {
+	t191SetLocaleEn(t)
+	t.Setenv("NO_COLOR", "1")
+	uiutils.SetAmbiguousCharactersWide(true)
+	t.Cleanup(func() { uiutils.SetAmbiguousCharactersWide(false) })
+	model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
+	frame := RenderBrandBanner(BrandBannerProps{Version: "0.0.1", Columns: 120, Model: model})
+	lines := strings.Split(ansi.Strip(frame), "\n")
+	displayColumn := func(needle string) int {
+		for _, line := range lines {
+			idx := strings.Index(line, needle)
+			if idx >= 0 {
+				return uiutils.GetCachedStringWidth(line[:idx])
+			}
+		}
+		return -1
+	}
+	version := displayColumn("TNT CLI v0.0.1")
+	modelCol := displayColumn("deepseek-flash · default")
+	help := displayColumn("Send /help for help information.")
+	if version < 0 || modelCol < 0 || help < 0 {
+		t.Fatalf("missing banner lines:\n%s", frame)
+	}
+	if version != modelCol || modelCol != help {
+		t.Fatalf("ambiguous-wide columns differ: version=%d model=%d help=%d\n%s", version, modelCol, help, frame)
 	}
 }

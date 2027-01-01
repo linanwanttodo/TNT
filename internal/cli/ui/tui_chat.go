@@ -161,13 +161,16 @@ type TUIChat struct {
 	lastRendered bool
 
 	// 对话记录的拖选选区（坐标是含横幅的内容行与码点列）。
-	transcriptSelection *selection.ComposerSelectionRange
-	transcriptPress     *selection.VisualPoint
-	transcriptDragging  bool
-	transcriptPlain     []string // 上次渲染的内容纯文本行，供选区与复制使用
-	transcriptStart     int
-	transcriptWindowTop int
-	transcriptWindowLen int
+	transcriptSelection  *selection.ComposerSelectionRange
+	transcriptPress      *selection.VisualPoint
+	transcriptDragging   bool
+	transcriptClickAt    time.Time
+	transcriptClickPoint selection.VisualPoint
+	transcriptClickCount int      // 连续点击同一点：2 次选词、3 次选行
+	transcriptPlain      []string // 上次渲染的内容纯文本行，供选区与复制使用
+	transcriptStart      int
+	transcriptWindowTop  int
+	transcriptWindowLen  int
 
 	// transcriptCache 缓存对话区的虚拟条目；输入/历史/主题/折叠状态不变时直接复用。
 	transcriptItems       []VirtualItem
@@ -200,8 +203,6 @@ type TUIChat struct {
 	paletteItemCount  int
 	paletteTarget     string // "slash" | "file"
 	paletteRowItems   []int  // 建议面板每行对应的候选下标（-1 表示非候选行）
-	lastClickTime     time.Time
-	lastClickPoint    selection.VisualPoint
 	wheelLastAt       time.Time
 	wheelLastDir      int
 	wheelAverageGapMs float64
@@ -523,6 +524,11 @@ func (c *TUIChat) transcriptHash() uint64 {
 			writeToolState(state)
 		}
 	}
+	for _, notice := range GetSessionNotices() {
+		writeUint(uint64(notice.ID))
+		writeStr(notice.Text)
+		writeUint(uint64(notice.HistoryLength))
+	}
 	return h.Sum64()
 }
 
@@ -562,7 +568,13 @@ func (c *TUIChat) historyItems() []VirtualItem {
 	if c.transcriptItemsValid && c.transcriptCacheHash == hash && c.transcriptCacheTheme == th && c.transcriptCacheLocale == locale {
 		return c.transcriptItems
 	}
-	items := make([]VirtualItem, 0, len(c.ChatHistory)+3)
+	items := make([]VirtualItem, 0, len(c.ChatHistory)+len(GetSessionNotices())+3)
+	type renderedHistory struct {
+		index int
+		lines []tuiTranscriptLine
+		key   string
+	}
+	rendered := make([]renderedHistory, 0, len(c.ChatHistory))
 	for index, item := range c.ChatHistory {
 		if item.Hidden {
 			continue
@@ -579,7 +591,32 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		if len(lines) == 0 {
 			continue
 		}
-		items = append(items, virtualItemFor("h:"+itoa(index), lines))
+		rendered = append(rendered, renderedHistory{index: index, lines: lines, key: "h:" + itoa(index)})
+	}
+	visibleCount := 0
+	for _, item := range c.ChatHistory {
+		if item.Hidden {
+			continue
+		}
+		if item.Message.Role == "system" && strings.TrimSpace(messageContentString(item.Message.Content)) == "" {
+			continue
+		}
+		visibleCount++
+	}
+	buckets := NoticesByHistoryIndex(GetSessionNotices(), visibleCount)
+	appendNotices := func(anchor int) {
+		for _, notice := range buckets[anchor] {
+			lines := make([]tuiTranscriptLine, 0, 2)
+			for _, part := range strings.Split(uiutils.SanitizeTerminalText(notice.Text), "\n") {
+				lines = append(lines, tuiTranscriptLine{text: tuiStyle(part, th.Text.Secondary, false, false, false)})
+			}
+			items = append(items, virtualItemFor("notice:"+itoa(notice.ID), lines))
+		}
+	}
+	appendNotices(0)
+	for visibleIndex, entry := range rendered {
+		items = append(items, virtualItemFor(entry.key, entry.lines))
+		appendNotices(visibleIndex + 1)
 	}
 	if c.StreamingReasoning != "" {
 		if lines := c.reasoningLines("streaming", c.StreamingReasoning, true); len(lines) > 0 {
@@ -2099,7 +2136,7 @@ func (c *TUIChat) copyComposerSelection() {
 	}
 	lines := selection.CountCopiedLines(selected)
 	c.composerSelection = nil
-	outcome, err := cliutils.CopyText(selected, cliutils.CopyOptions{})
+	outcome, err := tuiCopyText(selected, cliutils.CopyOptions{})
 	if err != nil {
 		c.SetStatusMessage(i18n.T("selection.copyFailed", nil))
 		return
@@ -2151,6 +2188,7 @@ func (c *TUIChat) HandleTranscriptMouse(screenRow, col int, kind string) bool {
 		press := point
 		c.transcriptPress = &press
 		c.transcriptDragging = false
+		c.applyTranscriptClickSelection(row, point)
 		return true
 	case "drag":
 		if c.transcriptPress == nil {
@@ -2169,7 +2207,7 @@ func (c *TUIChat) HandleTranscriptMouse(screenRow, col int, kind string) bool {
 		dragged := c.transcriptDragging
 		c.transcriptPress = nil
 		c.transcriptDragging = false
-		if !dragged {
+		if !dragged && !c.hasTranscriptSelection() {
 			c.ClickRow(screenRow + 1)
 			return true
 		}
@@ -2183,6 +2221,34 @@ func (c *TUIChat) HandleTranscriptMouse(screenRow, col int, kind string) bool {
 
 func (c *TUIChat) hasTranscriptSelection() bool {
 	return c.transcriptSelection != nil && !selection.IsCollapsedSelection(*c.transcriptSelection)
+}
+
+// applyTranscriptClickSelection 把连续点击同一点变成选词（第 2 次）或选行（第 3 次）。
+func (c *TUIChat) applyTranscriptClickSelection(row int, point selection.VisualPoint) {
+	now := c.now()
+	if !c.transcriptClickAt.IsZero() && now.Sub(c.transcriptClickAt) <= 400*time.Millisecond && c.transcriptClickPoint == point {
+		c.transcriptClickCount++
+	} else {
+		c.transcriptClickCount = 1
+	}
+	c.transcriptClickAt = now
+	c.transcriptClickPoint = point
+	if c.transcriptClickCount < 2 || row < 0 || row >= len(c.transcriptPlain) {
+		return
+	}
+	line := c.transcriptPlain[row]
+	start, end := 0, len([]rune(line))
+	if c.transcriptClickCount == 2 {
+		word := selection.WordRangeInLine(line, point.Col)
+		start, end = word.Start, word.End
+	}
+	if end <= start {
+		return
+	}
+	c.transcriptSelection = &selection.ComposerSelectionRange{
+		Anchor: selection.VisualPoint{Row: point.Row, Col: start},
+		Focus:  selection.VisualPoint{Row: point.Row, Col: end},
+	}
 }
 
 // selectedTranscriptText 按选区提取对话纯文本；每行是独立逻辑行。
@@ -2382,10 +2448,18 @@ func (c *TUIChat) runContextMenuAction(action ContextMenuAction) {
 	c.CloseContextMenu()
 }
 
-// HandleRightClick 处理右键按下：菜单开启时打开 ContextMenu，关闭时保持复制/粘贴。
+// HandleRightClick 处理右键按下：有选区时直接复制选区，没有选区才打开菜单或回退到终端粘贴。
 func (c *TUIChat) HandleRightClick(row, col int) bool {
-	_, _, onComposer := c.composerPointAt(row, col)
+	if c.hasComposerSelection() {
+		c.copyComposerSelection()
+		return true
+	}
+	if c.hasTranscriptSelection() {
+		c.copyTranscriptSelection(true)
+		return true
+	}
 	if ContextMenuEnabled(nil) {
+		_, _, onComposer := c.composerPointAt(row, col)
 		target := selection.ContextMenuTargetTranscript
 		if onComposer {
 			target = selection.ContextMenuTargetComposer
@@ -2393,13 +2467,7 @@ func (c *TUIChat) HandleRightClick(row, col int) bool {
 		c.OpenContextMenu(target, row, col)
 		return true
 	}
-	if onComposer && c.hasComposerSelection() {
-		c.copyComposerSelection()
-	} else if !onComposer && c.hasTranscriptSelection() {
-		c.copyTranscriptSelection()
-	} else {
-		c.handlePasteClipboard()
-	}
+	c.handlePasteClipboard()
 	return true
 }
 

@@ -106,6 +106,21 @@ func builtinSlashCommands() []SlashCommandUIItem {
 		}
 		items = append(items, item)
 	}
+	// 终端专有命令：共享注册表不列出，但 CLI 自己的处理器支持它们。
+	items = append(items,
+		SlashCommandUIItem{
+			Name:        "checkpoint",
+			Description: i18n.T("cmd.checkpoint", nil),
+			Category:    "system",
+			Subcommands: []SlashCommandUIItem{
+				{Name: "list", Description: i18n.T("checkpoint.sub.list", nil), Category: "system"},
+				{Name: "restore", Description: i18n.T("checkpoint.sub.restore", nil), Category: "system"},
+			},
+		},
+		SlashCommandUIItem{Name: "status", Description: i18n.T("cmd.status", nil), Category: "system"},
+		SlashCommandUIItem{Name: "doctor", Description: i18n.T("cmd.doctor", nil), Category: "system"},
+		SlashCommandUIItem{Name: "goals", Description: i18n.T("cmd.goals", nil), Category: "system"},
+	)
 	return items
 }
 

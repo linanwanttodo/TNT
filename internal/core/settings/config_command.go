@@ -40,6 +40,11 @@ var COMMON_SETTING_FIELDS = []CommonSettingField{
 		Type: "enum", Options: []string{"zh-CN", "en"},
 	},
 	{
+		Key: "ui.theme", Label: "Theme", LabelZh: "主题",
+		Type: "enum", Options: []string{"auto", "dark", "light", "dark-colorblind", "light-colorblind", "dark-ansi", "light-ansi"},
+		DefaultValue: "auto", HasDefault: true,
+	},
+	{
 		Key: "reasoningEffort", Label: "Reasoning effort", LabelZh: "推理强度",
 		Type: "enum", Options: []string{"off", "low", "medium", "high", "xhigh", "max"},
 	},
@@ -69,6 +74,10 @@ var COMMON_SETTING_FIELDS = []CommonSettingField{
 	{
 		Key: "autocomplete.enabled", Label: "Autocomplete", LabelZh: "自动补全",
 		Type: "boolean", DefaultValue: true, HasDefault: true,
+	},
+	{
+		Key: "autocomplete.timeout", Label: "Autocomplete timeout (ms)", LabelZh: "自动补全超时（毫秒）",
+		Type: "number",
 	},
 	{
 		Key: "telemetry.enabled", Label: "Telemetry", LabelZh: "遥测",

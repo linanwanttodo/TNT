@@ -46,6 +46,8 @@ type SlashCommandResult struct {
 	OpenThemeSelector     bool   `json:"openThemeSelector,omitempty"`
 	OpenConfigSelector    bool   `json:"openConfigSelector,omitempty"`
 	Compact               bool   `json:"compact,omitempty"`
+	OpenReport            bool   `json:"openReport,omitempty"`
+	ReportTitle           string `json:"reportTitle,omitempty"`
 }
 
 // CommandHandler 是进程内斜杠命令处理器的签名（对应 TS CommandHandler）。
@@ -224,6 +226,15 @@ func CreateCommandHandlers() map[string]CommandHandler {
 		},
 		"agents": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleAgents(args)
+		},
+		"status": func([]string, sdk.AssistantConfig) SlashCommandResult {
+			return HandleStatus()
+		},
+		"doctor": func([]string, sdk.AssistantConfig) SlashCommandResult {
+			return HandleDoctor()
+		},
+		"goals": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
+			return HandleGoals(args)
 		},
 	}
 }
