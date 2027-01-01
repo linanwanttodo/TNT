@@ -918,6 +918,8 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 
 	// 会话提示在前，用户输入最后；未组装文本留给转录展示。
 	userText := message
+	// 输入框里选的 skill:<名称> 上下文在发送时展开成技能调用指令。
+	message = cliutils.ExpandSkillContexts(message)
 	notes := []string{}
 	if note := hooks.TakeSessionStartContext(); note != "" {
 		notes = append(notes, note)

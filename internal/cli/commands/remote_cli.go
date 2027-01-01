@@ -13,11 +13,25 @@ import (
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
+// indexOfPairFlag 返回 `--pair` 的位置，用于把命令转给二维码配对流程。
+func indexOfPairFlag(args []string) int {
+	for i, arg := range args {
+		if arg == "--pair" {
+			return i
+		}
+	}
+	return -1
+}
+
 // StartRemoteTUIChatHook 由 internal/cli/wire 注入 ui.StartRemoteTUIChat。
 var StartRemoteTUIChatHook func(url string, prompt string, token string) error
 
-// RunRemoteCommand 解析 `remote <url> [prompt] [--token <token>]` 并启动远程 TUI。
+// RunRemoteCommand 解析 `remote <url> [prompt] [--token <token>]` 并启动远程 TUI；
+// 带 `--pair` 时改为进入登录后的二维码配对流程（等价于 `tnt --remote`）。
 func RunRemoteCommand(args []string) int {
+	if index := indexOfPairFlag(args); index >= 0 {
+		return RunRemotePair(append(append([]string{}, args[:index]...), args[index+1:]...))
+	}
 	positional := make([]string, 0, 2)
 	token := ""
 	for i := 0; i < len(args); i++ {

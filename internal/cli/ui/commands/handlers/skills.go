@@ -130,10 +130,11 @@ func HandleSkills(args []string) SlashCommandResult {
 		return SlashCommandResult{Exit: false, Output: cmdRed(i18n.T("skills.unknown", map[string]any{"name": requested}))}
 	}
 
+	hint := cmdGray(i18n.T("skills.typeToUse", nil))
 	if len(skills) == 0 {
-		out := []string{cmdYellow(i18n.T("skills.none", nil))}
+		out := []string{cmdYellow(i18n.T("skills.none", nil)), hint}
 		out = append(out, warnings...)
-		return SlashCommandResult{Exit: false, OpenSkillsBrowser: true, Output: strings.Join(out, "\n")}
+		return SlashCommandResult{Exit: false, Output: strings.Join(out, "\n")}
 	}
 
 	header := cmdBold(i18n.T("skills.header", nil))
@@ -143,8 +144,9 @@ func HandleSkills(args []string) SlashCommandResult {
 	}
 	out := []string{header, ""}
 	out = append(out, lines...)
+	out = append(out, "", hint)
 	out = append(out, warnings...)
-	return SlashCommandResult{Exit: false, OpenSkillsBrowser: true, Output: strings.Join(out, "\n")}
+	return SlashCommandResult{Exit: false, Output: strings.Join(out, "\n")}
 }
 
 // HandleImportSkill 处理 /import-skill <url-or-name>。

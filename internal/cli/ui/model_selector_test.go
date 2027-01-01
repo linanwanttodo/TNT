@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -62,7 +63,7 @@ func TestTNT250ModelSelector(t *testing.T) {
 		}
 	})
 
-	t.Run("keeps Add model reachable when models are already configured", func(t *testing.T) {
+	t.Run("keeps Add model as the last tab when models are already configured", func(t *testing.T) {
 		provider := &tnt250FakeModelProvider{
 			models: []coreservices.ChatModelInfo{
 				{Provider: "openai", Name: "gpt-4.1", Index: 0},
@@ -78,18 +79,20 @@ func TestTNT250ModelSelector(t *testing.T) {
 			OnCancel: func() {},
 		})
 		frame := model.View().Content
-		if !strings.Contains(frame, "Add a model") || !strings.Contains(frame, "gpt-4.1") {
+		if !strings.Contains(frame, "+ Add model") || !strings.Contains(frame, "gpt-4.1") {
 			t.Fatalf("frame:\n%s", frame)
 		}
-		if strings.Index(frame, "Add a model") >= strings.Index(frame, "gpt-4.1") {
-			t.Fatalf("Add a model should be above gpt-4.1:\n%s", frame)
+		if strings.Index(frame, "+ Add model") < strings.Index(frame, "anthropic") {
+			t.Fatalf("Add model tab should be last:\n%s", frame)
 		}
 		if !strings.Contains(frame, "> gpt-4.1") {
 			t.Fatalf("frame:\n%s", frame)
 		}
-		model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		for i := 0; i < 3; i++ {
+			model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+		}
 		if !strings.Contains(model.View().Content, "> Add a model") {
-			t.Fatalf("after up frame:\n%s", model.View().Content)
+			t.Fatalf("after tab frame:\n%s", model.View().Content)
 		}
 		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if added != 1 {
@@ -123,7 +126,7 @@ func TestModelSelectorKimiLayoutAndActions(t *testing.T) {
 		OnCancel: func() {},
 	})
 	frame := model.View().Content
-	for _, want := range []string{"Select a model", "(type to search)", "Tab toggle provider", "All", "openai", "anthropic", "←current"} {
+	for _, want := range []string{"Select a model", "(type to search)", "Tab toggle provider", "All", "openai", "anthropic", "+ Add model", "←current"} {
 		if !strings.Contains(frame, want) {
 			t.Fatalf("model frame missing %q:\n%s", want, frame)
 		}
@@ -144,6 +147,10 @@ func TestModelSelectorKimiLayoutAndActions(t *testing.T) {
 		t.Fatalf("provider tab should hide other providers:\n%s", model.View().Content)
 	}
 	model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if model.activeTab != 3 || !strings.Contains(model.View().Content, "+ Add model") {
+		t.Fatalf("active tab = %d, want add tab (3):\n%s", model.activeTab, model.View().Content)
+	}
+	model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if model.activeTab != 0 {
 		t.Fatalf("active tab = %d, want 0", model.activeTab)
 	}
@@ -156,5 +163,66 @@ func TestModelSelectorKimiLayoutAndActions(t *testing.T) {
 	model.Update(tea.KeyPressMsg{Code: 's', Text: "s", Mod: tea.ModAlt})
 	if len(sessionPicked) != 1 || sessionPicked[0].Index != 1 || len(picked) != 0 {
 		t.Fatalf("session-only select got session=%v persistent=%v", sessionPicked, picked)
+	}
+}
+
+func TestModelSelectorFixedSearchBoxWidth(t *testing.T) {
+	previous := i18n.GetLocale()
+	i18n.SetLocale(i18n.LocaleEn)
+	t.Cleanup(func() { i18n.SetLocale(previous) })
+
+	model := NewModelSelectorModel(ModelSelectorOptions{
+		Provider: &tnt250FakeModelProvider{
+			models: []coreservices.ChatModelInfo{
+				{Provider: "openai", Name: "gpt-4.1", Index: 0},
+				{Provider: "openai", Name: "a-very-long-model-name-that-should-not-grow-the-input-box", Index: 1},
+			},
+			current: 0,
+		},
+		Columns:  90,
+		OnSelect: func(ModelOption) {},
+		OnAdd:    func() {},
+		OnCancel: func() {},
+	})
+	emptyWidth := inputLineWidth(model.View().Content, "(type to search)")
+	if emptyWidth == 0 {
+		t.Fatalf("search box not rendered:\n%s", model.View().Content)
+	}
+	model.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	filledWidth := inputLineWidth(model.View().Content, "x▋")
+	if filledWidth != emptyWidth {
+		t.Fatalf("search box width changed after typing: %d vs %d", emptyWidth, filledWidth)
+	}
+}
+
+func inputLineWidth(frame, marker string) int {
+	for _, line := range strings.Split(frame, "\n") {
+		if strings.Contains(ansi.Strip(line), marker) {
+			return ansi.StringWidth(line)
+		}
+	}
+	return 0
+}
+
+func TestModelSelectorInitialSelection(t *testing.T) {
+	previous := i18n.GetLocale()
+	i18n.SetLocale(i18n.LocaleEn)
+	t.Cleanup(func() { i18n.SetLocale(previous) })
+
+	model := NewModelSelectorModel(ModelSelectorOptions{
+		Provider: &tnt250FakeModelProvider{
+			models: []coreservices.ChatModelInfo{
+				{Provider: "openai", Name: "gpt-4.1", Index: 0},
+				{Provider: "anthropic", Name: "claude-sonnet-4-5", Index: 1},
+			},
+			current: 0,
+		},
+		InitialSelection: "claude-sonnet-4-5",
+		OnSelect:         func(ModelOption) {},
+		OnAdd:            func() {},
+		OnCancel:         func() {},
+	})
+	if !strings.Contains(model.View().Content, "> claude-sonnet-4-5") {
+		t.Fatalf("new model should be highlighted:\n%s", model.View().Content)
 	}
 }

@@ -96,6 +96,7 @@ type modelNavOptions struct {
 	OnMessage  func(string)
 	Columns    int
 	Thinking   session.ReasoningDepth
+	Selected   string
 }
 
 func newModelNavModelWith(opts modelNavOptions) *modelNavModel {
@@ -125,12 +126,14 @@ func newModelNavModelWith(opts modelNavOptions) *modelNavModel {
 		}
 	}
 	selector := NewModelSelectorModel(ModelSelectorOptions{
-		Provider:        opts.Provider,
-		OnCancel:        opts.OnClose,
-		OnAdd:           opts.OnAdd,
-		CurrentEffort:   opts.Thinking,
-		OnSelect:        func(option ModelOption) { selectFn(option, false) },
-		OnSelectSession: func(option ModelOption) { selectFn(option, true) },
+		Provider:         opts.Provider,
+		OnCancel:         opts.OnClose,
+		OnAdd:            opts.OnAdd,
+		CurrentEffort:    opts.Thinking,
+		Columns:          opts.Columns,
+		InitialSelection: opts.Selected,
+		OnSelect:         func(option ModelOption) { selectFn(option, false) },
+		OnSelectSession:  func(option ModelOption) { selectFn(option, true) },
 	})
 	return &modelNavModel{selector: selector}
 }
@@ -192,6 +195,7 @@ func newModelNavModel(props screens.ScreenProps) navScreenModel {
 		OnClose:   props.CloseCurrentScreen,
 		OnMessage: props.ShowSystemMessage,
 		Columns:   props.Columns,
+		Selected:  props.SelectedModel,
 	})
 }
 
@@ -247,6 +251,15 @@ func (m *addModelNavModel) HandleKey(input string, key lo18Key) {
 
 func newAddModelNavModel(props screens.ScreenProps) navScreenModel {
 	model := &addModelNavModel{pending: make(chan tea.Msg, 8), columns: props.Columns}
+	returnToModels := func(selected string) {
+		if props.OpenModelScreen != nil {
+			props.OpenModelScreen(selected)
+			return
+		}
+		if props.CloseCurrentScreen != nil {
+			props.CloseCurrentScreen()
+		}
+	}
 	model.screen = startup.NewProviderSetupScreen(startup.ProviderSetupScreenOptions{
 		Embedded: true,
 		OnComplete: func(setup cliconfig.ProviderSetup) error {
@@ -254,14 +267,12 @@ func newAddModelNavModel(props screens.ScreenProps) navScreenModel {
 			if err != nil {
 				return err
 			}
-			if props.CloseCurrentScreen != nil {
-				props.CloseCurrentScreen()
+			selected := ""
+			if result.Selected != nil {
+				selected = *result.Selected
 			}
+			returnToModels(selected)
 			if props.ShowSystemMessage != nil {
-				selected := ""
-				if result.Selected != nil {
-					selected = *result.Selected
-				}
 				props.ShowSystemMessage(i18n.T("models.added", map[string]any{
 					"models":   strings.Join(result.Models, ", "),
 					"selected": selected,
@@ -275,6 +286,9 @@ func newAddModelNavModel(props screens.ScreenProps) navScreenModel {
 			}
 		},
 	})
+	if props.Columns > 0 {
+		model.screen.Update(tea.WindowSizeMsg{Width: frameInnerWidth(props.Columns)})
+	}
 	return model
 }
 

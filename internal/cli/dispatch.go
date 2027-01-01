@@ -52,6 +52,7 @@ type rootInvocation struct {
 	resume           bool
 	acp              bool
 	acpWorker        bool
+	remote           bool
 	readonly         bool
 	auto             bool
 	dangerous        bool
@@ -119,6 +120,7 @@ func parseRootArgs(args []string) (*rootInvocation, error) {
 		"--resume":                       &out.resume,
 		"--acp":                          &out.acp,
 		"--acp-worker":                   &out.acpWorker,
+		"--remote":                       &out.remote,
 		"--readonly":                     &out.readonly,
 		"--auto":                         &out.auto,
 		"--dangerously-skip-permissions": &out.dangerous,
@@ -241,6 +243,11 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		return 0
+	}
+
+	// --remote 独占终端：登录后展示配对二维码，绑定手机后等待远程操作会话。
+	if inv.remote {
+		return commands.PairRemote(commands.RemotePairOptions{SessionID: inv.sessionID, Stdout: stdout, Stderr: stderr})
 	}
 
 	stdinConsumed := false

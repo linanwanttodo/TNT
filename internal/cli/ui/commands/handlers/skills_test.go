@@ -44,14 +44,17 @@ func writeSkillFile(t *testing.T, root, relativeDir, frontmatter string) {
 }
 
 func TestSkillsManagementVerbs(t *testing.T) {
-	t.Run("opens the skills browser when called with no arguments", func(t *testing.T) {
+	t.Run("lists skills with a skill: hint instead of opening a panel", func(t *testing.T) {
 		setupSkillsTest(t)
 		listed := HandleSkills(nil)
-		if !listed.OpenSkillsBrowser {
-			t.Fatal("openSkillsBrowser = false, want true")
+		if listed.OpenSkillsBrowser {
+			t.Fatal("openSkillsBrowser = true, want false")
 		}
 		if !strings.Contains(listed.Output, "demo") {
 			t.Fatalf("output = %q", listed.Output)
+		}
+		if !strings.Contains(stripSkillsAnsi(listed.Output), "Type skill:") {
+			t.Fatalf("output missing skill: hint: %q", listed.Output)
 		}
 	})
 

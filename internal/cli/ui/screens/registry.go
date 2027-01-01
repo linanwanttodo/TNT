@@ -61,6 +61,10 @@ type ScreenProps struct {
 	EditMessage func(messageIndex int, newContent string)
 	// Commands 是命令面板的候选命令。
 	Commands []SlashCommandItem
+	// SelectedModel 是模型选择器打开时要高亮的模型名。
+	SelectedModel string
+	// OpenModelScreen 回到模型列表并选中给定模型名。
+	OpenModelScreen func(selectedModel string)
 }
 
 // SlashCommandItem 是命令面板需要的最小命令字段。

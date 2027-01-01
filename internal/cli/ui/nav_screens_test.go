@@ -61,7 +61,7 @@ func TestNavModelScreenKeys(t *testing.T) {
 		t.Fatalf("model screen did not open: %q", chat.NavScreen)
 	}
 	frame := chat.View()
-	if !strings.Contains(frame, "Add a model") || !strings.Contains(frame, "gpt-4.1") {
+	if !strings.Contains(frame, "+ Add model") || !strings.Contains(frame, "gpt-4.1") {
 		t.Fatalf("model frame:\n%s", frame)
 	}
 
@@ -88,9 +88,11 @@ func TestNavModelScreenKeys(t *testing.T) {
 		t.Fatalf("messages = %v, want switched notice", messages)
 	}
 
-	// 从当前模型向上回到“添加模型”，回车进入子屏幕，再按 Esc 返回聊天。
+	// 切到最后一个“添加模型”标签，回车进入子屏幕，再按 Esc 返回聊天。
 	chat.OpenScreen("model")
-	chat.HandleKey("", lo18Key{UpArrow: true})
+	for i := 0; i < 3; i++ {
+		chat.HandleKey("", lo18Key{Tab: true})
+	}
 	chat.HandleKey("", lo18Key{Return: true})
 	if chat.NavScreen != "addModel" {
 		t.Fatalf("Add a model did not open addModel screen: %q", chat.NavScreen)
@@ -206,5 +208,18 @@ func TestNavMCPAndConfigScreensOpenAndClose(t *testing.T) {
 		if chat.ActiveScreen() {
 			t.Fatalf("%s screen did not close on escape", tc.id)
 		}
+	}
+}
+
+func TestNavAddModelScreenLetsUserSelectText(t *testing.T) {
+	chat := t18Chat("")
+	chat.mouseCapture = true
+	chat.OpenScreen("addModel")
+	if chat.mouseCapture {
+		t.Fatal("add model screen should release mouse capture so terminal selection works")
+	}
+	chat.CloseScreen()
+	if !chat.mouseCapture {
+		t.Fatal("mouse capture should be restored after closing add model screen")
 	}
 }

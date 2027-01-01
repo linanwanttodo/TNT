@@ -11,7 +11,9 @@ import (
 	"sort"
 	"strings"
 
+	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/core/subagent"
+	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 // SuggestionKind 是补全行类型。
@@ -22,6 +24,7 @@ const (
 	SuggestionKindFile    SuggestionKind = "file"
 	SuggestionKindAgent   SuggestionKind = "agent"
 	SuggestionKindMCP     SuggestionKind = "mcp"
+	SuggestionKindSkill   SuggestionKind = "skill"
 )
 
 // SuggestionIcons 是补全条目的类型标记：命令行不带图标。
@@ -411,6 +414,45 @@ func WindowStart(total, selectedIndex, size int) int {
 	}
 	if start < 0 {
 		start = 0
+	}
+	return start
+}
+
+// SkillSuggestionItems 返回输入框里 `skill:` 触发的技能上下文行：标签是 `skill:<名称>`，
+// 描述是技能说明；query 按标签与说明做大小写不敏感过滤，已停用的技能不列出。
+func SkillSuggestionItems(skills []coreutils.Skill, query string) []SuggestionItem {
+	needle := strings.ToLower(strings.TrimSpace(query))
+	items := make([]SuggestionItem, 0, len(skills))
+	for _, skill := range skills {
+		name := strings.TrimSpace(skill.Name)
+		if name == "" || (skill.Enabled != nil && !*skill.Enabled) {
+			continue
+		}
+		label := cliutils.SkillContextPrefix + name
+		if needle != "" && !strings.Contains(strings.ToLower(label+" "+skill.Description), needle) {
+			continue
+		}
+		items = append(items, SuggestionItem{
+			Kind:        string(SuggestionKindSkill),
+			Key:         label,
+			Label:       label,
+			Description: skill.Description,
+			InsertText:  label,
+		})
+	}
+	return items
+}
+
+// ActiveSkillContextAtIndex 找到光标前正在输入的 `skill:` token，返回其起始下标；
+// token 必须在词首（前面是空白或行首），否则返回 -1。
+func ActiveSkillContextAtIndex(beforeCursor string) int {
+	runes := []rune(beforeCursor)
+	start := len(runes)
+	for start > 0 && !isSpaceRune(runes[start-1]) {
+		start--
+	}
+	if start == len(runes) || !strings.HasPrefix(string(runes[start:]), cliutils.SkillContextPrefix) {
+		return -1
 	}
 	return start
 }

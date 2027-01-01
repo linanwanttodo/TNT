@@ -39,6 +39,7 @@ Options:
   --prompt <prompt>      Prompt text to run (repeatable)
   --config <path>        Path to the config file
   --resume               Resume a previous session
+  --remote               Sign in, then pair this device to your phone with a QR code
   --readonly             Start in readonly mode
   --auto                 Start in auto mode
   --rule <rule>          Add a rule from a file or inline text

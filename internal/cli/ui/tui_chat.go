@@ -91,6 +91,13 @@ type TUIChat struct {
 	fileSearchFilter  string
 	selectedFileIndex int
 
+	// 输入框里 `skill:` 触发的技能上下文列表。
+	showSkillSearch    bool
+	skillSearchFilter  string
+	selectedSkillIndex int
+	skills             []coreutils.Skill
+	skillsLoaded       bool
+
 	buf     *TextBuffer
 	history *coreutils.InputHistory
 
@@ -152,13 +159,15 @@ type TUIChat struct {
 	vimBuffer     *tuiVimBuffer
 	vimActive     bool
 
-	lastEscape   time.Time
-	following    bool
-	scrollTop    int
-	mouseCapture bool
-	now          func() time.Time
-	lastRowMeta  []string // 每一行对应的可点击 key（渲染时记录）
-	lastRendered bool
+	lastEscape          time.Time
+	following           bool
+	scrollTop           int
+	mouseCapture        bool
+	screenDisabledMouse bool
+	pendingModelSelect  string
+	now                 func() time.Time
+	lastRowMeta         []string // 每一行对应的可点击 key（渲染时记录）
+	lastRendered        bool
 
 	// 对话记录的拖选选区（坐标是含横幅的内容行与码点列）。
 	transcriptSelection  *selection.ComposerSelectionRange
@@ -970,6 +979,9 @@ func (c *TUIChat) composerLines() []string {
 	inputLines := c.inputLines()
 	c.composerInputLineCount = len(inputLines)
 	lines = append(lines, inputLines...)
+	if c.showSkillSearch {
+		lines = append(lines, c.skillSuggestionLines()...)
+	}
 	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused), footer)
 	return lines
 }
@@ -1205,6 +1217,7 @@ func (c *TUIChat) syncInput() {
 	c.SlashSelected = 0
 	c.composerSelection = nil
 	c.syncFileSearchState()
+	c.syncSkillSearchState()
 }
 
 func (c *TUIChat) setInput(text string) {
@@ -1214,6 +1227,7 @@ func (c *TUIChat) setInput(text string) {
 	c.SlashSelected = 0
 	c.composerSelection = nil
 	c.syncFileSearchState()
+	c.syncSkillSearchState()
 }
 
 func (c *TUIChat) inputHistory() *coreutils.InputHistory {
@@ -1259,6 +1273,34 @@ func (c *TUIChat) syncFileSearchState() {
 		c.fileSearchFilter = ""
 	}
 	c.selectedFileIndex = 0
+}
+
+// syncSkillSearchState 在输入框里出现 `skill:` token 时打开技能上下文列表，按 token 内容过滤。
+func (c *TUIChat) syncSkillSearchState() {
+	trimmed := strings.TrimLeftFunc(c.InputBuffer, isSpaceRune)
+	if c.IsRemoteMode || strings.HasPrefix(trimmed, "!") || strings.HasPrefix(trimmed, "/") {
+		c.showSkillSearch = false
+		return
+	}
+	runes := []rune(c.InputBuffer)
+	cursor := clampInt(c.inputBuffer().Cursor(), 0, len(runes))
+	index := ActiveSkillContextAtIndex(string(runes[:cursor]))
+	if index == -1 {
+		c.showSkillSearch = false
+		return
+	}
+	c.showSkillSearch = true
+	c.skillSearchFilter = string(runes[index+len([]rune(cliutils.SkillContextPrefix)) : cursor])
+	c.selectedSkillIndex = 0
+}
+
+// skillSources 返回可用技能；首次需要时读取一次技能注册表。
+func (c *TUIChat) skillSources() []coreutils.Skill {
+	if !c.skillsLoaded {
+		c.skills = coreutils.LoadMarkdownSkills().Skills
+		c.skillsLoaded = true
+	}
+	return c.skills
 }
 
 func (c *TUIChat) atSuggestionSources() (files, agents, resources []SuggestionSource) {
@@ -1325,6 +1367,99 @@ func (c *TUIChat) fileSuggestionLines() []string {
 	rowItems = append(rowItems, -1)
 	c.paletteRowItems = rowItems
 	return lines
+}
+
+func (c *TUIChat) skillSuggestions() []SuggestionItem {
+	if !c.showSkillSearch {
+		return nil
+	}
+	return SkillSuggestionItems(c.skillSources(), c.skillSearchFilter)
+}
+
+// skillSuggestionLines 渲染输入框下方的技能二级列表：`skill:<名称>` 加灰字说明，五行的滑动窗口。
+func (c *TUIChat) skillSuggestionLines() []string {
+	if !c.showSkillSearch {
+		return nil
+	}
+	items := c.skillSuggestions()
+	th := tuiTheme()
+	if len(items) == 0 {
+		return []string{tuiStyle(i18n.T("skills.none", nil), th.Text.Secondary, false, false, false)}
+	}
+	selected := clampInt(c.selectedSkillIndex, 0, len(items)-1)
+	start := maxInt(0, minInt(selected-maxVisibleSuggestions/2, len(items)-maxVisibleSuggestions))
+	end := minInt(len(items), start+maxVisibleSuggestions)
+	lines := make([]string, 0, end-start+1)
+	rowItems := make([]int, 0, end-start+2)
+	for index := start; index < end; index++ {
+		isSelected := index == selected
+		pointer, color := "  ", th.Text.Primary
+		if isSelected {
+			pointer, color = "> ", th.Accent
+		}
+		row := tuiStyle(pointer, th.Accent, false, false, false) + tuiStyle(items[index].Label, color, isSelected, false, false)
+		if items[index].Description != "" {
+			row += "  " + tuiStyle(items[index].Description, th.Text.Secondary, false, false, true)
+		}
+		lines = append(lines, row)
+		rowItems = append(rowItems, index)
+	}
+	lines = append(lines, tuiStyle("("+itoa(selected+1)+"/"+itoa(len(items))+")", th.Text.Secondary, false, false, false))
+	rowItems = append(rowItems, -1)
+	c.paletteRowItems = rowItems
+	return lines
+}
+
+// acceptSkillSuggestion 把选中的 `skill:<名称>` 写回输入框当成上下文，替换正在输入的 token。
+func (c *TUIChat) acceptSkillSuggestion(item SuggestionItem) {
+	runes := []rune(c.InputBuffer)
+	cursor := clampInt(c.inputBuffer().Cursor(), 0, len(runes))
+	start := ActiveSkillContextAtIndex(string(runes[:cursor]))
+	if start == -1 {
+		return
+	}
+	tail := string(runes[cursor:])
+	separator := " "
+	if strings.HasPrefix(tail, " ") || strings.HasPrefix(tail, "\n") {
+		separator = ""
+	}
+	c.setInput(string(runes[:start]) + item.InsertText + separator + tail)
+	c.inputBuffer().SetCursor(start + len([]rune(item.InsertText)) + len([]rune(separator)))
+	c.showSkillSearch = false
+}
+
+func (c *TUIChat) handleSkillSuggestionKey(key lo18Key) bool {
+	if !c.showSkillSearch {
+		return false
+	}
+	items := c.skillSuggestions()
+	switch {
+	case key.UpArrow:
+		if len(items) > 0 {
+			if c.selectedSkillIndex > 0 {
+				c.selectedSkillIndex--
+			} else {
+				c.selectedSkillIndex = len(items) - 1
+			}
+		}
+		return true
+	case key.DownArrow:
+		if len(items) > 0 {
+			if c.selectedSkillIndex < len(items)-1 {
+				c.selectedSkillIndex++
+			} else {
+				c.selectedSkillIndex = 0
+			}
+		}
+		return true
+	case key.Return || key.Tab:
+		if len(items) > 0 {
+			c.acceptSkillSuggestion(items[clampInt(c.selectedSkillIndex, 0, len(items)-1)])
+			return true
+		}
+		return false
+	}
+	return false
 }
 
 func (c *TUIChat) acceptAtSuggestion(item SuggestionItem) {
@@ -1412,11 +1547,33 @@ func (c *TUIChat) slashPaletteState() (slashParse, []SlashCommand) {
 	if !parsed.active {
 		return parsed, nil
 	}
-	if parsed.filter == "" {
+	matches := parsed.level
+	if parsed.filter != "" {
 		// 空查询保留注册顺序，只有输入了前缀才按前缀优先级排序。
-		return parsed, parsed.level
+		matches = compFilterSlashLevel(parsed.level, parsed.filter)
 	}
-	return parsed, compFilterSlashLevel(parsed.level, parsed.filter)
+	if len(parsed.path) == 0 {
+		matches = append(append([]SlashCommand{}, matches...), c.skillPaletteCommands(parsed.filter)...)
+	}
+	return parsed, matches
+}
+
+// skillPaletteCommands 把可用技能以 `skill:<名称>` 条目列进斜杠面板，选中后插入输入框当上下文。
+func (c *TUIChat) skillPaletteCommands(filter string) []SlashCommand {
+	items := SkillSuggestionItems(c.skillSources(), filter)
+	commands := make([]SlashCommand, 0, len(items))
+	for _, item := range items {
+		commands = append(commands, SlashCommand{Name: item.Label, Description: item.Description, Category: "skill"})
+	}
+	return commands
+}
+
+// slashPaletteLabel 是补全行的名称：技能条目本身就是 skill:<名称>，命令加前缀 /。
+func slashPaletteLabel(command SlashCommand) string {
+	if command.Category == "skill" {
+		return command.Name
+	}
+	return "/" + command.Name
 }
 
 // slashPaletteMatches 返回当前层级的候选命令。
@@ -1440,7 +1597,7 @@ func (c *TUIChat) slashPaletteLines() []string {
 	end := minInt(len(filtered), first+slashMaxVisibleCommands)
 	maxNameLen := 0
 	for _, command := range filtered[first:end] {
-		if n := len([]rune(command.Name)); n > maxNameLen {
+		if n := len([]rune(slashPaletteLabel(command))); n > maxNameLen {
 			maxNameLen = n
 		}
 	}
@@ -1458,7 +1615,7 @@ func (c *TUIChat) slashPaletteLines() []string {
 			pointer = "> "
 		}
 		description := truncateDescription(filtered[index].Description)
-		label := lo18PadRight("/"+filtered[index].Name, nameWidth)
+		label := lo18PadRight(slashPaletteLabel(filtered[index]), nameWidth)
 		nameColor := th.Text.Primary
 		descColor := th.Text.Secondary
 		if isSelected {
@@ -1486,6 +1643,10 @@ func (c *TUIChat) slashPaletteAccept(execute bool) {
 	}
 	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)
 	command := filtered[selected]
+	if command.Category == "skill" {
+		c.setInput(command.Name + " ")
+		return
+	}
 	path := append(append([]string{}, parsed.path...), command.Name)
 	fullCommand := strings.Join(path, " ")
 	hasChildren := len(command.Subcommands) > 0
@@ -1578,6 +1739,9 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 			return
 		}
 		c.handleEscape()
+		return
+	}
+	if c.handleSkillSuggestionKey(key) {
 		return
 	}
 	if c.handleFileSuggestionKey(key) {
@@ -1787,6 +1951,10 @@ func (c *TUIChat) handleEscape() {
 	if c.EditSelectorOpen {
 		c.EditSelectorOpen = false
 		c.lastEscape = time.Time{}
+		return
+	}
+	if c.showSkillSearch {
+		c.showSkillSearch = false
 		return
 	}
 	if c.showFileSearch {
@@ -2374,6 +2542,14 @@ func (c *TUIChat) ClickRow(row int) {
 				index = index*10 + int(r-'0')
 			}
 		}
+		if c.showSkillSearch {
+			items := c.skillSuggestions()
+			if index >= 0 && index < len(items) {
+				c.selectedSkillIndex = index
+				c.acceptSkillSuggestion(items[index])
+			}
+			return
+		}
 		if c.showFileSearch {
 			items := c.atSuggestions()
 			if index >= 0 && index < len(items) {
@@ -2601,6 +2777,17 @@ func (c *TUIChat) HandleSuggestionHover(row int) bool {
 			index = index*10 + int(r-'0')
 		}
 	}
+	if c.showSkillSearch {
+		items := c.skillSuggestions()
+		if index < 0 || index >= len(items) {
+			return false
+		}
+		if c.selectedSkillIndex != index {
+			c.selectedSkillIndex = index
+			return true
+		}
+		return false
+	}
 	if c.showFileSearch {
 		items := c.atSuggestions()
 		if index < 0 || index >= len(items) {
@@ -2732,9 +2919,14 @@ func (c *TUIChat) View() string {
 		addLine(line, clickKey)
 	}
 	composerTop := len(lines)
+	skillRowStart := c.composerInputOffset + c.composerInputLineCount
 	for index, line := range composer {
 		clickKey := ""
-		if index == len(composer)-1 {
+		if offset := index - skillRowStart; c.showSkillSearch && offset >= 0 && offset < len(c.paletteRowItems) {
+			if c.paletteRowItems[offset] >= 0 {
+				clickKey = "suggest:" + itoa(c.paletteRowItems[offset])
+			}
+		} else if index == len(composer)-1 {
 			c.footerRow = composerTop + index
 			if c.RunningJobs > 0 {
 				clickKey = "jobs"

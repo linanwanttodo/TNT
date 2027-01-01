@@ -213,10 +213,10 @@ var commandSpecs = []commandSpec{
 	},
 	{
 		Name:      "remote",
-		Signature: "tnt remote <url> [prompt] [--token <token>]",
-		Summary:   "把终端 UI 连到正在运行的 tnt serve 实例",
-		Flags:     []string{"--token"},
-		Examples:  []string{"tnt remote http://127.0.0.1:4310"},
+		Signature: "tnt remote <url> [prompt] [--token <token>] | tnt remote --pair [--server <url>]",
+		Summary:   "把终端 UI 连到 tnt serve 实例，或用 --pair 扫码把本机绑定到手机",
+		Flags:     []string{"--token", "--pair", "--server", "--session-id"},
+		Examples:  []string{"tnt remote http://127.0.0.1:4310", "tnt --remote", "tnt remote --pair"},
 	},
 	{
 		Name:      "skills",

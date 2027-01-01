@@ -12,6 +12,7 @@ package ui
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/commands"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -162,7 +164,34 @@ var (
 	}
 	setTUIUnmountFn       = cli.SetTUIUnmount
 	enableSigintHandlerFn = cli.EnableSigintHandler
+	// currentSessionIDFn 是退出恢复提示读取会话 id 的测试缝。
+	currentSessionIDFn = coresession.GetCurrentSessionID
 )
+
+// resumeHintLine 返回退出后打印的恢复提示；没有会话时返回空串。
+func resumeHintLine(sessionID, dir string) string {
+	if sessionID == "" {
+		return ""
+	}
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	line := "Resume: tnt --resume " + sessionID
+	if dir != "" {
+		line += "  (cd " + dir + " to return to the original directory)"
+	}
+	return line
+}
+
+func printResumeHint() {
+	if !coresession.GetSessionManager().HasSession() {
+		return
+	}
+	line := resumeHintLine(currentSessionIDFn(), coresession.GetCurrentSession().WorkspaceDirectory)
+	if line != "" {
+		fmt.Fprintln(os.Stdout, "\n"+line)
+	}
+}
 
 // isTerminalFile 报告文件是否是终端字符设备（对应 Node 的 stdin.isTTY）。
 func isTerminalFile(file *os.File) bool {
@@ -289,6 +318,7 @@ func StartTUIChat(options StartTUIChatOptions) (*TUIView, error) {
 	if err != nil {
 		return nil, err
 	}
+	printResumeHint()
 
 	// Leaving the alternate buffer is part of teardown, not an afterthought:
 	// the shell prompt must come back on the normal screen even when the app

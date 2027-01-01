@@ -51,6 +51,8 @@ type ModelSelectorOptions struct {
 	Columns int
 	// CurrentEffort 是当前 effort 档位，仅用于底部状态行显示。
 	CurrentEffort session.ReasoningDepth
+	// InitialSelection 是打开时要高亮的模型名（从添加模型向导返回时用）。
+	InitialSelection string
 }
 
 type modelHitKind int
@@ -85,13 +87,14 @@ type ModelSelectorModel struct {
 	loadingMessage    string
 	notice            string
 
-	query        string
-	tabs         []string
-	tabLabels    []string
-	activeTab    int
-	hits         map[int]modelHit
-	lastClickRow int
-	lastClickAt  time.Time
+	query            string
+	initialSelection string
+	tabs             []string
+	tabLabels        []string
+	activeTab        int
+	hits             map[int]modelHit
+	lastClickRow     int
+	lastClickAt      time.Time
 }
 
 func uiFormatTokens(count int) string {
@@ -113,10 +116,11 @@ func uiFormatTokens(count int) string {
 // NewModelSelectorModel 创建模型并同步加载模型列表（TS 的 useEffect）。
 func NewModelSelectorModel(opts ModelSelectorOptions) *ModelSelectorModel {
 	model := &ModelSelectorModel{
-		opts:           opts,
-		loading:        true,
-		loadingMessage: i18n.T("models.loading", nil),
-		hits:           map[int]modelHit{},
+		opts:             opts,
+		loading:          true,
+		loadingMessage:   i18n.T("models.loading", nil),
+		initialSelection: opts.InitialSelection,
+		hits:             map[int]modelHit{},
 	}
 	model.load()
 	return model
@@ -147,6 +151,15 @@ func (m *ModelSelectorModel) load() {
 	m.models = options
 	m.rebuildTabs()
 	m.rebuildOptions()
+	if m.initialSelection != "" {
+		for index, option := range m.options {
+			if option.ID != modelSelectorAddID && option.Name == m.initialSelection {
+				m.selectedIndex = index
+				break
+			}
+		}
+		m.initialSelection = ""
+	}
 	if len(available) == 0 {
 		m.notice = i18n.T("models.none", nil)
 	}
@@ -164,6 +177,8 @@ func (m *ModelSelectorModel) rebuildTabs() {
 		m.tabs = append(m.tabs, option.Provider)
 		m.tabLabels = append(m.tabLabels, option.Provider)
 	}
+	m.tabs = append(m.tabs, modelSelectorAddID)
+	m.tabLabels = append(m.tabLabels, i18n.T("models.addTab", nil))
 	if m.activeTab >= len(m.tabs) {
 		m.activeTab = 0
 	}
@@ -176,6 +191,10 @@ func (m *ModelSelectorModel) matchesTab(option ModelOption) bool {
 	return option.Provider == m.tabs[m.activeTab]
 }
 
+func (m *ModelSelectorModel) addTabActive() bool {
+	return len(m.tabs) > 1 && m.activeTab == len(m.tabs)-1
+}
+
 func (m *ModelSelectorModel) matchesQuery(text string) bool {
 	if m.query == "" {
 		return true
@@ -186,7 +205,7 @@ func (m *ModelSelectorModel) matchesQuery(text string) bool {
 func (m *ModelSelectorModel) rebuildOptions() {
 	options := make([]ModelOption, 0, len(m.models)+1)
 	addName := i18n.T("models.add", nil)
-	if m.activeTab == 0 && m.matchesQuery(addName) {
+	if (m.addTabActive() || len(m.models) == 0) && m.matchesQuery(addName) {
 		options = append(options, ModelOption{ID: modelSelectorAddID, Name: addName, Index: -1})
 	}
 	for _, option := range m.models {
@@ -357,6 +376,27 @@ func padLeftDisplay(text string, width int) string {
 	return strings.Repeat(" ", gap) + text
 }
 
+// renderFixedInput 画一个固定宽度的圆角输入框，内容再短也不收缩，
+// 长内容按框宽截断，框宽不随输入变化。
+func renderFixedInput(text string, width int, borderColor string) []string {
+	if width < 6 {
+		width = 6
+	}
+	inner := width - 2
+	contentWidth := inner - 2
+	shown := ansi.Truncate(text, contentWidth, "…")
+	gap := contentWidth - ansi.StringWidth(shown)
+	if gap < 0 {
+		gap = 0
+	}
+	border := func(value string) string { return tuiStyle(value, borderColor, false, false, false) }
+	return []string{
+		border("╭" + strings.Repeat("─", inner) + "╮"),
+		border("│") + " " + shown + strings.Repeat(" ", gap) + " " + border("│"),
+		border("╰" + strings.Repeat("─", inner) + "╯"),
+	}
+}
+
 func (m *ModelSelectorModel) currentOption() *ModelOption {
 	for index := range m.models {
 		if m.models[index].Index == m.currentModelIndex {
@@ -377,12 +417,14 @@ func (m *ModelSelectorModel) render() string {
 		bodyHits = append(bodyHits, hit)
 	}
 
-	header := tuiStyle(i18n.T("models.title", nil), th.Accent, true, false, false) +
-		tuiStyle("  (type to search)", th.Text.Secondary, false, false, true)
+	addLine(tuiStyle(i18n.T("models.title", nil), th.Accent, true, false, false), modelHit{})
+	search := tuiStyle("(type to search)", th.Text.Secondary, false, false, true) + tuiStyle("▋", th.Accent, false, false, false)
 	if m.query != "" {
-		header += "  " + tuiStyle(m.query, th.Text.Primary, false, false, false) + tuiStyle("_", th.Accent, false, false, false)
+		search = tuiStyle(m.query, th.Text.Primary, false, false, false) + tuiStyle("▋", th.Accent, false, false, false)
 	}
-	addLine(header, modelHit{})
+	for _, line := range renderFixedInput(search, inner, th.Accent) {
+		addLine(line, modelHit{})
+	}
 	addLine(ScreenHint("Tab toggle provider · ↑↓ navigate · Enter select · Alt+S session-only · Esc cancel"), modelHit{})
 
 	tabParts := make([]string, 0, len(m.tabLabels))

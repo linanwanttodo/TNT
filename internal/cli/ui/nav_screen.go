@@ -27,6 +27,9 @@ func (c *TUIChat) OpenScreen(id string) {
 	if !ok || renderer == nil {
 		return
 	}
+	c.restoreScreenMouse()
+	selectedModel := c.pendingModelSelect
+	c.pendingModelSelect = ""
 	view := renderer(screens.ScreenProps{
 		CloseCurrentScreen: func() { c.CloseScreen() },
 		HandleUserMessage: func(message string) {
@@ -48,11 +51,16 @@ func (c *TUIChat) OpenScreen(id string) {
 				c.OnTreeEntry(entryID, mode)
 			}
 		},
-		Columns:     c.Props.Columns,
-		DiffContent: c.DiffContent,
-		ChatHistory: c.chatHistoryForScreen(),
-		EditMessage: func(messageIndex int, newContent string) { c.applyMessageEdit(messageIndex, newContent) },
-		Commands:    c.slashCommandItems(),
+		Columns:       c.Props.Columns,
+		DiffContent:   c.DiffContent,
+		ChatHistory:   c.chatHistoryForScreen(),
+		EditMessage:   func(messageIndex int, newContent string) { c.applyMessageEdit(messageIndex, newContent) },
+		Commands:      c.slashCommandItems(),
+		SelectedModel: selectedModel,
+		OpenModelScreen: func(selected string) {
+			c.pendingModelSelect = selected
+			c.OpenScreen(string(screens.ScreenModel))
+		},
 	})
 	model, ok := view.(navScreenModel)
 	if !ok || model == nil {
@@ -62,10 +70,23 @@ func (c *TUIChat) OpenScreen(id string) {
 	c.NavScreen = id
 	c.following = true
 	c.scrollTop = 0
+	// 表单向导要能让用户拖选复制输入框文字，期间关掉鼠标捕获。
+	if screens.ScreenID(id) == screens.ScreenAddModel && c.mouseCapture {
+		c.mouseCapture = false
+		c.screenDisabledMouse = true
+	}
+}
+
+func (c *TUIChat) restoreScreenMouse() {
+	if c.screenDisabledMouse {
+		c.mouseCapture = true
+		c.screenDisabledMouse = false
+	}
 }
 
 // CloseScreen 关闭当前导航屏幕，回到聊天界面。
 func (c *TUIChat) CloseScreen() {
+	c.restoreScreenMouse()
 	c.NavScreen = ""
 	c.navModel = nil
 }
