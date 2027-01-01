@@ -184,7 +184,7 @@ func TestBaseLLMChatSkipsThinking(t *testing.T) {
 		}
 		return core.PromptLog{}, emit(core.ChatMessage{Role: "assistant", Content: "feat: add thing"})
 	}
-	response, err := base.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "Write a commit message"}}, core.LLMFullCompletionOptions{})
+	response, err := base.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "Write a commit message"}}, &core.LLMFullCompletionOptions{})
 	if err != nil {
 		t.Fatalf("chat: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestBaseLLMChatPropagatesError(t *testing.T) {
 	base.StreamChatHook = func(ctx context.Context, messages []core.ChatMessage, options core.CompletionOptions, emit func(core.ChatMessage) error) (core.PromptLog, error) {
 		return core.PromptLog{}, errors.New("boom")
 	}
-	if _, err := base.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hi"}}, core.LLMFullCompletionOptions{}); err == nil {
+	if _, err := base.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hi"}}, &core.LLMFullCompletionOptions{}); err == nil {
 		t.Fatalf("expected an error")
 	}
 }

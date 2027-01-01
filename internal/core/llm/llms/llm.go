@@ -70,7 +70,7 @@ func (r *LLMReranker) ScoreChunk(ctx context.Context, chunk core.Chunk, query st
 	if strings.HasPrefix(r.ProviderName(), "openai") && strings.HasPrefix(r.Model, "gpt-4") {
 		model = "gpt-3.5-turbo"
 	}
-	completion, err := r.Complete(ctx, rerankPrompt(query, util.GetURIPathBasename(chunk.Filepath), chunk.Content), core.LLMFullCompletionOptions{
+	completion, err := r.Complete(ctx, rerankPrompt(query, util.GetURIPathBasename(chunk.Filepath), chunk.Content), &core.LLMFullCompletionOptions{
 		BaseCompletionOptions: core.BaseCompletionOptions{MaxTokens: &maxTokens},
 		Model:                 model,
 	})

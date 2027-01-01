@@ -127,8 +127,8 @@ func TestThemeOfChoice(t *testing.T) {
 
 func TestThemeSelectorOptionOrderMatchesClaudeCode(t *testing.T) {
 	want := []string{
-		"auto", "dark", "light", "light-daltonized", "dark-daltonized",
-		"light-ansi", "dark-ansi", "__custom__",
+		"auto", "dark", "light", "dark-colorblind", "light-colorblind",
+		"dark-ansi", "light-ansi", "__custom__",
 	}
 	options := c192ThemeOptions()
 	if len(options) != len(want) {

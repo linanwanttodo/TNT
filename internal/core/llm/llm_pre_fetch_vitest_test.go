@@ -53,7 +53,7 @@ func TestInvalidToolCallArgsAreIgnored(t *testing.T) {
 	anthropic := llms.NewAnthropic(llm.LLMOptions{Model: "not-important", APIKey: "invalid"})
 	anthropic.HTTPClient = &http.Client{Transport: transport}
 
-	if _, err := anthropic.Chat(context.Background(), invalidToolCallMessages(), core.LLMFullCompletionOptions{}); err != nil {
+	if _, err := anthropic.Chat(context.Background(), invalidToolCallMessages(), &core.LLMFullCompletionOptions{}); err != nil {
 		t.Fatalf("chat: %v", err)
 	}
 	if !strings.Contains(transport.body, `"name":"say_name"`) || !strings.Contains(transport.body, `"input":{}`) {

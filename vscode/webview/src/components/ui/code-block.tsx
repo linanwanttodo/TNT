@@ -3,6 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
+import { useI18n } from "@/i18n"
 import { CheckIcon, CopyIcon } from "lucide-react"
 
 const codeBlockVariants = cva(
@@ -90,6 +91,7 @@ function CodeBlockCopyButton({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button> & { value: string }) {
+  const { t } = useI18n()
   const [copied, setCopied] = React.useState(false)
 
   React.useEffect(() => {
@@ -108,7 +110,7 @@ function CodeBlockCopyButton({
         data-copied={copied || undefined}
         variant={variant}
         size={size}
-        aria-label={copied ? "Copied" : "Copy"}
+        aria-label={copied ? t("common.copied") : t("common.copy")}
         className={cn(
           "hover:bg-foreground/5 dark:hover:bg-foreground/10",
           className
@@ -131,7 +133,7 @@ function CodeBlockCopyButton({
         )}
       </Button>
       <span aria-live="polite" className="sr-only">
-        {copied ? "Copied" : ""}
+        {copied ? t("common.copied") : ""}
       </span>
     </>
   )

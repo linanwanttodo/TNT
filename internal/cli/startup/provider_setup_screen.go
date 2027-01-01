@@ -762,6 +762,7 @@ func (s *ProviderSetupScreen) placeholder() string {
 func (s *ProviderSetupScreen) View() string {
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(setupAccent))
 	grayText := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
+	formatLine := -1
 	lines := []string{
 		lipgloss.NewStyle().Bold(true).Render(i18n.T("setup.title", nil)),
 		"",
@@ -843,8 +844,15 @@ func (s *ProviderSetupScreen) View() string {
 			})
 		}
 		lines = append(lines, grayText.Render(header))
-		limit := min(8, len(matches))
-		for index := 0; index < limit; index++ {
+		visible := min(8, len(matches))
+		first := s.modelIndex - visible + 1
+		if first > len(matches)-visible {
+			first = len(matches) - visible
+		}
+		if first < 0 {
+			first = 0
+		}
+		for index := first; index < first+visible; index++ {
 			prefix := "  "
 			if index == s.modelIndex {
 				prefix = "❯ "
@@ -852,6 +860,7 @@ func (s *ProviderSetupScreen) View() string {
 			line := prefix + matches[index]
 			if index == s.modelIndex {
 				line = accent.Render(line)
+				formatLine = len(lines)
 			} else {
 				line = grayText.Render(line)
 			}
@@ -907,7 +916,79 @@ func (s *ProviderSetupScreen) View() string {
 	} else if s.step == StepModel {
 		footer = i18n.T("setup.modelInstructions", nil)
 	}
+	footerLine := len(lines) + 1
 	lines = append(lines, "", grayText.Render(footer))
+
+	// 终端高度不足时只显示能放下的内容（按换行后的行数计），并保证当前选中的模型行可见。
+	if s.height > 0 && s.width > 0 {
+		innerHeight := max(1, s.height-4)
+		textWidth := max(1, s.width-4)
+		lineHeight := func(line string) int {
+			width := lipgloss.Width(line)
+			if width <= textWidth {
+				return 1
+			}
+			return (width + textWidth - 1) / textWidth
+		}
+		totalHeight := 0
+		for _, line := range lines {
+			totalHeight += lineHeight(line)
+		}
+		if totalHeight > innerHeight {
+			footerWeight := lineHeight(lines[footerLine])
+			headEnd := 0
+			headWeight := 0
+			for headEnd < 4 && headEnd < footerLine {
+				weight := lineHeight(lines[headEnd])
+				if headWeight+weight+footerWeight+1 > innerHeight {
+					break
+				}
+				headWeight += weight
+				headEnd++
+			}
+			bodyEnd := min(len(lines)-1, footerLine)
+			body := lines[headEnd:bodyEnd]
+			avail := innerHeight - headWeight - footerWeight
+			var visibleBody []string
+			if avail > 0 && len(body) > 0 {
+				selectedRel := -1
+				if formatLine >= 0 && formatLine >= headEnd && formatLine < bodyEnd {
+					selectedRel = formatLine - headEnd
+				}
+				if selectedRel >= 0 {
+					start := selectedRel
+					weight := lineHeight(body[start])
+					for start > 0 && weight+lineHeight(body[start-1]) <= avail {
+						start--
+						weight += lineHeight(body[start])
+					}
+					end := start
+					weight = 0
+					for end < len(body) && weight+lineHeight(body[end]) <= avail {
+						weight += lineHeight(body[end])
+						end++
+					}
+					if end <= selectedRel {
+						end = min(len(body), selectedRel+1)
+						start = max(0, end-1)
+					}
+					visibleBody = body[start:end]
+				} else {
+					weight := 0
+					end := 0
+					for end < len(body) && weight+lineHeight(body[end]) <= avail {
+						weight += lineHeight(body[end])
+						end++
+					}
+					visibleBody = body[:end]
+				}
+			}
+			clipped := append([]string{}, lines[:headEnd]...)
+			clipped = append(clipped, visibleBody...)
+			clipped = append(clipped, lines[bodyEnd:]...)
+			lines = clipped
+		}
+	}
 
 	content := strings.Join(lines, "\n")
 	box := lipgloss.NewStyle().

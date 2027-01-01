@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
@@ -119,6 +120,16 @@ type TUIChat struct {
 	now          func() time.Time
 	lastRowMeta  []string // 每一行对应的可点击 key（渲染时记录）
 	lastRendered bool
+
+	// composer 选区与鼠标状态（点击定位光标、拖选、双击选词）。
+	composerSelection      *selection.ComposerSelectionRange
+	composerPress          *selection.VisualPoint
+	composerDragging       bool
+	composerLastClickAt    time.Time
+	composerLastClickPoint selection.VisualPoint
+	composerInputOffset    int // 输入行在 composerLines() 里的起始下标
+	composerInputTopRow    int // 输入首行的屏幕行（0 起）
+	composerInputLineCount int
 }
 
 // NewTUIChat 创建聊天模型，默认从 auto 模式与欢迎语开始。
@@ -516,14 +527,28 @@ func centerLine(text string, width int) string {
 	return strings.Repeat(" ", padding) + text
 }
 
-func (c *TUIChat) bannerLines() []string {
+func (c *TUIChat) bannerParts() ([]string, int) {
 	th := tuiTheme()
-	logo := tuiCenterStyled("███████", th.Claude, c.Props.Columns, true)
-	versionLine := tuiCenterStyled("TNT CLI v"+version.Version, th.Text.Secondary, c.Props.Columns, false)
-	lines := []string{logo, versionLine}
+	lines := make([]string, 0, 6)
+	// 终端太矮时省略字标，避免整屏被裁掉半截；列宽不足时退回两行紧凑字标。
+	var logo []string
+	if c.Props.Columns >= introWideLogoMinColumns && c.Props.Rows >= 14 {
+		logo = introLogoRows
+	} else if c.Props.Columns >= introCompactLogoMinColumns && c.Props.Rows >= 11 {
+		logo = introCompactLogoRows
+	}
+	for _, row := range logo {
+		lines = append(lines, tuiCenterStyled(row, th.Claude, c.Props.Columns, true))
+	}
+	lines = append(lines, tuiCenterStyled("TNT CLI v"+version.Version, th.Text.Secondary, c.Props.Columns, false))
 	if c.IsRemoteMode {
 		lines = append(lines, tuiCenterStyled("◉ Remote Mode", th.Accent, c.Props.Columns, true))
 	}
+	return lines, len(logo)
+}
+
+func (c *TUIChat) bannerLines() []string {
+	lines, _ := c.bannerParts()
 	return lines
 }
 
@@ -609,7 +634,10 @@ func (c *TUIChat) composerLines() []string {
 		}
 	}
 	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused))
-	lines = append(lines, c.inputLines()...)
+	c.composerInputOffset = len(lines)
+	inputLines := c.inputLines()
+	c.composerInputLineCount = len(inputLines)
+	lines = append(lines, inputLines...)
 	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused), footer)
 	return lines
 }
@@ -647,20 +675,19 @@ func (c *TUIChat) inputLines() []string {
 			lineIndex++
 		}
 	}
-	// 按行渲染整段文本，只在光标所在行插入反显格。
+	// 按行渲染整段文本，只在光标所在行插入反显格，并绘制鼠标选区高亮。
 	rawLines := strings.Split(text, "\n")
 	result := make([]string, 0, len(rawLines))
 	cursorCol := cursor - lineStart
+	selectionColors := selection.CurrentSelectionColors()
 	for index, rawLine := range rawLines {
 		prefix := "  "
 		if index == 0 {
 			prefix = marker
 		}
-		if index == lineIndex && focused {
-			result = append(result, prefix+tuiInputLine(th, rawLine, cursorCol))
-		} else {
-			result = append(result, prefix+tuiStyle(rawLine, th.Text.Primary, false, false, false))
-		}
+		lineSelection := selection.SelectionOnVisualLine(c.composerSelection, index, rawLine)
+		showCursor := index == lineIndex && focused
+		result = append(result, prefix+tuiInputLineStyled(th, rawLine, cursorCol, showCursor, lineSelection, selectionColors))
 	}
 	if focused && lineIndex >= len(rawLines) {
 		result = append(result, "  "+tuiReverse(" "))
@@ -715,12 +742,14 @@ func (c *TUIChat) inputBuffer() *TextBuffer {
 func (c *TUIChat) syncInput() {
 	c.InputBuffer = c.inputBuffer().Text()
 	c.SlashSelected = 0
+	c.composerSelection = nil
 }
 
 func (c *TUIChat) setInput(text string) {
 	c.inputBuffer().SetText(text)
 	c.InputBuffer = text
 	c.SlashSelected = 0
+	c.composerSelection = nil
 }
 
 func (c *TUIChat) inputHistory() *coreutils.InputHistory {
@@ -739,8 +768,7 @@ func (c *TUIChat) ClearInput() {
 	}
 }
 
-// slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示。
-func (c *TUIChat) slashPaletteLines() []string {
+func (c *TUIChat) slashPaletteMatches() []SlashCommandUIItem {
 	if !strings.HasPrefix(c.InputBuffer, "/") || strings.Contains(c.InputBuffer, " ") {
 		return nil
 	}
@@ -751,18 +779,39 @@ func (c *TUIChat) slashPaletteLines() []string {
 			filtered = append(filtered, command)
 		}
 	}
+	return filtered
+}
+
+// slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示，最多显示 5 条并跟随选中项滚动。
+func (c *TUIChat) slashPaletteLines() []string {
+	filtered := c.slashPaletteMatches()
 	if len(filtered) == 0 {
 		return nil
 	}
-	lines := make([]string, 0, len(filtered))
-	for index, command := range filtered {
+	selected := c.SlashSelected
+	if selected > len(filtered)-1 {
+		selected = len(filtered) - 1
+	}
+	if selected < 0 {
+		selected = 0
+	}
+	first := selected - slashMaxVisibleCommands + 1
+	if first > len(filtered)-slashMaxVisibleCommands {
+		first = len(filtered) - slashMaxVisibleCommands
+	}
+	if first < 0 {
+		first = 0
+	}
+	end := minInt(len(filtered), first+slashMaxVisibleCommands)
+	lines := make([]string, 0, end-first+1)
+	for index := first; index < end; index++ {
 		pointer := "  "
-		if index == c.SlashSelected {
+		if index == selected {
 			pointer = "› "
 		}
-		lines = append(lines, pointer+"/"+command.Name+"  "+command.Description)
+		lines = append(lines, pointer+"/"+filtered[index].Name+"  "+filtered[index].Description)
 	}
-	lines = append(lines, "↑/↓ to navigate · Tab to complete · Esc to close")
+	lines = append(lines, "("+itoa(selected+1)+"/"+itoa(len(filtered))+")  ↑/↓ to navigate · Tab to complete · Esc to close")
 	return lines
 }
 
@@ -797,6 +846,23 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		}
 		c.navModel.HandleKey(input, key)
 		return
+	}
+	if c.hasComposerSelection() {
+		if key.Escape {
+			c.composerSelection = nil
+			return
+		}
+		if key.Ctrl && key.Shift && input == "c" {
+			c.copyComposerSelection()
+			return
+		}
+		if key.Ctrl && key.Shift && input == "a" {
+			c.selectAllComposer()
+			return
+		}
+		if input != "" && !key.Ctrl && !key.Meta {
+			c.composerSelection = nil
+		}
 	}
 	if key.Escape {
 		if c.Voice != nil && !c.IsRemoteMode && c.Voice.Cancel() {
@@ -878,8 +944,10 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.DownArrow {
-		if len(c.slashPaletteLines()) > 0 {
-			c.SlashSelected++
+		if matches := c.slashPaletteMatches(); len(matches) > 0 {
+			if c.SlashSelected < len(matches)-1 {
+				c.SlashSelected++
+			}
 			return
 		}
 		if !multiline {
@@ -1008,6 +1076,161 @@ func (c *TUIChat) effectiveStart(lineCount, capacity int) int {
 	return clampInt(c.scrollTop, 0, maxStart)
 }
 
+func (c *TUIChat) hasComposerSelection() bool {
+	return c.composerSelection != nil && !selection.IsCollapsedSelection(*c.composerSelection)
+}
+
+func (c *TUIChat) composerTextLines() []string {
+	return strings.Split(c.inputBuffer().Text(), "\n")
+}
+
+func (c *TUIChat) composerPointAt(row, col int) (selection.VisualPoint, string, bool) {
+	lineIndex := row - c.composerInputTopRow
+	if row < 0 || lineIndex < 0 || lineIndex >= c.composerInputLineCount {
+		return selection.VisualPoint{}, "", false
+	}
+	lines := c.composerTextLines()
+	line := ""
+	if lineIndex < len(lines) {
+		line = lines[lineIndex]
+	}
+	x := col - 2
+	if x < 0 {
+		x = 0
+	}
+	point := selection.VisualPoint{Row: lineIndex, Col: selection.VisualColFromX(line, x)}
+	return selection.ClampVisualPoint(point, []string{line}), line, true
+}
+
+func (c *TUIChat) moveComposerCursorTo(point selection.VisualPoint) {
+	lines := c.composerTextLines()
+	offset := 0
+	for index := 0; index < point.Row && index < len(lines); index++ {
+		offset += len([]rune(lines[index])) + 1
+	}
+	offset += point.Col
+	total := len([]rune(c.inputBuffer().Text()))
+	if offset > total {
+		offset = total
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	c.inputBuffer().SetCursor(offset)
+	c.InputBuffer = c.inputBuffer().Text()
+	c.SlashSelected = 0
+}
+
+// HandleComposerMouse 处理输入框上的鼠标按下、拖动与松开；坐标是屏幕 0 起行列。
+func (c *TUIChat) HandleComposerMouse(row, col int, kind string) bool {
+	if !c.InputHasFocus() {
+		return false
+	}
+	point, line, ok := c.composerPointAt(row, col)
+	if !ok {
+		return false
+	}
+	switch kind {
+	case "press":
+		c.composerSelection = nil
+		press := point
+		c.composerPress = &press
+		c.composerDragging = false
+		now := c.now()
+		doubleClick := !c.composerLastClickAt.IsZero() &&
+			now.Sub(c.composerLastClickAt) <= 400*time.Millisecond &&
+			c.composerLastClickPoint == point
+		c.composerLastClickAt = now
+		c.composerLastClickPoint = point
+		if doubleClick {
+			word := selection.WordRangeInLine(line, point.Col)
+			if word.End > word.Start {
+				c.composerSelection = &selection.ComposerSelectionRange{
+					Anchor: selection.VisualPoint{Row: point.Row, Col: word.Start},
+					Focus:  selection.VisualPoint{Row: point.Row, Col: word.End},
+				}
+				return true
+			}
+		}
+		c.moveComposerCursorTo(point)
+		return true
+	case "drag":
+		if c.composerPress == nil {
+			return false
+		}
+		if !c.composerDragging && *c.composerPress == point {
+			return true
+		}
+		c.composerDragging = true
+		anchor := *c.composerPress
+		c.composerSelection = &selection.ComposerSelectionRange{Anchor: anchor, Focus: point}
+		return true
+	case "release":
+		if c.composerPress == nil {
+			return false
+		}
+		dragged := c.composerDragging
+		c.composerPress = nil
+		c.composerDragging = false
+		if dragged && os.Getenv("TNT_COPY_ON_SELECT") != "0" {
+			c.copyComposerSelection()
+		}
+		return true
+	}
+	return false
+}
+
+func (c *TUIChat) selectedComposerText() string {
+	if c.composerSelection == nil {
+		return ""
+	}
+	lines := c.composerTextLines()
+	mapping := make([][2]int, len(lines))
+	for index := range lines {
+		mapping[index] = [2]int{index, 0}
+	}
+	return selection.SelectedVisualText(c.composerSelection, lines, mapping)
+}
+
+func (c *TUIChat) copyComposerSelection() {
+	selected := c.selectedComposerText()
+	if selected == "" {
+		c.SetStatusMessage(i18n.T("selection.copyEmpty", nil))
+		c.composerSelection = nil
+		return
+	}
+	lines := selection.CountCopiedLines(selected)
+	c.composerSelection = nil
+	outcome, err := cliutils.CopyText(selected, cliutils.CopyOptions{})
+	if err != nil {
+		c.SetStatusMessage(i18n.T("selection.copyFailed", nil))
+		return
+	}
+	for _, channel := range outcome.Channels {
+		if channel == cliutils.CopyChannelFile && outcome.File != "" {
+			c.SetStatusMessage(i18n.T("selection.copyFile", map[string]any{"path": outcome.File}))
+			return
+		}
+	}
+	if lines == 1 {
+		c.SetStatusMessage(i18n.T("selection.copiedLine", map[string]any{"count": lines}))
+	} else {
+		c.SetStatusMessage(i18n.T("selection.copiedLines", map[string]any{"count": lines}))
+	}
+}
+
+func (c *TUIChat) selectAllComposer() {
+	lines := c.composerTextLines()
+	if len(lines) == 0 {
+		return
+	}
+	last := len(lines) - 1
+	c.composerSelection = &selection.ComposerSelectionRange{
+		Anchor: selection.VisualPoint{Row: 0, Col: 0},
+		Focus:  selection.VisualPoint{Row: last, Col: len([]rune(lines[last]))},
+	}
+}
+
 // ClickRow 处理鼠标在屏幕第 row 行（1 起）的点击：展开/收起对应的工具面板。
 func (c *TUIChat) ClickRow(row int) {
 	if row < 1 || row > len(c.lastRowMeta) {
@@ -1033,7 +1256,7 @@ func (c *TUIChat) View() string {
 		c.lastRendered = true
 		return c.navModel.Render()
 	}
-	banner := c.bannerLines()
+	banner, logoRows := c.bannerParts()
 	intro := c.introLines()
 	status := c.statusLines()
 	composer := c.composerLines()
@@ -1041,9 +1264,17 @@ func (c *TUIChat) View() string {
 	if c.InputBuffer != "" {
 		palette = c.slashPaletteLines()
 	}
+	if c.Props.Rows > 0 {
+		// 内容放不下时整块省略字标（保留版本行），不把字标切成半截。
+		for logoRows > 0 && len(banner)+len(intro)+len(status)+len(composer)+len(palette)+1 > c.Props.Rows {
+			banner = banner[logoRows:]
+			logoRows = 0
+		}
+	}
 
 	transcript := c.visibleHistoryLines()
-	capacity := c.transcriptCapacity()
+	capacity := c.Props.Rows - len(banner) - len(intro) - len(status) - len(composer) - len(palette)
+	capacity = maxInt(1, capacity)
 	useViewport := uiutils.AlternateScreenEnabled()
 	if !useViewport {
 		capacity = maxInt(capacity, len(transcript))
@@ -1079,9 +1310,11 @@ func (c *TUIChat) View() string {
 	for _, line := range palette {
 		addLine(line, "")
 	}
+	composerTop := len(lines)
 	for _, line := range composer {
 		addLine(line, "")
 	}
+	c.composerInputTopRow = composerTop + c.composerInputOffset
 	c.lastRowMeta = meta
 	c.lastRendered = true
 	return strings.Join(lines, "\n")

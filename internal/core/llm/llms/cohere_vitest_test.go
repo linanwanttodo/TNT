@@ -50,10 +50,10 @@ func runCohereCase(t *testing.T, options llm.LLMOptions, completionOptions core.
 
 	var emitted []core.ChatMessage
 	err := func() error {
-		_, err := cohere.StreamChat(context.Background(), messages, core.LLMFullCompletionOptions{
+		_, err := cohere.StreamChat(context.Background(), messages, &core.LLMFullCompletionOptions{
 			Model:                 completionOptions.Model,
 			BaseCompletionOptions: completionOptions.BaseCompletionOptions,
-		}, func(chunk core.ChatMessage) error {
+		}, nil, func(chunk core.ChatMessage) error {
 			emitted = append(emitted, chunk)
 			return nil
 		})

@@ -696,17 +696,21 @@ func loadCertPool(caPaths []string, cfg *tls.Config) (*x509.CertPool, error) {
 }
 
 // parseCompletionOptions 合并默认补全参数与调用覆盖项，并分离 log/raw 开关。
-func (b *BaseLLM) parseCompletionOptions(options core.LLMFullCompletionOptions) (core.CompletionOptions, bool, bool) {
-	logEnabled := true
-	if options.Log != nil {
-		logEnabled = *options.Log
+func (b *BaseLLM) parseCompletionOptions(options *core.LLMFullCompletionOptions) (core.CompletionOptions, bool, bool) {
+	overlayOptions := core.LLMFullCompletionOptions{}
+	if options != nil {
+		overlayOptions = *options
 	}
-	raw := options.Raw != nil && *options.Raw
+	logEnabled := true
+	if overlayOptions.Log != nil {
+		logEnabled = *overlayOptions.Log
+	}
+	raw := overlayOptions.Raw != nil && *overlayOptions.Raw
 
 	merged := b.CompletionOptions
 	overlay, _ := json.Marshal(core.CompletionOptions{
-		BaseCompletionOptions: options.BaseCompletionOptions,
-		Model:                 options.Model,
+		BaseCompletionOptions: overlayOptions.BaseCompletionOptions,
+		Model:                 overlayOptions.Model,
 	})
 	baseJSON, _ := json.Marshal(merged)
 	var baseMap, overlayMap map[string]any
@@ -715,7 +719,7 @@ func (b *BaseLLM) parseCompletionOptions(options core.LLMFullCompletionOptions) 
 	if baseMap == nil {
 		baseMap = map[string]any{}
 	}
-	if options.Model == "" {
+	if overlayOptions.Model == "" {
 		// CompletionOptions.Model 无 omitempty，空串会覆盖默认模型。
 		delete(overlayMap, "model")
 	}
@@ -818,7 +822,7 @@ func (b *BaseLLM) templatePromptLikeMessages(prompt string) string {
 }
 
 // StreamFim 流式 FIM 补全；未实现 FIM 钩子时返回错误。
-func (b *BaseLLM) StreamFim(ctx context.Context, prefix, suffix string, options core.LLMFullCompletionOptions, emit func(string) error) (core.PromptLog, error) {
+func (b *BaseLLM) StreamFim(ctx context.Context, prefix, suffix string, options *core.LLMFullCompletionOptions, emit func(string) error) (core.PromptLog, error) {
 	b.LastRequestID = ""
 	completionOptions, logEnabled, _ := b.parseCompletionOptions(options)
 	interaction := b.createInteractionLog(logEnabled)
@@ -878,7 +882,7 @@ func (b *BaseLLM) titleOr(model string) string {
 }
 
 // StreamComplete 流式原始补全：裁剪提示词、套模板、走补全钩子。
-func (b *BaseLLM) StreamComplete(ctx context.Context, rawPrompt string, options core.LLMFullCompletionOptions, emit func(string) error) (core.PromptLog, error) {
+func (b *BaseLLM) StreamComplete(ctx context.Context, rawPrompt string, options *core.LLMFullCompletionOptions, emit func(string) error) (core.PromptLog, error) {
 	b.LastRequestID = ""
 	completionOptions, logEnabled, raw := b.parseCompletionOptions(options)
 	interaction := b.createInteractionLog(logEnabled)
@@ -933,7 +937,7 @@ func (b *BaseLLM) StreamComplete(ctx context.Context, rawPrompt string, options 
 }
 
 // Complete 收集补全分片返回完整字符串。
-func (b *BaseLLM) Complete(ctx context.Context, prompt string, options core.LLMFullCompletionOptions) (string, error) {
+func (b *BaseLLM) Complete(ctx context.Context, prompt string, options *core.LLMFullCompletionOptions) (string, error) {
 	var completion strings.Builder
 	_, err := b.StreamComplete(ctx, prompt, options, func(chunk string) error {
 		completion.WriteString(chunk)
@@ -946,7 +950,7 @@ func (b *BaseLLM) Complete(ctx context.Context, prompt string, options core.LLMF
 }
 
 // StreamChat 是对话主流程：编译消息、套模板、走钩子，并把分片回调给调用方。
-func (b *BaseLLM) StreamChat(ctx context.Context, messages []core.ChatMessage, options core.LLMFullCompletionOptions, emit func(core.ChatMessage) error) (core.PromptLog, error) {
+func (b *BaseLLM) StreamChat(ctx context.Context, messages []core.ChatMessage, options *core.LLMFullCompletionOptions, _ *core.MessageOption, emit func(core.ChatMessage) error) (core.PromptLog, error) {
 	b.LastRequestID = ""
 	completionOptions, logEnabled, _ := b.parseCompletionOptions(options)
 	interaction := b.createInteractionLog(logEnabled)
@@ -1054,9 +1058,9 @@ func (b *BaseLLM) StreamChat(ctx context.Context, messages []core.ChatMessage, o
 }
 
 // Chat 收集对话流，只拼接 assistant 文本，不泄漏 thinking 分片。
-func (b *BaseLLM) Chat(ctx context.Context, messages []core.ChatMessage, options core.LLMFullCompletionOptions) (core.ChatMessage, error) {
+func (b *BaseLLM) Chat(ctx context.Context, messages []core.ChatMessage, options *core.LLMFullCompletionOptions) (core.ChatMessage, error) {
 	var completion strings.Builder
-	_, err := b.StreamChat(ctx, messages, options, func(message core.ChatMessage) error {
+	_, err := b.StreamChat(ctx, messages, options, nil, func(message core.ChatMessage) error {
 		if message.Role == "thinking" {
 			return nil
 		}
@@ -1070,8 +1074,8 @@ func (b *BaseLLM) Chat(ctx context.Context, messages []core.ChatMessage, options
 }
 
 // CompileChatMessages 编译消息（对外透传，便于调用方预览上下文占用）。
-func (b *BaseLLM) CompileChatMessages(messages []core.ChatMessage, options core.LLMFullCompletionOptions) core.CompiledChatMessagesReport {
-	completionOptions, _, _ := b.parseCompletionOptions(options)
+func (b *BaseLLM) CompileChatMessages(_ context.Context, messages []core.ChatMessage, options core.LLMFullCompletionOptions) (core.CompiledChatMessagesReport, error) {
+	completionOptions, _, _ := b.parseCompletionOptions(&options)
 	completionOptions = modifyCompletionOptions(completionOptions)
 	maxTokens := DefaultMaxOutputTokens(b.ContextLength())
 	if completionOptions.MaxTokens != nil {
@@ -1082,7 +1086,7 @@ func (b *BaseLLM) CompileChatMessages(messages []core.ChatMessage, options core.
 	if hasKnown {
 		knownPtr = &known
 	}
-	report, _ := CompileChatMessages(CompileChatMessagesArgs{
+	return CompileChatMessages(CompileChatMessagesArgs{
 		ModelName:          completionOptions.Model,
 		Msgs:               messages,
 		KnownContextLength: knownPtr,
@@ -1090,7 +1094,6 @@ func (b *BaseLLM) CompileChatMessages(messages []core.ChatMessage, options core.
 		SupportsImages:     b.SupportsImages(),
 		Tools:              completionOptions.Tools,
 	})
-	return report
 }
 
 // GetBatchedChunks 按嵌入批大小切分输入。
@@ -1216,6 +1219,11 @@ func lemonadeConnectionMessage(installed bool) string {
 }
 
 func runtimeGOOS() string { return runtime.GOOS }
+
+// GetConfigurationStatus 默认返回 valid。
+func (b *BaseLLM) GetConfigurationStatus() core.LLMConfigurationStatuses {
+	return LLMConfigurationStatusValid
+}
 
 // ConfigTitle 返回配置里的模型标题（与 TS 的 title 字段对齐）。
 func (b *BaseLLM) ConfigTitle() string { return b.Title }

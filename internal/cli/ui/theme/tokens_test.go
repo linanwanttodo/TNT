@@ -1,6 +1,6 @@
-// theme/tokens 的单元测试，调色板断言与 theme.ts 一致。
+// theme/tokens 的单元测试：调色板断言与 TS 的 theme/presets.ts 一致。
 //
-// 来源：claude-code/src/utils/theme.ts
+// 来源：extensions/cli/src/ui/theme/tokens.test.ts
 package theme
 
 import (
@@ -12,18 +12,18 @@ func TestThemeSystemDefaultDark(t *testing.T) {
 	if DefaultTheme != DarkTheme {
 		t.Fatal("default theme must be DarkTheme")
 	}
-	if DarkTheme.Text.Primary != "rgb(255,255,255)" || DarkTheme.Text.Subtle != "rgb(80,80,80)" {
+	if DarkTheme.Text.Primary != "white" || DarkTheme.Text.Subtle != "gray" {
 		t.Fatalf("dark text = %+v", DarkTheme.Text)
 	}
-	if DarkTheme.Status.Success != "rgb(78,186,101)" || DarkTheme.Status.Error != "rgb(255,107,128)" ||
-		DarkTheme.Status.Warning != "rgb(255,193,7)" {
+	if DarkTheme.Status.Success != "green" || DarkTheme.Status.Error != "red" ||
+		DarkTheme.Status.Warning != "gray" {
 		t.Fatalf("dark status = %+v", DarkTheme.Status)
 	}
-	if DarkTheme.Tool.PendingBackground != "rgb(65, 60, 65)" || DarkTheme.Diff.AddBackground != "rgb(34,92,43)" ||
-		DarkTheme.Diff.DelBackground != "rgb(122,41,54)" {
+	if DarkTheme.Tool.PendingBackground != "#1c1c1c" || DarkTheme.Diff.AddBackground != "#163b24" ||
+		DarkTheme.Diff.DelBackground != "#3b1a1e" {
 		t.Fatalf("dark tool/diff = %+v %+v", DarkTheme.Tool, DarkTheme.Diff)
 	}
-	if DarkTheme.Accent != "rgb(215,119,87)" || DarkTheme.Border.Focus != "rgb(177,185,249)" {
+	if DarkTheme.Accent != "#5ac8fa" || DarkTheme.Border.Focus != "#5ac8fa" {
 		t.Fatal("dark accent/focus mismatch")
 	}
 }
@@ -35,16 +35,16 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 	}{
 		{"dark", DarkTheme},
 		{"light", LightTheme},
-		{"light-daltonized", LightDaltonizedTheme},
-		{"dark-daltonized", DarkDaltonizedTheme},
-		{"light-ansi", LightAnsiTheme},
+		{"dark-colorblind", DarkColorblindTheme},
+		{"light-colorblind", LightColorblindTheme},
 		{"dark-ansi", DarkAnsiTheme},
-		{"tencent-dark", DarkTheme},
-		{"tencent-light", LightTheme},
-		{"claude", DarkTheme},
-		{"colorblind", DarkDaltonizedTheme},
-		{"dark-colorblind", DarkDaltonizedTheme},
-		{"light-colorblind", LightDaltonizedTheme},
+		{"light-ansi", LightAnsiTheme},
+		{"tencent-dark", TencentDarkTheme},
+		{"tencent-light", TencentLightTheme},
+		{"claude", ClaudeTheme},
+		{"dark-daltonized", DarkColorblindTheme},
+		{"light-daltonized", LightColorblindTheme},
+		{"colorblind", DarkColorblindTheme},
 		{"unknown", DarkTheme},
 		{"", DarkTheme},
 	}
@@ -60,12 +60,6 @@ func TestThemeSystemResolvesRegisteredNames(t *testing.T) {
 		if _, ok := Themes[name]; !ok {
 			t.Fatalf("missing built-in theme %q", name)
 		}
-	}
-	if _, ok := Themes["tencent-dark"]; ok {
-		t.Fatal("tencent-dark must not remain a built-in theme")
-	}
-	if _, ok := Themes["claude"]; ok {
-		t.Fatal("claude must not remain a built-in theme")
 	}
 }
 
@@ -83,36 +77,35 @@ func TestThemeSystemSameShape(t *testing.T) {
 	}
 }
 
-func TestThemeSystemClaudePalette(t *testing.T) {
+func TestThemeSystemTokenValues(t *testing.T) {
 	checks := map[string]struct {
 		got  string
 		want string
 	}{
-		"dark.claude":           {DarkTheme.Claude, "rgb(215,119,87)"},
-		"dark.claudeShimmer":    {DarkTheme.ClaudeShimmer, "rgb(235,159,127)"},
-		"dark.permission":       {DarkTheme.Permission, "rgb(177,185,249)"},
-		"dark.suggestion":       {DarkTheme.Suggestion, "rgb(177,185,249)"},
-		"dark.text.primary":     {DarkTheme.Text.Primary, "rgb(255,255,255)"},
-		"dark.text.inverse":     {DarkTheme.Text.Inverse, "rgb(0,0,0)"},
-		"dark.text.subtle":      {DarkTheme.Text.Subtle, "rgb(80,80,80)"},
-		"dark.border.default":   {DarkTheme.Border.Default, "rgb(136,136,136)"},
-		"dark.background":       {DarkTheme.Background.Composer, "rgb(55, 55, 55)"},
-		"light.text.primary":    {LightTheme.Text.Primary, "rgb(0,0,0)"},
-		"light.claude":          {LightTheme.Claude, "rgb(215,119,87)"},
-		"light.claudeShimmer":   {LightTheme.ClaudeShimmer, "rgb(245,149,117)"},
-		"light.permission":      {LightTheme.Permission, "rgb(87,105,247)"},
-		"light.success":         {LightTheme.Status.Success, "rgb(44,122,57)"},
-		"light.diffAddBg":       {LightTheme.Diff.AddBackground, "rgb(105,219,124)"},
-		"light.diffDelBg":       {LightTheme.Diff.DelBackground, "rgb(255,168,180)"},
-		"lightDalton.success":   {LightDaltonizedTheme.Status.Success, "rgb(0,102,153)"},
-		"lightDalton.diffAdd":   {LightDaltonizedTheme.Diff.AddBackground, "rgb(153,204,255)"},
-		"lightDalton.claude":    {LightDaltonizedTheme.Claude, "rgb(255,153,51)"},
-		"darkDalton.diffAdd":    {DarkDaltonizedTheme.Diff.AddBackground, "rgb(0,68,102)"},
-		"darkDalton.permission": {DarkDaltonizedTheme.Permission, "rgb(153,204,255)"},
-		"darkAnsi.claude":       {DarkAnsiTheme.Claude, "redBright"},
-		"darkAnsi.text":         {DarkAnsiTheme.Text.Primary, "whiteBright"},
-		"lightAnsi.claude":      {LightAnsiTheme.Claude, "redBright"},
-		"lightAnsi.permission":  {LightAnsiTheme.Permission, "blue"},
+		"dark.claude":             {DarkTheme.Claude, "#5ac8fa"},
+		"dark.claudeShimmer":      {DarkTheme.ClaudeShimmer, "#8ad9fb"},
+		"dark.permission":         {DarkTheme.Permission, "#5ac8fa"},
+		"dark.suggestion":         {DarkTheme.Suggestion, "#5ac8fa"},
+		"dark.text.primary":       {DarkTheme.Text.Primary, "white"},
+		"dark.text.inverse":       {DarkTheme.Text.Inverse, "black"},
+		"dark.text.subtle":        {DarkTheme.Text.Subtle, "gray"},
+		"dark.border.default":     {DarkTheme.Border.Default, "gray"},
+		"dark.background":         {DarkTheme.Background.Composer, "#444444"},
+		"light.text.primary":      {LightTheme.Text.Primary, "#181818"},
+		"light.claude":            {LightTheme.Claude, "#0052d9"},
+		"light.claudeShimmer":     {LightTheme.ClaudeShimmer, "#366ef4"},
+		"light.permission":        {LightTheme.Permission, "#0052d9"},
+		"light.success":           {LightTheme.Status.Success, "#2ba471"},
+		"light.diffAddBg":         {LightTheme.Diff.AddBackground, "#e8f8f2"},
+		"light.diffDelBg":         {LightTheme.Diff.DelBackground, "#feecee"},
+		"tencentDark.accent":      {TencentDarkTheme.Accent, "#0052d9"},
+		"claude.accent":           {ClaudeTheme.Accent, "rgb(215,119,87)"},
+		"darkColorblind.diffAdd":  {DarkColorblindTheme.Diff.AddBackground, "#3d2b14"},
+		"lightColorblind.diffAdd": {LightColorblindTheme.Diff.AddBackground, "#f5e8d5"},
+		"darkAnsi.claude":         {DarkAnsiTheme.Claude, "cyan"},
+		"darkAnsi.text":           {DarkAnsiTheme.Text.Primary, "white"},
+		"lightAnsi.claude":        {LightAnsiTheme.Claude, "blue"},
+		"lightAnsi.permission":    {LightAnsiTheme.Permission, "blue"},
 	}
 	for key, pair := range checks {
 		if pair.got != pair.want {

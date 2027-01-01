@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
@@ -128,6 +129,35 @@ func tuiInputLine(th theme.Theme, text string, cursor int) string {
 		return before + tuiReverse(string(runes[cursor])) + string(runes[cursor+1:])
 	}
 	return before + tuiReverse(" ")
+}
+
+// tuiInputLineStyled 渲染一行输入文本：光标反显，选中的字符使用选区配色。
+func tuiInputLineStyled(th theme.Theme, text string, cursor int, showCursor bool, sel *selection.VisualLineSelection, colors selection.SelectionColors) string {
+	runes := []rune(text)
+	if cursor < 0 {
+		cursor = 0
+	}
+	var out strings.Builder
+	for index, r := range runes {
+		selected := sel != nil && index >= sel.Start && index < sel.End
+		chunk := string(r)
+		switch {
+		case showCursor && index == cursor:
+			style := lipgloss.NewStyle().Reverse(true)
+			if selected {
+				style = style.Foreground(lipgloss.Color(colors.Foreground)).Background(lipgloss.Color(colors.Background))
+			}
+			out.WriteString(style.Render(chunk))
+		case selected:
+			out.WriteString(uiStyle(chunk, colors.Foreground, colors.Background, false, false, false, false, false))
+		default:
+			out.WriteString(tuiStyle(chunk, th.Text.Primary, false, false, false))
+		}
+	}
+	if showCursor && cursor >= len(runes) {
+		out.WriteString(tuiReverse(" "))
+	}
+	return out.String()
 }
 
 // tuiFoldedReasoningLabel 返回思考块折叠时的提示文案。

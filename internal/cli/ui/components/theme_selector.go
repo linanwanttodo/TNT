@@ -53,10 +53,10 @@ func c192ThemeOptions() []ThemeOption {
 		{ID: "auto", Name: i18n.T("theme.auto", nil), ThemeName: "auto"},
 		{ID: "dark", Name: i18n.T("theme.dark", nil), ThemeName: "dark"},
 		{ID: "light", Name: i18n.T("theme.light", nil), ThemeName: "light"},
-		{ID: "light-daltonized", Name: i18n.T("theme.lightColorblind", nil), ThemeName: "light-daltonized"},
-		{ID: "dark-daltonized", Name: i18n.T("theme.darkColorblind", nil), ThemeName: "dark-daltonized"},
-		{ID: "light-ansi", Name: i18n.T("theme.lightAnsi", nil), ThemeName: "light-ansi"},
+		{ID: "dark-colorblind", Name: i18n.T("theme.darkColorblind", nil), ThemeName: "dark-colorblind"},
+		{ID: "light-colorblind", Name: i18n.T("theme.lightColorblind", nil), ThemeName: "light-colorblind"},
 		{ID: "dark-ansi", Name: i18n.T("theme.darkAnsi", nil), ThemeName: "dark-ansi"},
+		{ID: "light-ansi", Name: i18n.T("theme.lightAnsi", nil), ThemeName: "light-ansi"},
 		{ID: "__custom__", Name: i18n.T("theme.custom", nil), ThemeName: "custom"},
 	}
 }

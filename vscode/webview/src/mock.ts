@@ -5,15 +5,18 @@ import type {
   ConfigOption,
   ContextAttachment,
   HostMessage,
+  Locale,
   MessagePart,
   PairedDevice,
   Settings,
   SlashCommand,
   ThreadState,
+  ThreadSummary,
   UiMessage,
   WebviewMessage,
 } from "@shared/protocol"
 import { REGISTRY_AGENTS } from "@/data/registry.generated"
+import { translate, type MessageKey } from "@/i18n"
 import type { Bridge } from "@/bridge"
 
 const DEMO_CONFIG: ConfigOption[] = [
@@ -120,7 +123,6 @@ function registryAgent(id: string): AgentInfo | undefined {
   }
 }
 
-const DEMO_TITLE = "Add retry with backoff to ACP client"
 
 function demoMessages(): UiMessage[] {
   const user: UiMessage = {
@@ -240,32 +242,142 @@ export function createMockBridge(): Bridge {
   const openSettingsOnReady = params.get("settings") === "1"
   let pairedDevices: PairedDevice[] = []
   let pairingPolls = 0
-  let completionStatus: CompletionStatus = {
-    state: "unavailable",
-    detail: "Browser preview: Copilot models are resolved by vscode.lm inside VS Code after signing in with GitHub.",
-  }
+  let completionStatus: CompletionStatus = { state: "off", detail: "" }
 
   function agents(): AgentInfo[] {
     const registry = settings.enabledAgentIds.map(registryAgent).filter((agent): agent is AgentInfo => Boolean(agent))
     return [...registry, customAgent]
   }
 
-  let thread: ThreadState = {
-    id: "demo-thread",
-    title: DEMO_TITLE,
-    agentId: "opencode",
-    status: "idle",
-    messages: params.get("empty") ? [] : demoMessages(),
-    configOptions: DEMO_CONFIG,
-    commands: DEMO_COMMANDS,
-    usage: { used: 21000, size: 512000 },
-    updatedAt: Date.now(),
+  function currentLocale(): Locale {
+    if (settings.language === "zh" || settings.language === "en") return settings.language
+    const queryLang = params.get("lang")
+    if (queryLang === "zh" || queryLang === "en") return queryLang
+    return typeof navigator !== "undefined" && navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en"
   }
+
+  function localize(key: MessageKey, values?: Record<string, string | number>): string {
+    return translate(currentLocale(), key, values)
+  }
+
+  function demoConfig(): ConfigOption[] {
+    return DEMO_CONFIG.map((option) => ({ ...option }))
+  }
+
+  const DEMO_TITLES: Record<string, MessageKey> = {
+    "demo-thread": "mock.thread.current",
+    "demo-settings": "mock.thread.settings",
+    "demo-composer": "mock.thread.composer",
+    "demo-archived": "mock.thread.archived",
+  }
+  const userTitled = new Set<string>()
+
+  function olderThread(
+    id: string,
+    titleKey: MessageKey,
+    agentId: string,
+    userText: string,
+    replyText: string,
+    archived: boolean,
+    ageMinutes: number,
+  ): ThreadState {
+    const createdAt = Date.now() - ageMinutes * 60_000
+    return {
+      id,
+      title: localize(titleKey),
+      agentId,
+      status: "idle",
+      messages: [
+        { id: `${id}-user`, role: "user", createdAt, parts: [{ type: "text", text: userText }] },
+        {
+          id: `${id}-assistant`,
+          role: "assistant",
+          createdAt: createdAt + 1200,
+          durationMs: 1800,
+          agentId,
+          parts: [{ type: "text", text: replyText }],
+        },
+      ],
+      configOptions: demoConfig(),
+      commands: DEMO_COMMANDS,
+      usage: { used: 12000, size: 512000 },
+      updatedAt: createdAt + 3000,
+      archived,
+    }
+  }
+
+  function makeThread(agentId: string): ThreadState {
+    return {
+      id: `demo-thread-${++seq}`,
+      title: localize("app.newThread"),
+      agentId,
+      status: "idle",
+      messages: [],
+      configOptions: demoConfig(),
+      commands: DEMO_COMMANDS,
+      usage: { used: 0, size: 512000 },
+      updatedAt: Date.now(),
+    }
+  }
+
+  let threads: ThreadState[] = [
+    {
+      id: "demo-thread",
+      title: localize("mock.thread.current"),
+      agentId: "opencode",
+      status: "idle",
+      messages: params.get("empty") ? [] : demoMessages(),
+      configOptions: demoConfig(),
+      commands: DEMO_COMMANDS,
+      usage: { used: 21000, size: 512000 },
+      updatedAt: Date.now(),
+    },
+    olderThread(
+      "demo-settings",
+      "mock.thread.settings",
+      "claude-acp",
+      "Refactor the settings dialog so the tabs are easier to scan.",
+      "I reorganized the settings into a searchable sidebar with grouped rows and inline controls.",
+      false,
+      45,
+    ),
+    olderThread(
+      "demo-composer",
+      "mock.thread.composer",
+      "opencode",
+      "The composer overflows on narrow panels. Can you make the toolbar collapse cleanly?",
+      "I switched the toolbar to container queries so the mode, thinking, model and send controls stay visible at 380px.",
+      false,
+      180,
+    ),
+    olderThread(
+      "demo-archived",
+      "mock.thread.archived",
+      "my-agent",
+      "Create the initial VS Code extension scaffold with an ACP client.",
+      "The scaffold now includes the extension host, webview build and ACP controller.",
+      true,
+      60 * 24,
+    ),
+  ]
+
+  let thread: ThreadState = threads[0]
 
   const emit = (message: HostMessage) => listeners.forEach((listener) => listener(message))
   function resolvedTheme(): "light" | "dark" {
     if (settings.theme === "light" || settings.theme === "dark") return settings.theme
     return params.get("theme") === "light" ? "light" : "dark"
+  }
+  function threadSummaries(): ThreadSummary[] {
+    return threads
+      .map((entry) => ({
+        id: entry.id,
+        title: entry.title || localize("app.newThread"),
+        agentId: entry.agentId,
+        updatedAt: entry.updatedAt,
+        archived: Boolean(entry.archived),
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
   }
   function appState(): AppState {
     return {
@@ -279,41 +391,68 @@ export function createMockBridge(): Bridge {
       acpConfigPath: "/home/lin/All_projects/GithubProjects/tnt-go/acp.json",
       acpConfigExists: true,
       resolvedTheme: resolvedTheme(),
-      resolvedLocale: settings.language === "zh" ? "zh" : "en",
-      threads: [{ id: thread.id, title: thread.title, agentId: thread.agentId, updatedAt: thread.updatedAt, archived: Boolean(thread.archived) }],
+      resolvedLocale: currentLocale(),
+      threads: threadSummaries(),
       completionStatus,
       version: "0.0.1",
     }
   }
+  function emitThreads() {
+    emit({ type: "threads", threads: threadSummaries(), activeThreadId: thread.id })
+  }
   function emitThread() {
     emit({ type: "thread", thread: { ...thread, messages: thread.messages.map((message) => ({ ...message, parts: [...message.parts] })) } })
+    emitThreads()
+  }
+  function replaceThread(next: ThreadState) {
+    thread = next
+    const index = threads.findIndex((entry) => entry.id === next.id)
+    if (index >= 0) threads[index] = next
+    else threads.push(next)
+  }
+  function syncDemoTitles() {
+    for (const entry of threads) {
+      const key = DEMO_TITLES[entry.id]
+      if (key && !userTitled.has(entry.id)) entry.title = localize(key)
+    }
   }
 
   let timer: ReturnType<typeof setInterval> | undefined
   let streamCleanup: (() => void) | undefined
   let seq = 0
 
+  function stopStreaming() {
+    if (streamCleanup) streamCleanup()
+    if (timer) clearInterval(timer)
+    timer = undefined
+    streamCleanup = undefined
+  }
+
   function updateCompletionStatus() {
     const completion = settings.completion
     const provider = completion.provider
     if (!completion.enabled || provider === "off") {
-      completionStatus = { state: "off", detail: "Tab completion is turned off." }
+      completionStatus = { state: "off", detail: localize("mock.completionOff") }
     } else if (provider === "copilot") {
       completionStatus = {
         state: "unavailable",
-        detail: "Browser preview: Copilot models are resolved by vscode.lm inside VS Code after signing in with GitHub.",
+        detail: localize("mock.completionCopilotUnavailable"),
       }
     } else if (!completion.baseUrl.trim() || !completion.model.trim()) {
-      completionStatus = { state: "error", detail: "Set a base URL and model name for the custom endpoint." }
+      completionStatus = { state: "error", detail: localize("mock.completionNeedUrlModel") }
     } else if (!completion.hasApiKey) {
-      completionStatus = { state: "error", detail: "Add an API key to call the custom endpoint." }
+      completionStatus = { state: "error", detail: localize("mock.completionNeedKey") }
     } else {
       completionStatus = {
         state: "ready",
-        detail: `Custom model ${completion.model} at ${completion.baseUrl} (browser preview — requests are only sent in VS Code).`,
+        detail: localize("mock.completionReady", {
+          model: completion.model,
+          url: completion.baseUrl,
+        }),
       }
     }
   }
+  updateCompletionStatus()
 
   function streamReply() {
     const assistantId = `mock-assistant-${++seq}`
@@ -330,7 +469,7 @@ export function createMockBridge(): Bridge {
       agentId: thread.agentId,
       parts: [],
     }
-    thread = { ...thread, status: "running", messages: [...thread.messages, assistant] }
+    replaceThread({ ...thread, status: "running", messages: [...thread.messages, assistant] })
     emitThread()
 
     const reasoning: Extract<MessagePart, { type: "reasoning" }> = {
@@ -444,7 +583,7 @@ export function createMockBridge(): Bridge {
       streamCleanup = undefined
       const message = thread.messages.at(-1)
       if (message) message.durationMs = Math.max(800, Date.now() - message.createdAt)
-      thread = { ...thread, status: "idle" }
+      replaceThread({ ...thread, status: "idle" })
       emitThread()
     }
   }
@@ -466,8 +605,17 @@ export function createMockBridge(): Bridge {
           contexts,
           parts: [{ type: "text", text: message.text }],
         }
-        if (thread.messages.length === 0) thread = { ...thread, title: message.text.slice(0, 60) }
-        thread = { ...thread, error: undefined, messages: [...thread.messages, user] }
+        if (thread.messages.length === 0) {
+          userTitled.add(thread.id)
+          replaceThread({ ...thread, title: message.text.slice(0, 60) })
+        }
+        replaceThread({
+          ...thread,
+          error: undefined,
+          archived: false,
+          updatedAt: Date.now(),
+          messages: [...thread.messages, user],
+        })
         emitThread()
         streamReply()
         break
@@ -478,36 +626,81 @@ export function createMockBridge(): Bridge {
           streamCleanup = undefined
           const last = thread.messages.at(-1)
           if (last && last.role === "assistant") last.durationMs = Date.now() - last.createdAt
-          thread = { ...thread, status: "idle" }
+          replaceThread({ ...thread, status: "idle" })
           emitThread()
         }
         break
       }
-      case "chat/new":
-        if (streamCleanup) streamCleanup()
-        if (timer) clearInterval(timer)
-        timer = undefined
-        streamCleanup = undefined
-        thread = {
-          id: `demo-thread-${++seq}`,
-          title: "New Agent Thread",
-          agentId: message.agentId ?? settings.defaultAgentId,
-          status: "idle",
-          messages: [],
-          configOptions: DEMO_CONFIG.map((option) => ({ ...option })),
-          commands: DEMO_COMMANDS,
-          usage: { used: 0, size: 512000 },
-          updatedAt: Date.now(),
+      case "chat/new": {
+        stopStreaming()
+        if (thread.messages.length === 0) {
+          const index = threads.findIndex((entry) => entry.id === thread.id)
+          if (index >= 0) threads.splice(index, 1)
+        } else if (thread.status !== "idle") {
+          replaceThread({ ...thread, status: "idle" })
+        }
+        const next = makeThread(message.agentId ?? settings.defaultAgentId)
+        threads.push(next)
+        thread = next
+        emitThread()
+        break
+      }
+      case "thread/select": {
+        if (message.threadId === thread.id) break
+        const target = threads.find((entry) => entry.id === message.threadId)
+        if (!target) break
+        stopStreaming()
+        if (thread.status !== "idle") replaceThread({ ...thread, status: "idle" })
+        if (target.archived) target.archived = false
+        target.updatedAt = Date.now()
+        thread = target
+        emitThread()
+        break
+      }
+      case "thread/archive": {
+        const target = threads.find((entry) => entry.id === message.threadId)
+        if (!target) break
+        target.archived = message.archived
+        if (message.archived && target.id === thread.id) {
+          stopStreaming()
+          if (target.messages.length === 0) {
+            const index = threads.findIndex((entry) => entry.id === target.id)
+            if (index >= 0) threads.splice(index, 1)
+          } else {
+            replaceThread({ ...target, status: "idle" })
+          }
+          const next =
+            threads
+              .filter((entry) => entry.id !== target.id && !entry.archived)
+              .sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? makeThread(settings.defaultAgentId)
+          if (!threads.includes(next)) threads.push(next)
+          thread = next
         }
         emitThread()
         break
+      }
+      case "thread/setAgent": {
+        if (!agents().some((entry) => entry.id === message.agentId)) break
+        if (thread.agentId === message.agentId) break
+        if (thread.messages.length === 0 && thread.status === "idle") {
+          replaceThread({ ...thread, agentId: message.agentId, updatedAt: Date.now() })
+        } else {
+          stopStreaming()
+          if (thread.status !== "idle") replaceThread({ ...thread, status: "idle" })
+          const next = makeThread(message.agentId)
+          threads.push(next)
+          thread = next
+        }
+        emitThread()
+        break
+      }
       case "config/set": {
-        thread = {
+        replaceThread({
           ...thread,
           configOptions: thread.configOptions.map((option) =>
             option.id === message.configId ? { ...option, currentValue: message.value } : option,
           ),
-        }
+        })
         emitThread()
         break
       }
@@ -558,12 +751,19 @@ export function createMockBridge(): Bridge {
         emit({ type: "pairing/devices", devices: pairedDevices })
         break
       case "settings/update": {
+        const previousLocale = currentLocale()
         const patch = message.patch
         const next = { ...settings, ...patch }
         if (patch.servers) next.servers = patch.servers
         settings = next
+        const localeChanged = currentLocale() !== previousLocale
+        if (localeChanged) {
+          syncDemoTitles()
+          updateCompletionStatus()
+        }
         emit({ type: "state", state: appState() })
         emit({ type: "theme", resolvedTheme: resolvedTheme() })
+        if (localeChanged) emitThread()
         break
       }
       case "completion/update": {
@@ -592,7 +792,7 @@ export function createMockBridge(): Bridge {
         emit({ type: "state", state: appState() })
         break
       case "permission/respond":
-        thread = { ...thread, permission: undefined }
+        replaceThread({ ...thread, permission: undefined })
         emitThread()
         break
       case "thread/retry":

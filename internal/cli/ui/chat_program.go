@@ -246,8 +246,16 @@ func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 	case tea.MouseButtonWheelDown:
 		m.chat.HandleKey("", lo18Key{WheelDown: true})
 	case tea.MouseButtonLeft:
-		if msg.Action == tea.MouseActionPress {
+		switch msg.Action {
+		case tea.MouseActionPress:
+			if m.chat.HandleComposerMouse(msg.Y, msg.X, "press") {
+				return
+			}
 			m.chat.ClickRow(msg.Y + 1)
+		case tea.MouseActionMotion:
+			m.chat.HandleComposerMouse(msg.Y, msg.X, "drag")
+		case tea.MouseActionRelease:
+			m.chat.HandleComposerMouse(msg.Y, msg.X, "release")
 		}
 	}
 }

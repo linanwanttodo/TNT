@@ -33,6 +33,7 @@ import {
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
 import { cn } from "@/lib/utils"
+import { useI18n, type MessageKey } from "@/i18n"
 import type {
   AgentInfo,
   PlanPart,
@@ -42,9 +43,11 @@ import type {
   UiMessage,
 } from "@shared/protocol"
 
-function formatSeconds(ms: number): string {
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string
+
+function formatSeconds(ms: number, t: Translate): string {
   const seconds = Math.max(1, Math.round(ms / 1000))
-  return `${seconds}s`
+  return t("duration.seconds", { seconds })
 }
 
 function TraceRow({
@@ -78,13 +81,14 @@ function TraceRow({
 }
 
 function ReasoningTrace({ part }: { part: ReasoningPart }) {
+  const { t } = useI18n()
   const [open, setOpen] = React.useState(false)
   const streaming = part.state === "streaming"
   const title = streaming
-    ? "Thinking"
+    ? t("chat.thinking")
     : part.durationMs
-      ? `Thought for ${formatSeconds(part.durationMs)}`
-      : "Thought"
+      ? t("chat.thoughtFor", { duration: formatSeconds(part.durationMs, t) })
+      : t("chat.thought")
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="min-w-0">
       <CollapsibleTrigger className="flex max-w-full cursor-pointer items-center rounded-md py-1 text-muted-foreground transition-colors hover:text-foreground">
@@ -142,7 +146,7 @@ function DiffPreview({
   )
 }
 
-function summarizeTools(parts: ToolPart[]): string {
+function summarizeTools(parts: ToolPart[], t: Translate): string {
   const counts = { read: 0, edit: 0, search: 0, execute: 0, other: 0 }
   for (const part of parts) {
     if (part.kind === "read") counts.read++
@@ -151,33 +155,31 @@ function summarizeTools(parts: ToolPart[]): string {
     else if (part.kind === "execute") counts.execute++
     else counts.other++
   }
-  const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
   const phrases: string[] = []
-  if (counts.read) phrases.push(`Read ${plural(counts.read, "file", "files")}`)
-  if (counts.edit) phrases.push(`edited ${plural(counts.edit, "file", "files")}`)
-  if (counts.search) phrases.push(`ran ${plural(counts.search, "search", "searches")}`)
-  if (counts.execute) phrases.push(`ran ${plural(counts.execute, "command", "commands")}`)
-  if (counts.other) phrases.push(`used ${plural(counts.other, "tool", "tools")}`)
-  if (phrases.length === 0) return "Tool calls"
-  return phrases
-    .map((phrase, index) => {
-      if (index === 0) return phrase
-      if (index === phrases.length - 1) return phrases.length === 2 ? `and ${phrase}` : `, and ${phrase}`
-      return `, ${phrase}`
-    })
-    .join("")
+  if (counts.read) phrases.push(t(counts.read === 1 ? "tools.readOne" : "tools.readMany", { count: counts.read }))
+  if (counts.edit) phrases.push(t(counts.edit === 1 ? "tools.editOne" : "tools.editMany", { count: counts.edit }))
+  if (counts.search) phrases.push(t(counts.search === 1 ? "tools.searchOne" : "tools.searchMany", { count: counts.search }))
+  if (counts.execute) phrases.push(t(counts.execute === 1 ? "tools.executeOne" : "tools.executeMany", { count: counts.execute }))
+  if (counts.other) phrases.push(t(counts.other === 1 ? "tools.otherOne" : "tools.otherMany", { count: counts.other }))
+  if (phrases.length === 0) return t("chat.toolCalls")
+  if (phrases.length === 1) return phrases[0]
+  return t("tools.andLast", {
+    a: phrases.slice(0, -1).join(t("common.listSeparator")),
+    b: phrases[phrases.length - 1],
+  })
 }
 
 function ToolDetails({ part, onOpenFile }: { part: ToolPart; onOpenFile: (path: string) => void }) {
+  const { t } = useI18n()
   const hasDetails =
     part.content.length > 0 || part.rawInput !== undefined || (part.locations?.length ?? 0) > 0
   return (
     <div className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5 text-xs text-foreground/85">
-        <span className="truncate">{part.title || "Tool call"}</span>
-        {part.status === "failed" && <span className="text-destructive">failed</span>}
+        <span className="truncate">{part.title || t("chat.toolCallTitle")}</span>
+        {part.status === "failed" && <span className="text-destructive">{t("chat.failed")}</span>}
         {(part.status === "pending" || part.status === "in_progress") && (
-          <span className="text-muted-foreground">running…</span>
+          <span className="text-muted-foreground">{t("chat.running")}</span>
         )}
       </div>
       {part.locations?.slice(0, 4).map((location, index) => (
@@ -208,7 +210,7 @@ function ToolDetails({ part, onOpenFile }: { part: ToolPart; onOpenFile: (path: 
         }
         return (
           <div key={index} className="text-[11px] text-muted-foreground">
-            Terminal {item.terminalId}
+            {t("chat.terminal", { id: item.terminalId })}
           </div>
         )
       })}
@@ -222,6 +224,7 @@ function ToolDetails({ part, onOpenFile }: { part: ToolPart; onOpenFile: (path: 
 }
 
 function ToolGroupTrace({ parts, onOpenFile }: { parts: ToolPart[]; onOpenFile: (path: string) => void }) {
+  const { t } = useI18n()
   const [open, setOpen] = React.useState(false)
   const running = parts.some((part) => part.status === "in_progress" || part.status === "pending")
   const failed = parts.some((part) => part.status === "failed")
@@ -238,7 +241,7 @@ function ToolGroupTrace({ parts, onOpenFile }: { parts: ToolPart[]; onOpenFile: 
               <SquareTerminal className="size-3.5" strokeWidth={1.75} />
             )
           }
-          title={summarizeTools(parts)}
+          title={summarizeTools(parts, t)}
           open={open}
         />
       </CollapsibleTrigger>
@@ -254,11 +257,12 @@ function ToolGroupTrace({ parts, onOpenFile }: { parts: ToolPart[]; onOpenFile: 
 }
 
 function PlanBlock({ part }: { part: PlanPart }) {
+  const { t } = useI18n()
   return (
     <div className="my-1.5 rounded-lg border border-border px-3 py-2.5">
       <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Layers className="size-3.5" />
-        Plan
+        {t("chat.plan")}
       </div>
       <ul className="flex flex-col gap-1">
         {part.entries.map((entry, index) => (
@@ -314,6 +318,7 @@ function AssistantParts({
   onOpenFile: (path: string) => void
   onRetry?: () => void
 }) {
+  const { t } = useI18n()
   const activities = buildActivities(message)
   const lastTextIndex = activities.reduce((last, activity, index) => (activity.kind === "text" ? index : last), -1)
   const hasTrace = activities.some((activity) => activity.kind !== "text")
@@ -326,17 +331,17 @@ function AssistantParts({
             {streaming ? (
               <>
                 <LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} />
-                <span>Working…</span>
+                <span>{t("chat.working")}</span>
               </>
             ) : (
-              <span>Worked for {formatSeconds(message.durationMs ?? 0)}</span>
+              <span>{t("chat.workedFor", { duration: formatSeconds(message.durationMs ?? 0, t) })}</span>
             )}
           </div>
         )}
         {showPending && (
           <div className="flex items-center gap-2 py-1 text-[13px] text-muted-foreground">
             <LoaderCircle className="size-3.5 animate-spin" strokeWidth={1.75} />
-            <span>Working…</span>
+            <span>{t("chat.working")}</span>
           </div>
         )}
         <div className="flex min-w-0 flex-col gap-0">
@@ -367,7 +372,7 @@ function AssistantParts({
             className="mt-2 inline-flex w-fit items-center gap-1 rounded-md text-[11px] text-muted-foreground/70 transition-colors hover:text-foreground"
           >
             <RotateCcw className="size-3" />
-            Retry
+            {t("chat.retry")}
           </button>
         )}
       </MessageContent>
@@ -427,6 +432,7 @@ export function Chat({
   onRetry: () => void
   onSuggestion: (text: string) => void
 }) {
+  const { t } = useI18n()
   const busy = thread.status === "running" || thread.status === "starting"
   if (thread.messages.length === 0) {
     return (
@@ -436,26 +442,26 @@ export function Chat({
             {agent ? <AgentIcon agent={agent} className="size-9" /> : null}
           </EmptyMedia>
           <EmptyHeader>
-            <EmptyTitle>{busy ? "Starting agent…" : "What are you working on?"}</EmptyTitle>
+            <EmptyTitle>{busy ? t("chat.startingAgent") : t("chat.emptyTitle")}</EmptyTitle>
             <EmptyDescription>
               {agent
-                ? `${agent.name} is ready in ${thread.title === "New Agent Thread" ? "this workspace" : "this thread"}. Type a message, use @ to add files, or / for commands.`
-                : "Select an agent in Settings to get started."}
+                ? t(thread.title === t("app.newThread") ? "chat.emptyReadyWorkspace" : "chat.emptyReadyThread", {
+                    agent: agent.name,
+                  })
+                : t("chat.emptyNoAgent")}
             </EmptyDescription>
           </EmptyHeader>
           <div className="mt-2 flex w-full flex-col gap-1.5">
-            {["Explain the project structure", "Find and fix a bug in the current file", "Write tests for recent changes"].map(
-              (suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  onClick={() => onSuggestion(suggestion)}
-                  className="rounded-md border border-border bg-background px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  {suggestion}
-                </button>
-              ),
-            )}
+            {[t("chat.suggestion1"), t("chat.suggestion2"), t("chat.suggestion3")].map((suggestion) => (
+              <button
+                key={suggestion}
+                type="button"
+                onClick={() => onSuggestion(suggestion)}
+                className="rounded-md border border-border bg-background px-3 py-2 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                {suggestion}
+              </button>
+            ))}
           </div>
         </Empty>
       </div>

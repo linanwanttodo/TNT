@@ -71,7 +71,7 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 	t.Run("streamChat sends a valid request", func(t *testing.T) {
 		transport := &anthropicCaptureTransport{stream: stream}
 		anthropic := newTestAnthropicClient(apiKey, transport)
-		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hello"}}, core.LLMFullCompletionOptions{})
+		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hello"}}, &core.LLMFullCompletionOptions{})
 		if err != nil {
 			t.Fatalf("chat: %v", err)
 		}
@@ -115,7 +115,7 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{
 			{Role: "system", Content: "You are a helpful assistant."},
 			{Role: "user", Content: "Hello!"},
-		}, core.LLMFullCompletionOptions{})
+		}, &core.LLMFullCompletionOptions{})
 		if err != nil {
 			t.Fatalf("chat: %v", err)
 		}
@@ -129,7 +129,7 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 		anthropic := newTestAnthropicClient(apiKey, transport)
 		maxTokens := 1000
 		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hello"}},
-			core.LLMFullCompletionOptions{BaseCompletionOptions: core.BaseCompletionOptions{MaxTokens: &maxTokens}})
+			&core.LLMFullCompletionOptions{BaseCompletionOptions: core.BaseCompletionOptions{MaxTokens: &maxTokens}})
 		if err != nil {
 			t.Fatalf("chat: %v", err)
 		}
@@ -158,7 +158,7 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 			},
 		}}
 		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "What's the weather in New York?"}},
-			core.LLMFullCompletionOptions{BaseCompletionOptions: core.BaseCompletionOptions{Tools: tools}})
+			&core.LLMFullCompletionOptions{BaseCompletionOptions: core.BaseCompletionOptions{Tools: tools}})
 		if err != nil {
 			t.Fatalf("chat: %v", err)
 		}
@@ -171,7 +171,7 @@ func TestAnthropicStreamChatRequest(t *testing.T) {
 	t.Run("throws when the API key is missing", func(t *testing.T) {
 		transport := &anthropicCaptureTransport{}
 		anthropic := newTestAnthropicClient("", transport)
-		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hello"}}, core.LLMFullCompletionOptions{})
+		_, err := anthropic.Chat(context.Background(), []core.ChatMessage{{Role: "user", Content: "hello"}}, &core.LLMFullCompletionOptions{})
 		if err == nil || err.Error() != "Request not sent. You have an Anthropic model configured in your config.yaml, but the API key is not set." {
 			t.Fatalf("err = %v", err)
 		}

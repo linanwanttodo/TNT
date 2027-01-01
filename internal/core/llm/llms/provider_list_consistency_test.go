@@ -4,6 +4,7 @@ package llms
 import (
 	"testing"
 
+	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/packages/llm_info"
 )
 
@@ -30,5 +31,15 @@ func TestProviderListMatchesLLMRegistry(t *testing.T) {
 	}
 	if len(seen) < 10 {
 		t.Fatalf("llm_info 只有 %d 个 provider，目录读取可能有误", len(seen))
+	}
+}
+
+// TestProviderRegistryImplementsILLM 防止注册表返回的实例无法通过 core.ILLM 断言（配置加载会报 unknown LLM provider）。
+func TestProviderRegistryImplementsILLM(t *testing.T) {
+	for _, cls := range LLMClasses {
+		inst := cls.New(core.LLMOptions{Model: "test-model", APIKey: "test-key"})
+		if _, ok := inst.(core.ILLM); !ok {
+			t.Errorf("provider %q 构造的实例 %T 未实现 core.ILLM", cls.ProviderName, inst)
+		}
 	}
 }

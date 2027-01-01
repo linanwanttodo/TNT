@@ -45,6 +45,7 @@ import type {
   ThreadState,
 } from "@shared/protocol"
 import { bridge } from "@/bridge"
+import { useI18n } from "@/i18n"
 
 function formatTokens(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(value % 1_000_000 === 0 ? 0 : 1)}M`
@@ -78,6 +79,7 @@ function ConfigMenu({
   onSelect: (configId: string, value: string | boolean) => void
   className?: string
 }) {
+  const { t } = useI18n()
   const category = categoryOf(option)
   const current = option.options.find((choice) => choice.value === option.currentValue)
   const currentLabel = current?.name ?? String(option.currentValue ?? "")
@@ -106,7 +108,7 @@ function ConfigMenu({
         ) : category === "thinking" ? (
           <>
             <Icon className="size-3.5! shrink-0" strokeWidth={1.75} />
-            <span className="hidden truncate @min-[560px]:inline">Thinking: {currentLabel.toLowerCase()}</span>
+            <span className="hidden truncate @min-[560px]:inline">{t("composer.thinking", { label: currentLabel.toLowerCase() })}</span>
             <span className="hidden truncate @min-[400px]:inline @min-[560px]:hidden">{currentLabel}</span>
             <ChevronDown className="hidden size-3! shrink-0 opacity-60 @min-[400px]:block" />
           </>
@@ -147,6 +149,7 @@ function ConfigMenu({
 }
 
 function ContextUsageMenu({ usage, modelLabel }: { usage: ContextUsage; modelLabel?: string }) {
+  const { locale, t } = useI18n()
   const percent = usage.size > 0 ? Math.min(100, Math.round((usage.used / usage.size) * 100)) : 0
   const radius = 6
   const circumference = 2 * Math.PI * radius
@@ -158,8 +161,8 @@ function ContextUsageMenu({ usage, modelLabel }: { usage: ContextUsage; modelLab
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label={`Context usage: ${percent}%`}
-            title={`Context usage: ${percent}%`}
+            aria-label={t("composer.contextUsageAria", { percent })}
+            title={t("composer.contextUsageAria", { percent })}
             className="size-7 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted"
           />
         }
@@ -181,18 +184,21 @@ function ContextUsageMenu({ usage, modelLabel }: { usage: ContextUsage; modelLab
       <DropdownMenuContent align="end" side="top" sideOffset={8} className="w-64 p-0">
         <div className="flex flex-col gap-2.5 p-3">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium">Context usage</span>
+            <span className="font-medium">{t("composer.contextUsage")}</span>
             <span className="text-muted-foreground tabular-nums">{percent}%</span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-foreground/70" style={{ width: `${percent}%` }} />
           </div>
           <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-            <span>{formatTokens(usage.used)} used</span>
-            <span>{formatTokens(Math.max(0, usage.size - usage.used))} left</span>
+            <span>{t("composer.contextUsed", { used: formatTokens(usage.used) })}</span>
+            <span>{t("composer.contextLeft", { left: formatTokens(Math.max(0, usage.size - usage.used)) })}</span>
           </div>
           <div className="border-t border-border/60 pt-2 text-[11px] leading-relaxed text-muted-foreground">
-            {usage.used.toLocaleString()} / {usage.size.toLocaleString()} tokens in the context window
+            {t("composer.contextSummary", {
+              used: usage.used.toLocaleString(locale === "zh" ? "zh-CN" : "en-US"),
+              size: usage.size.toLocaleString(locale === "zh" ? "zh-CN" : "en-US"),
+            })}
             {modelLabel ? (
               <>
                 {" · "}
@@ -206,11 +212,11 @@ function ContextUsageMenu({ usage, modelLabel }: { usage: ContextUsage; modelLab
   )
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
+function readFileAsDataUrl(file: File, errorMessage: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result ?? ""))
-    reader.onerror = () => reject(reader.error ?? new Error("Could not read image"))
+    reader.onerror = () => reject(reader.error ?? new Error(errorMessage))
     reader.readAsDataURL(file)
   })
 }
@@ -246,6 +252,7 @@ export function Composer({
   fileResults: { query: string; files: string[] }
   focusKey: number
 }) {
+  const { t } = useI18n()
   const textareaRef = React.useRef<HTMLTextAreaElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const [mention, setMention] = React.useState<{ start: number; query: string } | null>(null)
@@ -403,13 +410,13 @@ export function Composer({
     const additions: ContextAttachment[] = []
     for (const file of images) {
       try {
-        const dataUrl = await readFileAsDataUrl(file)
+        const dataUrl = await readFileAsDataUrl(file, t("composer.couldNotReadImage"))
         if (!dataUrl) continue
         additions.push({
           id: crypto.randomUUID(),
           kind: "image",
           path: file.name || "image",
-          name: file.name || "pasted image",
+          name: file.name || t("composer.pastedImage"),
           mimeType: file.type || "image/png",
           dataUrl,
           token: `[Image #${nextNumber++}]`,
@@ -489,7 +496,7 @@ export function Composer({
     ? modelOption.options.find((choice) => choice.value === modelOption.currentValue)?.name ??
       String(modelOption.currentValue ?? "")
     : undefined
-  const placeholder = `Message ${agent?.name ?? "agent"} – @ to include context, / for commands`
+  const placeholder = t("composer.messagePlaceholder", { agent: agent?.name ?? t("composer.agentFallback") })
   const canSend = input.trim().length > 0
 
   return (
@@ -501,10 +508,10 @@ export function Composer({
         >
           {popupKind === "commands" ? (
             <>
-              <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Commands</div>
+              <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">{t("composer.commands")}</div>
               {commandItems.length === 0 && (
                 <div className="px-2 py-3 text-xs text-muted-foreground">
-                  {thread.commands.length === 0 ? "No commands from this agent yet." : "No matching commands."}
+                  {thread.commands.length === 0 ? t("composer.noCommands") : t("composer.noMatchingCommands")}
                 </div>
               )}
               {commandItems.map((item, index) => (
@@ -536,15 +543,15 @@ export function Composer({
             </>
           ) : (
             <>
-              <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">Add context</div>
+              <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">{t("composer.addContext")}</div>
               {fileItems.length === 0 && (
                 <div className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
                   {fileResults.query !== (mention?.query ?? pickerQuery) ? (
                     <>
-                      <LoaderCircle className="size-3.5 animate-spin" /> Searching files…
+                      <LoaderCircle className="size-3.5 animate-spin" /> {t("composer.searchingFiles")}
                     </>
                   ) : (
-                    "No matching files."
+                    t("composer.noMatchingFiles")
                   )}
                 </div>
               )}
@@ -607,7 +614,7 @@ export function Composer({
                   </AttachmentContent>
                   <AttachmentActions>
                     <AttachmentAction
-                      aria-label={`Remove ${context.name}`}
+                      aria-label={t("composer.removeContext", { name: context.name })}
                       className="size-4 rounded-md"
                       onClick={() => onRemoveContext(context.id)}
                     >
@@ -642,7 +649,7 @@ export function Composer({
             }}
             placeholder={placeholder}
             rows={1}
-            aria-label="Message"
+            aria-label={t("composer.messageAria")}
             className="block max-h-[220px] min-h-[40px] w-full resize-none bg-transparent px-3.5 pt-2.5 pb-1 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground/70"
           />
 
@@ -663,8 +670,8 @@ export function Composer({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    aria-label="Add context"
-                    title="Add context"
+                    aria-label={t("composer.addContext")}
+                    title={t("composer.addContext")}
                     className="size-7 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground data-[popup-open]:bg-muted"
                   />
                 }
@@ -674,7 +681,7 @@ export function Composer({
               <DropdownMenuContent align="start" side="top" sideOffset={6} className="w-48 p-1">
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                    Context
+                    {t("composer.contextGroup")}
                   </DropdownMenuLabel>
                   <DropdownMenuItem
                     onClick={() => {
@@ -687,7 +694,7 @@ export function Composer({
                     className="py-1.5 text-[13px]"
                   >
                     <FileText className="size-3.5" />
-                    Files &amp; Directories
+                    {t("composer.filesDirs")}
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
@@ -697,17 +704,17 @@ export function Composer({
                     className="py-1.5 text-[13px]"
                   >
                     <ImagePlus className="size-3.5" />
-                    Image
+                    {t("composer.image")}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={onOpenAcpConfig} className="py-1.5 text-[13px]">
                   <FileJson className="size-3.5" />
-                  Open acp.json
+                  {t("common.openAcpJson")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onOpenSettings} className="py-1.5 text-[13px]">
                   <Settings2 className="size-3.5" />
-                  Settings
+                  {t("common.settings")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -728,7 +735,7 @@ export function Composer({
                   type="button"
                   size="icon-sm"
                   variant="outline"
-                  aria-label="Stop generating"
+                  aria-label={t("composer.stop")}
                   onClick={onStop}
                   className="size-7 rounded-md"
                 >
@@ -739,7 +746,7 @@ export function Composer({
                   type="submit"
                   size="icon-sm"
                   variant="default"
-                  aria-label="Send message"
+                  aria-label={t("composer.send")}
                   disabled={!canSend}
                   className="size-7 rounded-md"
                 >

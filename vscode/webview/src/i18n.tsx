@@ -143,8 +143,7 @@ const en = {
   "settings.serverUrlError": "Enter a server URL starting with http:// or https://",
   "settings.serverDuplicate": "That server is already in the list.",
   "settings.addServer": "Add server",
-  "settings.addServerDesc":
-    "Relay connection and phone QR pairing will be wired in the host/relay phase. Saved servers will be used directly.",
+  "settings.addServerDesc": "The new server becomes the active relay for chat and phone pairing.",
   "settings.inlineCompletion": "Inline Completion",
   "settings.completion.enabled": "Enabled",
   "settings.completion.enabledDesc":
@@ -215,6 +214,33 @@ const en = {
   "mock.thread.composer": "Fix composer overflow on narrow panels",
   "mock.thread.history": "Add session history menu",
   "mock.thread.archived": "Initial extension scaffold",
+
+  "common.listSeparator": ", ",
+  "tools.andLast": "{a} and {b}",
+
+  "agentMenu.groupRegistry": "Registry",
+  "agentMenu.groupExternal": "External",
+
+  "history.archiveAria": "Archive {title}",
+  "history.restoreAria": "Restore {title}",
+
+  "settings.connectPhone": "Connect a Phone",
+  "settings.pairTitle": "Pair the TNT mobile app",
+  "settings.pairScanDesc": "Scan to pair your phone with the active relay",
+  "settings.pairAddServerFirst": "Add a relay server first.",
+  "settings.generateQr": "Generate QR code",
+  "settings.newCode": "New code",
+  "settings.pairingError": "Could not create a pairing code",
+  "settings.qrAria": "Phone pairing QR code",
+  "settings.pairedWith": "Paired with {name}",
+  "settings.yourPhone": "your phone",
+  "settings.codeExpired": "Code expired. Generate a new code.",
+  "settings.scanned": "Scanned — finish pairing on your phone.",
+  "settings.scanWithApp": "Scan the code with the TNT mobile app.",
+  "settings.expiresIn": "Expires in {time}.",
+  "settings.pairedDevices": "Paired Devices",
+  "settings.noPairedDevices": "No paired devices",
+  "settings.noPairedDevicesDesc": "Phones show up here after scanning the pairing code.",
 } as const
 
 export type MessageKey = keyof typeof en
@@ -359,7 +385,7 @@ const zh: Record<MessageKey, string> = {
   "settings.serverUrlError": "请输入以 http:// 或 https:// 开头的服务器 URL",
   "settings.serverDuplicate": "该服务器已在列表中。",
   "settings.addServer": "添加服务器",
-  "settings.addServerDesc": "中继连接和手机扫码配对将在宿主/中继阶段接入，已保存的服务器会直接使用。",
+  "settings.addServerDesc": "新服务器将成为聊天和手机配对的当前中继。",
   "settings.inlineCompletion": "内联补全",
   "settings.completion.enabled": "启用",
   "settings.completion.enabledDesc": "在编辑器中输入时显示内联幽灵文本建议，会参考光标前后的文本。",
@@ -424,6 +450,33 @@ const zh: Record<MessageKey, string> = {
   "mock.thread.composer": "修复窄面板下的输入框溢出",
   "mock.thread.history": "添加会话历史菜单",
   "mock.thread.archived": "扩展初始脚手架",
+
+  "common.listSeparator": "、",
+  "tools.andLast": "{a}和{b}",
+
+  "agentMenu.groupRegistry": "注册表",
+  "agentMenu.groupExternal": "外部",
+
+  "history.archiveAria": "归档 {title}",
+  "history.restoreAria": "取消归档 {title}",
+
+  "settings.connectPhone": "连接手机",
+  "settings.pairTitle": "配对 TNT 移动端应用",
+  "settings.pairScanDesc": "扫码将手机与当前中继服务器配对",
+  "settings.pairAddServerFirst": "请先添加中继服务器。",
+  "settings.generateQr": "生成二维码",
+  "settings.newCode": "新代码",
+  "settings.pairingError": "无法生成配对码",
+  "settings.qrAria": "手机配对二维码",
+  "settings.pairedWith": "已与 {name} 配对",
+  "settings.yourPhone": "你的手机",
+  "settings.codeExpired": "二维码已过期，请重新生成。",
+  "settings.scanned": "已扫描 — 请在手机上完成配对。",
+  "settings.scanWithApp": "使用 TNT 移动端应用扫描二维码。",
+  "settings.expiresIn": "{time} 后过期。",
+  "settings.pairedDevices": "已配对设备",
+  "settings.noPairedDevices": "暂无已配对设备",
+  "settings.noPairedDevicesDesc": "手机扫码配对后会显示在这里。",
 }
 
 export function translate(locale: Locale, key: MessageKey, params?: Record<string, string | number>): string {
