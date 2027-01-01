@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	coreplugins "github.com/linanwanttodo/TNT/internal/core/plugins"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 )
@@ -72,10 +74,12 @@ func t18SetupPluginsBrowser(t *testing.T) *t18PluginsBrowser {
 	return env
 }
 
-// launch 在测试写好市场清单后创建浏览器（避免 EnsureDefaultMarketplace 联网）。
+// launch 在测试写好市场清单后创建浏览器（避免 EnsureDefaultMarketplace 联网）；
+// 浏览器挂载后异步加载，这里等加载完成再断言。
 func (e *t18PluginsBrowser) launch(t *testing.T) *PluginsBrowser {
 	t.Helper()
 	e.browser = NewPluginsBrowser(PluginsBrowserProps{OnCancel: func() { (*e.onCancel)++ }})
+	e.browser.waitLoaded()
 	return e.browser
 }
 
@@ -195,7 +199,6 @@ func TestPluginsBrowserDetails(t *testing.T) {
 	t18WriteFile(t, filepath.Join(installedDir, "skills", "triage", "SKILL.md"), "---\nname: triage\n---\n")
 
 	env.launch(t)
-	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\r")
 	frame := env.browser.View()
 	for _, want := range []string{
@@ -227,6 +230,8 @@ func TestPluginsBrowserInstallsFromDetails(t *testing.T) {
 	t18WriteFile(t, filepath.Join(sourceDir, "commands", "greet.md"), "# greet")
 
 	env.launch(t)
+	t18Send(env.browser, "\x1b[C")
+	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\r")
 	if !strings.Contains(env.browser.View(), "Will install:") {
 		t.Fatalf("details view missing Will install:")
@@ -265,7 +270,6 @@ func TestPluginsBrowserStatusCells(t *testing.T) {
 	env.writeEnabledPlugins(t, []string{"hello", "steady"})
 
 	env.launch(t)
-	t18Send(env.browser, "\x1b[C")
 	frame := env.browser.View()
 	for _, want := range []string{"update available", "enabled", "disabled"} {
 		if !strings.Contains(frame, want) {
@@ -284,6 +288,8 @@ func TestPluginsBrowserPartialCatalogLoad(t *testing.T) {
 		"broken-market": filepath.Join(env.pluginsDir, "marketplaces", "broken-market", ".claude-plugin", "marketplace.json"),
 	})
 	env.launch(t)
+	t18Send(env.browser, "\x1b[C")
+	t18Send(env.browser, "\x1b[C")
 	frame := env.browser.View()
 	for _, want := range []string{"Partial catalog load:", "broken-market", "hello"} {
 		if !strings.Contains(frame, want) {
@@ -304,13 +310,14 @@ func TestPluginsBrowserFiltersBothLists(t *testing.T) {
 	env.launch(t)
 	t18Send(env.browser, "world")
 	frame := env.browser.View()
-	if !strings.Contains(frame, "Discover") || !strings.Contains(frame, "world") || strings.Contains(frame, "hello") {
-		t.Fatalf("discover filter wrong:\n%s", frame)
-	}
-	t18Send(env.browser, "\x1b[C")
-	frame = env.browser.View()
 	if !strings.Contains(frame, "Installed") || !strings.Contains(frame, "world") || strings.Contains(frame, "hello") {
 		t.Fatalf("installed filter wrong:\n%s", frame)
+	}
+	t18Send(env.browser, "\x1b[C")
+	t18Send(env.browser, "\x1b[C")
+	frame = env.browser.View()
+	if !strings.Contains(frame, "Curated") || !strings.Contains(frame, "world") || strings.Contains(frame, "hello") {
+		t.Fatalf("curated filter wrong:\n%s", frame)
 	}
 }
 
@@ -328,7 +335,7 @@ func TestPluginsBrowserReturnsFromDetailsAndCloses(t *testing.T) {
 	}
 	t18Send(env.browser, "\x1b")
 	frame := env.browser.View()
-	if !strings.Contains(frame, "Discover") || strings.Contains(frame, "Version: 1.0.0") {
+	if !strings.Contains(frame, "Installed") || strings.Contains(frame, "Version: 1.0.0") {
 		t.Fatalf("details did not close:\n%s", frame)
 	}
 	if *env.onCancel != 0 {
@@ -351,8 +358,9 @@ func TestPluginsBrowserMarketplaceStats(t *testing.T) {
 	env.launch(t)
 	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\x1b[C")
+	t18Send(env.browser, "\x1b[C")
 	frame := env.browser.View()
-	for _, want := range []string{"Marketplaces", "+ Add marketplace", "alpha-market", "2 available · 1 installed", "updated"} {
+	for _, want := range []string{"Custom", "+ Add marketplace", "alpha-market", "2 available · 1 installed", "updated"} {
 		if !strings.Contains(frame, want) {
 			t.Fatalf("frame missing %q:\n%s", want, frame)
 		}
@@ -384,6 +392,7 @@ func TestPluginsBrowserAddsAndRemovesMarketplace(t *testing.T) {
 	})
 	betaDir := filepath.Dir(filepath.Dir(betaManifest))
 	env.launch(t)
+	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\x1b[C")
 	t18Send(env.browser, "\r")
@@ -437,16 +446,10 @@ func TestPluginsBrowserCountsErrorsInTabLabel(t *testing.T) {
 		"broken-market": filepath.Join(env.pluginsDir, "marketplaces", "broken-market", ".claude-plugin", "marketplace.json"),
 	})
 	env.launch(t)
-	if !strings.Contains(env.browser.View(), "Errors (1)") {
-		t.Fatalf("tab label missing error count:\n%s", env.browser.View())
-	}
-	t18Send(env.browser, "\x1b[C")
-	t18Send(env.browser, "\x1b[C")
-	t18Send(env.browser, "\x1b[C")
 	frame := env.browser.View()
 	for _, want := range []string{"broken-market", "could not be read"} {
 		if !strings.Contains(frame, want) {
-			t.Fatalf("errors tab missing %q:\n%s", want, frame)
+			t.Fatalf("warning missing %q:\n%s", want, frame)
 		}
 	}
 }
@@ -469,8 +472,10 @@ func TestPluginsBrowserDetailsHooksAndTokens(t *testing.T) {
 	t18WriteFile(t, filepath.Join(installedDir, "skills", "triage", "SKILL.md"), "---\nname: triage\n---\n"+strings.Repeat("x", 400))
 	t18WriteFile(t, filepath.Join(installedDir, "hooks", "hooks.json"), `{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"true"}]}]}}`)
 	env.launch(t)
+	t18Send(env.browser, "\x1b[C")
+	t18Send(env.browser, "\x1b[C")
 	if !strings.Contains(env.browser.View(), "[skills, hooks]") {
-		t.Fatalf("discover row missing capability badges:\n%s", env.browser.View())
+		t.Fatalf("curated row missing capability badges:\n%s", env.browser.View())
 	}
 	t18Send(env.browser, "\r")
 	frame := env.browser.View()
@@ -478,5 +483,159 @@ func TestPluginsBrowserDetailsHooksAndTokens(t *testing.T) {
 		if !strings.Contains(frame, want) {
 			t.Fatalf("details missing %q:\n%s", want, frame)
 		}
+	}
+}
+
+func TestPluginsBrowserLayoutAndMouse(t *testing.T) {
+	previousColors := uiColorsEnabled
+	uiColorsEnabled = false
+	t.Cleanup(func() { uiColorsEnabled = previousColors })
+	env := t18SetupPluginsBrowser(t)
+	manifestPath := env.writeMarketplace(t, "alpha-market", []map[string]any{{
+		"name":        "hello",
+		"source":      "./plugins/hello",
+		"version":     "1.0.0",
+		"description": "Hello plugin",
+	}})
+	env.writeKnownMarketplaces(t, map[string]string{"alpha-market": manifestPath})
+	env.installOnDisk(t, "alpha-market", "hello", "1.0.0", map[string]any{"description": "Hello plugin"})
+	env.launch(t)
+
+	frame := env.browser.View()
+	for _, want := range []string{
+		"Plugins",
+		"Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel",
+		"Installed", "Official", "Curated", "Custom",
+		"1 installed",
+	} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("frame missing %q:\n%s", want, frame)
+		}
+	}
+	findLine := func(text string) (int, int) {
+		t.Helper()
+		for row, line := range strings.Split(frame, "\n") {
+			if byteCol := strings.Index(line, text); byteCol >= 0 {
+				return row, ansi.StringWidth(line[:byteCol])
+			}
+		}
+		t.Fatalf("frame missing %q:\n%s", text, frame)
+		return -1, -1
+	}
+	tabRow, officialCol := findLine("Official")
+	if !env.browser.HandleMouse(tabRow, officialCol, "press") {
+		t.Fatal("tab click not handled")
+	}
+	if env.browser.tab != TabOfficial {
+		t.Fatalf("tab after click = %q, want official", env.browser.tab)
+	}
+	frame = env.browser.View()
+	tabRow, installedCol := findLine("Installed")
+	if !env.browser.HandleMouse(tabRow, installedCol, "press") {
+		t.Fatal("installed tab click not handled")
+	}
+	if env.browser.tab != TabInstalled {
+		t.Fatalf("tab after click = %q, want installed", env.browser.tab)
+	}
+	frame = env.browser.View()
+	rowLine, nameCol := findLine("hello")
+	if !env.browser.HandleMouse(rowLine, nameCol, "press") {
+		t.Fatal("row click not handled")
+	}
+	if !env.browser.HandleMouse(rowLine, nameCol, "press") {
+		t.Fatal("row double click not handled")
+	}
+	if !strings.Contains(env.browser.View(), "Version: 1.0.0") {
+		t.Fatalf("double click did not open details:\n%s", env.browser.View())
+	}
+	frame = env.browser.View()
+	backLine, backCol := findLine("back")
+	if !env.browser.HandleMouse(backLine, backCol, "press") {
+		t.Fatal("back action click not handled")
+	}
+	if env.browser.detail != nil {
+		t.Fatal("back action did not close details")
+	}
+}
+
+func TestPluginsBrowserEmptyState(t *testing.T) {
+	env := t18SetupPluginsBrowser(t)
+	root := t.TempDir()
+	env.writeKnownMarketplaces(t, map[string]string{"alpha-market": filepath.Join(root, "missing.json")})
+	env.launch(t)
+	frame := env.browser.View()
+	if !strings.Contains(frame, "No plugins installed.") {
+		t.Fatalf("empty state missing:\n%s", frame)
+	}
+	if !strings.Contains(frame, "0 installed") {
+		t.Fatalf("installed count missing:\n%s", frame)
+	}
+}
+
+func TestPluginsBrowserLoadingState(t *testing.T) {
+	t18SetLocale(t, "en")
+	b := &PluginsBrowser{
+		Props:       PluginsBrowserProps{Columns: 120},
+		tab:         TabInstalled,
+		catalogNote: "loading-catalog-now",
+		loadResults: make(chan pluginsLoadResult, 1),
+	}
+	b.actions = NewPluginActions(b.reloadCatalogs, b.bumpInstalled)
+	frame := b.View()
+	if !strings.Contains(frame, "loading-catalog-now") || !strings.Contains(frame, "Plugins") {
+		t.Fatalf("loading state wrong:\n%s", frame)
+	}
+}
+
+func TestPluginsBrowserUsesThemeColors(t *testing.T) {
+	env := t18SetupPluginsBrowser(t)
+	manifestPath := env.writeMarketplace(t, "alpha-market", []map[string]any{{
+		"name":    "hello",
+		"source":  "./hello",
+		"version": "1.0.0",
+	}})
+	env.writeKnownMarketplaces(t, map[string]string{"alpha-market": manifestPath})
+	env.launch(t)
+	previous := uiColorsEnabled
+	uiColorsEnabled = true
+	t.Cleanup(func() { uiColorsEnabled = previous })
+	frame := env.browser.View()
+	th := tuiTheme()
+	if !strings.Contains(frame, tuiStyle("Plugins", th.Accent, true, false, false)) {
+		t.Fatalf("title not colored with accent:\n%q", frame)
+	}
+	firstLine := strings.Split(frame, "\n")[0]
+	if !strings.HasPrefix(strings.TrimLeft(firstLine, " "), "\x1b[") {
+		t.Fatalf("frame border not colored:\n%q", firstLine)
+	}
+	if !strings.Contains(frame, tuiStyle("Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel", th.Text.Secondary, false, false, false)) {
+		t.Fatalf("hint line not colored with secondary:\n%q", frame)
+	}
+}
+
+func TestPluginsBrowserSpaceTogglesSelectedPlugin(t *testing.T) {
+	env := t18SetupPluginsBrowser(t)
+	manifestPath := env.writeMarketplace(t, "alpha-market", []map[string]any{{
+		"name":    "hello",
+		"source":  "./hello",
+		"version": "1.0.0",
+	}})
+	env.writeKnownMarketplaces(t, map[string]string{"alpha-market": manifestPath})
+	env.installOnDisk(t, "alpha-market", "hello", "1.0.0", nil)
+	env.launch(t)
+	if !strings.Contains(env.browser.View(), "enabled") {
+		t.Fatalf("plugin not enabled initially:\n%s", env.browser.View())
+	}
+	env.browser.HandleKey(" ", lo18Key{Input: " "})
+	if !strings.Contains(env.browser.View(), "disabled") {
+		t.Fatalf("space did not disable plugin:\n%s", env.browser.View())
+	}
+	env.browser.HandleKey(" ", lo18Key{Input: " "})
+	if !strings.Contains(env.browser.View(), "enabled") {
+		t.Fatalf("space did not re-enable plugin:\n%s", env.browser.View())
+	}
+	raw, err := os.ReadFile(settings.GetUserSettingsPath(""))
+	if err != nil || !strings.Contains(string(raw), "hello") {
+		t.Fatalf("enabled state not written to settings: %v %s", err, raw)
 	}
 }

@@ -7,6 +7,8 @@ package ui
 import (
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreplugins "github.com/linanwanttodo/TNT/internal/core/plugins"
 )
@@ -25,6 +27,15 @@ type PluginDetailsViewProps struct {
 // PluginDetailsView 渲染一个插件的详情。
 type PluginDetailsView struct {
 	Props PluginDetailsViewProps
+	// HintIndex/HintSpans 记录操作提示所在行与各操作片段，供鼠标点击命中。
+	HintIndex int
+	HintSpans []pluginHintSpan
+}
+
+// pluginHintSpan 是操作提示里一个可点击片段的横向区间（0 起显示列）与动作名。
+type pluginHintSpan struct {
+	start, end int
+	action     string
 }
 
 func pluginComponentsLines(components *coreplugins.PluginComponents) []string {
@@ -49,29 +60,46 @@ func pluginComponentsLines(components *coreplugins.PluginComponents) []string {
 	return lines
 }
 
-func pluginActionHints(installed *PluginInstalledEntry, updateTo *string) []string {
-	hints := make([]string, 0, 4)
+func pluginActionHints(installed *PluginInstalledEntry, updateTo *string) (string, []pluginHintSpan) {
+	labels := make([]string, 0, 5)
+	actions := make([]string, 0, 5)
+	add := func(label, action string) {
+		labels = append(labels, label)
+		actions = append(actions, action)
+	}
 	if installed == nil {
-		hints = append(hints, i18n.T("plugins.browser.actionInstall", nil))
+		add(i18n.T("plugins.browser.actionInstall", nil), "install")
 	}
 	if updateTo != nil {
-		hints = append(hints, i18n.T("plugins.browser.actionUpdate", nil))
+		add(i18n.T("plugins.browser.actionUpdate", nil), "update")
 	}
 	if installed != nil {
 		key := "plugins.browser.actionDisable"
 		if !installed.Enabled {
 			key = "plugins.browser.actionEnable"
 		}
-		hints = append(hints, i18n.T(key, nil))
-		hints = append(hints, i18n.T("plugins.browser.actionUninstall", nil))
+		add(i18n.T(key, nil), "toggle")
+		add(i18n.T("plugins.browser.actionUninstall", nil), "uninstall")
 	}
-	hints = append(hints, i18n.T("plugins.browser.actionBack", nil))
-	return hints
+	add(i18n.T("plugins.browser.actionBack", nil), "back")
+	const separator = " · "
+	spans := make([]pluginHintSpan, 0, len(labels))
+	offset := 0
+	for index, label := range labels {
+		width := ansi.StringWidth(label)
+		spans = append(spans, pluginHintSpan{start: offset, end: offset + width, action: actions[index]})
+		offset += width
+		if index < len(labels)-1 {
+			offset += ansi.StringWidth(separator)
+		}
+	}
+	return strings.Join(labels, separator), spans
 }
 
 // View 渲染详情视图文本。
 func (d *PluginDetailsView) View() string {
 	p := d.Props
+	th := tuiTheme()
 	id := p.Target.Name + "@" + p.Target.Marketplace
 	if p.Installed != nil {
 		id = p.Installed.Plugin.ID
@@ -131,44 +159,54 @@ func (d *PluginDetailsView) View() string {
 	}
 
 	lines := []string{
-		name,
-		i18n.T("plugins.browser.version", map[string]any{"version": versionText}),
-		i18n.T("plugins.browser.detailsStatus", map[string]any{"status": lo18StatusLabel(kind)}),
+		tuiStyle(name, th.Accent, true, false, false),
+		tuiStyle(i18n.T("plugins.browser.version", map[string]any{"version": versionText}), th.Text.Primary, false, false, false),
+		tuiStyle(i18n.T("plugins.browser.detailsStatus", map[string]any{"status": lo18StatusLabel(kind)}), pluginStatusColor(kind, th), false, false, false),
 	}
 	if description != "" {
-		lines = append(lines, description)
+		lines = append(lines, tuiStyle(description, th.Text.Primary, false, false, false))
 	}
 	if p.UpdateTo != nil {
 		from := versionText
-		lines = append(lines, i18n.T("plugins.browser.updateLine", map[string]any{"from": from, "to": *p.UpdateTo}))
+		lines = append(lines, tuiStyle(i18n.T("plugins.browser.updateLine", map[string]any{"from": from, "to": *p.UpdateTo}), th.Accent, false, false, false))
 	}
 	lines = append(lines,
-		i18n.T("plugins.browser.author", map[string]any{"author": authorText}),
-		i18n.T("plugins.browser.marketplace", map[string]any{"marketplace": marketplaceText}),
-		i18n.T("plugins.browser.source", map[string]any{"source": sourceText}),
+		tuiStyle(i18n.T("plugins.browser.author", map[string]any{"author": authorText}), th.Text.Secondary, false, false, false),
+		tuiStyle(i18n.T("plugins.browser.marketplace", map[string]any{"marketplace": marketplaceText}), th.Text.Secondary, false, false, false),
+		tuiStyle(i18n.T("plugins.browser.source", map[string]any{"source": sourceText}), th.Text.Secondary, false, false, false),
 	)
 	if p.Entry != nil && len(p.Entry.ComponentTypes) > 0 {
-		lines = append(lines, i18n.T("plugins.browser.declaredComponents", map[string]any{"list": strings.Join(p.Entry.ComponentTypes, ", ")}))
+		lines = append(lines, tuiStyle(i18n.T("plugins.browser.declaredComponents", map[string]any{"list": strings.Join(p.Entry.ComponentTypes, ", ")}), th.Text.Secondary, false, false, false))
 	}
 	if p.Entry != nil && len(p.Entry.Dependencies) > 0 {
-		lines = append(lines, i18n.T("plugins.browser.dependencies", map[string]any{"list": strings.Join(p.Entry.Dependencies, ", ")}))
+		lines = append(lines, tuiStyle(i18n.T("plugins.browser.dependencies", map[string]any{"list": strings.Join(p.Entry.Dependencies, ", ")}), th.Text.Secondary, false, false, false))
 	}
-	lines = append(lines, "", i18n.T("plugins.browser.willInstall", nil))
-	lines = append(lines, pluginComponentsLines(components)...)
+	lines = append(lines, "", tuiStyle(i18n.T("plugins.browser.willInstall", nil), th.Text.Secondary, false, false, true))
+	for _, line := range pluginComponentsLines(components) {
+		lines = append(lines, tuiStyle(line, th.Text.Primary, false, false, false))
+	}
 	if p.Installed != nil {
 		if estimate := coreplugins.EstimatePluginTokens(p.Installed.Plugin); estimate != nil {
-			lines = append(lines, "  "+i18n.T("plugins.browser.tokenEstimate", map[string]any{
+			lines = append(lines, tuiStyle("  "+i18n.T("plugins.browser.tokenEstimate", map[string]any{
 				"tokens": estimate.Tokens,
 				"chars":  estimate.Chars,
-			}))
+			}), th.Text.Secondary, false, false, true))
 		}
 	}
-	lines = append(lines, "", strings.Join(pluginActionHints(p.Installed, p.UpdateTo), " · "))
+	hintPlain, hintSpans := pluginActionHints(p.Installed, p.UpdateTo)
+	d.HintSpans = hintSpans
+	lines = append(lines, "")
+	d.HintIndex = len(lines)
+	lines = append(lines, tuiStyle(hintPlain, th.Text.Secondary, false, false, false))
 	if p.Busy != "" {
-		lines = append(lines, i18n.T("plugins.browser.busy", map[string]any{"id": p.Busy}))
+		lines = append(lines, tuiStyle(i18n.T("plugins.browser.busy", map[string]any{"id": p.Busy}), th.Text.Secondary, false, false, true))
 	}
 	if p.Status != nil {
-		lines = append(lines, p.Status.Message)
+		statusColor := th.Status.Success
+		if p.Status.Error {
+			statusColor = th.Status.Error
+		}
+		lines = append(lines, tuiStyle(p.Status.Message, statusColor, false, false, false))
 	}
 	return strings.Join(lines, "\n")
 }

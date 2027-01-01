@@ -6,8 +6,13 @@
 package ui
 
 import (
+	"encoding/binary"
+	"fmt"
+	"hash/fnv"
+	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -149,9 +154,26 @@ type TUIChat struct {
 	lastEscape   time.Time
 	following    bool
 	scrollTop    int
+	mouseCapture bool
 	now          func() time.Time
 	lastRowMeta  []string // 每一行对应的可点击 key（渲染时记录）
 	lastRendered bool
+
+	// 对话记录的拖选选区（坐标是含横幅的内容行与码点列）。
+	transcriptSelection *selection.ComposerSelectionRange
+	transcriptPress     *selection.VisualPoint
+	transcriptDragging  bool
+	transcriptPlain     []string // 上次渲染的内容纯文本行，供选区与复制使用
+	transcriptStart     int
+	transcriptWindowTop int
+	transcriptWindowLen int
+
+	// transcriptCache 缓存对话区的展开结果；输入/历史/主题/折叠状态不变时直接复用。
+	transcriptCache       []tuiTranscriptLine
+	transcriptCacheHash   uint64
+	transcriptCacheTheme  theme.Theme
+	transcriptCacheLocale i18n.Locale
+	transcriptCacheValid  bool
 
 	// composer 选区与鼠标状态（点击定位光标、拖选、双击选词）。
 	composerSelection      *selection.ComposerSelectionRange
@@ -162,6 +184,11 @@ type TUIChat struct {
 	composerInputOffset    int // 输入行在 composerLines() 里的起始下标
 	composerInputTopRow    int // 输入首行的屏幕行（0 起）
 	composerInputLineCount int
+	// footerRow 是状态栏所在的屏幕行（0 起），footerThinkStart/End 是
+	// 思考深度片段的列范围（0 起，闭区间）；未显示时为 -1。
+	footerRow        int
+	footerThinkStart int
+	footerThinkEnd   int
 }
 
 // NewTUIChat 创建聊天模型，默认从 auto 模式与欢迎语开始。
@@ -191,11 +218,15 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 		ExpandedTools:     map[string]bool{},
 		ExpandedReasoning: map[string]bool{},
 		following:         true,
+		mouseCapture:      os.Getenv("TNT_ENABLE_MOUSE") != "0",
 		vimState:          vim.InitialVimState,
 		now:               time.Now,
 		OnInterrupt:       func() {},
 		SlashCommands:     defaultTUIChatCommands(props.RemoteURL == ""),
 		voiceResults:      make(chan string, 4),
+		footerRow:         -1,
+		footerThinkStart:  -1,
+		footerThinkEnd:    -1,
 	}
 	chat.Props.Directory = directory
 	chat.Props.ModelName = modelName
@@ -342,8 +373,140 @@ func (c *TUIChat) cycleMode() {
 // visibleHistoryLines 展开对话历史：助手文本按 markdown 渲染，思考块与工具面板
 // 按各自的全局折叠偏好显示，点击行可单独切换。
 // 用户消息只显示用户原文，harness 注入的 <system-reminder> 块不会进入界面。
+// transcriptHash 对参与对话区渲染的状态做指纹，命中缓存时跳过整段 markdown 重排。
+func (c *TUIChat) transcriptHash() uint64 {
+	h := fnv.New64a()
+	var buf [8]byte
+	writeUint := func(v uint64) {
+		binary.LittleEndian.PutUint64(buf[:], v)
+		h.Write(buf[:])
+	}
+	writeStr := func(s string) {
+		writeUint(uint64(len(s)))
+		h.Write([]byte(s))
+	}
+	writeBool := func(b bool) {
+		if b {
+			h.Write([]byte{1})
+		} else {
+			h.Write([]byte{0})
+		}
+	}
+	var writeAny func(v any)
+	writeAny = func(v any) {
+		switch typed := v.(type) {
+		case nil:
+			h.Write([]byte{0})
+		case string:
+			h.Write([]byte{1})
+			writeStr(typed)
+		case bool:
+			h.Write([]byte{2})
+			writeBool(typed)
+		case float64:
+			h.Write([]byte{3})
+			writeUint(math.Float64bits(typed))
+		case int:
+			h.Write([]byte{4})
+			writeUint(uint64(typed))
+		case int64:
+			h.Write([]byte{5})
+			writeUint(uint64(typed))
+		case map[string]any:
+			h.Write([]byte{6})
+			keys := make([]string, 0, len(typed))
+			for key := range typed {
+				keys = append(keys, key)
+			}
+			sort.Strings(keys)
+			writeUint(uint64(len(keys)))
+			for _, key := range keys {
+				writeStr(key)
+				writeAny(typed[key])
+			}
+		case []any:
+			h.Write([]byte{7})
+			writeUint(uint64(len(typed)))
+			for _, entry := range typed {
+				writeAny(entry)
+			}
+		default:
+			h.Write([]byte{8})
+			writeStr(fmt.Sprintf("%v", typed))
+		}
+	}
+	hashBoolMap := func(m map[string]bool) {
+		keys := make([]string, 0, len(m))
+		for key := range m {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		writeUint(uint64(len(keys)))
+		for _, key := range keys {
+			writeStr(key)
+			writeBool(m[key])
+		}
+	}
+	var writeToolState func(state core.ToolCallState)
+	writeToolState = func(state core.ToolCallState) {
+		writeStr(state.ToolCallID)
+		writeStr(string(state.Status))
+		writeStr(state.ToolCall.Function.Name)
+		writeStr(state.ToolCall.Function.Arguments)
+		writeAny(state.ParsedArgs)
+		writeAny(map[string]any(state.ProcessedArgs))
+		writeUint(uint64(len(state.Output)))
+		for _, output := range state.Output {
+			writeStr(output.Content)
+			writeStr(output.Status)
+		}
+		writeStr(state.PermissionRequestID)
+		writeStr(state.PermissionEscalationReason)
+		writeUint(uint64(len(state.PermissionPreview)))
+		for _, preview := range state.PermissionPreview {
+			writeStr(preview.Type)
+			writeStr(preview.Content)
+		}
+		writeUint(uint64(len(state.ChildToolCallStates)))
+		for _, child := range state.ChildToolCallStates {
+			writeToolState(child)
+		}
+	}
+	writeStr(c.StreamingText)
+	writeStr(c.StreamingReasoning)
+	writeBool(c.EditSelectorOpen)
+	writeBool(IsReasoningExpanded())
+	writeBool(IsToolOutputExpanded())
+	hashBoolMap(c.ExpandedTools)
+	hashBoolMap(c.ExpandedReasoning)
+	writeUint(uint64(len(c.ChatHistory)))
+	for _, item := range c.ChatHistory {
+		writeBool(item.Hidden)
+		writeStr(item.Message.Role)
+		writeStr(messageContentString(item.Message.Content))
+		writeStr(item.UserText)
+		if item.Reasoning != nil {
+			writeBool(true)
+			writeStr(item.Reasoning.Text)
+			writeBool(item.Reasoning.Active)
+		} else {
+			writeBool(false)
+		}
+		writeUint(uint64(len(item.ToolCallStates)))
+		for _, state := range item.ToolCallStates {
+			writeToolState(state)
+		}
+	}
+	return h.Sum64()
+}
+
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	th := tuiTheme()
+	locale := i18n.GetLocale()
+	hash := c.transcriptHash()
+	if c.transcriptCacheValid && c.transcriptCacheHash == hash && c.transcriptCacheTheme == th && c.transcriptCacheLocale == locale {
+		return c.transcriptCache
+	}
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
 	// 块间空行：每个消息块底部留一行（对应组件层的 marginBottom={1}）。
 	addBlank := func() {
@@ -464,6 +627,11 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	if c.EditSelectorOpen {
 		lines = append(lines, tuiTranscriptLine{text: tuiStyle(i18n.T("edit.none", nil), th.Text.Secondary, false, true, false)})
 	}
+	c.transcriptCache = lines
+	c.transcriptCacheHash = hash
+	c.transcriptCacheTheme = th
+	c.transcriptCacheLocale = locale
+	c.transcriptCacheValid = true
 	return lines
 }
 
@@ -603,6 +771,33 @@ func (c *TUIChat) bannerParts() ([]string, int) {
 
 func (c *TUIChat) bannerLines() []string {
 	lines, _ := c.bannerParts()
+	return lines
+}
+
+// transcriptContentLines 构建可滚动内容：启动横幅与欢迎语在最前，随后是对话历史，
+// 因此消息变多后横幅会随内容一起滚出屏幕，而不是固定在顶部。
+func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
+	banner, logoRows := c.bannerParts()
+	intro := c.introLines()
+	if c.Props.Rows > 0 {
+		chrome := len(c.statusLines()) + len(c.composerLines())
+		if c.InputBuffer != "" {
+			chrome += len(c.slashPaletteLines())
+		}
+		// 内容放不下时整块省略字标（保留版本行），不把字标切成半截。
+		for logoRows > 0 && len(banner)+len(intro)+chrome+1 > c.Props.Rows {
+			banner = banner[logoRows:]
+			logoRows = 0
+		}
+	}
+	lines := make([]tuiTranscriptLine, 0, len(banner)+len(intro)+len(c.ChatHistory)*3)
+	for _, line := range banner {
+		lines = append(lines, tuiTranscriptLine{text: line})
+	}
+	for _, line := range intro {
+		lines = append(lines, tuiTranscriptLine{text: line})
+	}
+	lines = append(lines, c.visibleHistoryLines()...)
 	return lines
 }
 
@@ -846,7 +1041,14 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 		UnpricedRequests:   c.UnpricedRequests,
 		SessionSaveWarning: c.SessionSaveWarning,
 	}}
-	return " " + tuiStyle(mode, th.Accent, true, false, false) + vimLabel + bar.Render()
+	rendered := " " + tuiStyle(mode, th.Accent, true, false, false) + vimLabel + bar.Render()
+	c.footerThinkStart, c.footerThinkEnd = -1, -1
+	if bar.ThinkStart >= 0 {
+		prefix := compRunewidth(" "+mode) + compRunewidth(stripANSIForWidth(vimLabel))
+		c.footerThinkStart = prefix + bar.ThinkStart
+		c.footerThinkEnd = prefix + bar.ThinkEnd
+	}
+	return rendered
 }
 
 // stripANSIForWidth 去掉着色码，只留纯文本用于列宽计算。
@@ -1245,15 +1447,13 @@ func (c *TUIChat) slashPaletteAccept(execute bool) {
 }
 
 func (c *TUIChat) transcriptCapacity() int {
-	banner := len(c.bannerLines())
-	intro := len(c.introLines())
 	status := len(c.statusLines())
 	composer := len(c.composerLines())
 	extra := 0
 	if c.InputBuffer != "" {
 		extra += len(c.slashPaletteLines())
 	}
-	capacity := c.Props.Rows - banner - intro - status - composer - extra
+	capacity := c.Props.Rows - status - composer - extra
 	return maxInt(1, capacity)
 }
 
@@ -1297,6 +1497,23 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 			c.composerSelection = nil
 		}
 	}
+	if c.hasTranscriptSelection() {
+		if key.Escape {
+			c.transcriptSelection = nil
+			return
+		}
+		if key.Ctrl && key.Shift && input == "c" {
+			c.copyTranscriptSelection()
+			return
+		}
+		if key.Ctrl && key.Shift && input == "a" {
+			c.selectAllTranscript()
+			return
+		}
+		if input != "" && !key.Ctrl && !key.Meta {
+			c.transcriptSelection = nil
+		}
+	}
 	if c.handleVimKey(input, key) {
 		return
 	}
@@ -1333,6 +1550,10 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 	if c.matchesCommand(keypkg.CommandShowMoreLines, input, key) || c.matchesCommand(keypkg.CommandExpandPaste, input, key) {
 		ToggleReasoningExpanded()
 		ToggleToolOutputExpanded()
+		return
+	}
+	if key.Ctrl && !key.Meta && !key.Shift && input == "t" {
+		c.mouseCapture = !c.mouseCapture
 		return
 	}
 	if c.matchesCommand(keypkg.CommandShowFullTodos, input, key) {
@@ -1379,8 +1600,16 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.scrollTop = 0
 		return
 	}
+	if key.Ctrl && key.Home {
+		c.scrollToTop()
+		return
+	}
 	if key.WheelUp {
 		c.wheelUp()
+		return
+	}
+	if key.WheelDown {
+		c.wheelDown()
 		return
 	}
 	if key.Return {
@@ -1585,28 +1814,42 @@ func (c *TUIChat) submitInput() {
 	})
 }
 
-func (c *TUIChat) pageUp() {
-	lines := c.visibleHistoryLines()
+// scrollBy 相对滚动若干行：跟随尾部时从内容末尾起算，滚回末尾时恢复跟随。
+func (c *TUIChat) scrollBy(rows int) {
+	if rows == 0 {
+		return
+	}
+	lines := c.transcriptContentLines()
 	capacity := c.transcriptCapacity()
+	maxStart := maxInt(0, len(lines)-capacity)
 	start := c.effectiveStart(len(lines), capacity)
-	c.following = false
-	c.scrollTop = maxInt(0, start-(capacity-1))
+	next := clampInt(start+rows, 0, maxStart)
+	c.scrollTop = next
+	c.following = next >= maxStart
+}
+
+func (c *TUIChat) scrollToTop() {
+	lines := c.transcriptContentLines()
+	capacity := c.transcriptCapacity()
+	maxStart := maxInt(0, len(lines)-capacity)
+	c.scrollTop = 0
+	c.following = maxStart == 0
+}
+
+func (c *TUIChat) pageUp() {
+	c.scrollBy(-maxInt(1, c.transcriptCapacity()-1))
 }
 
 func (c *TUIChat) pageDown() {
-	lines := c.visibleHistoryLines()
-	capacity := c.transcriptCapacity()
-	maxStart := maxInt(0, len(lines)-capacity)
-	c.following = false
-	c.scrollTop = minInt(maxStart, c.scrollTop+(capacity-1))
+	c.scrollBy(maxInt(1, c.transcriptCapacity()-1))
 }
 
 func (c *TUIChat) wheelUp() {
-	lines := c.visibleHistoryLines()
-	capacity := c.transcriptCapacity()
-	start := c.effectiveStart(len(lines), capacity)
-	c.following = false
-	c.scrollTop = maxInt(0, start-1)
+	c.scrollBy(-1)
+}
+
+func (c *TUIChat) wheelDown() {
+	c.scrollBy(1)
 }
 
 func (c *TUIChat) effectiveStart(lineCount, capacity int) int {
@@ -1729,6 +1972,11 @@ func (c *TUIChat) HandleComposerMouse(row, col int, kind string) bool {
 	if !c.InputHasFocus() {
 		return false
 	}
+	if kind == "press" && c.footerRow >= 0 && row == c.footerRow &&
+		c.footerThinkStart >= 0 && col >= c.footerThinkStart && col <= c.footerThinkEnd {
+		c.OpenScreen("thinking")
+		return true
+	}
 	point, line, ok := c.composerPointAt(row, col)
 	if !ok {
 		return false
@@ -1736,6 +1984,7 @@ func (c *TUIChat) HandleComposerMouse(row, col int, kind string) bool {
 	switch kind {
 	case "press":
 		c.composerSelection = nil
+		c.transcriptSelection = nil
 		press := point
 		c.composerPress = &press
 		c.composerDragging = false
@@ -1829,6 +2078,161 @@ func (c *TUIChat) selectAllComposer() {
 	}
 }
 
+// HandleTranscriptMouse 处理对话区上的左键拖选；屏幕坐标是 0 起行列。
+// 未移动就松开仍是一次点击，交给 ClickRow 展开/折叠工具面板。
+func (c *TUIChat) HandleTranscriptMouse(screenRow, col int, kind string) bool {
+	if !c.InputHasFocus() || c.transcriptWindowLen == 0 {
+		return false
+	}
+	offset := screenRow - c.transcriptWindowTop
+	if offset < 0 || offset >= c.transcriptWindowLen {
+		return false
+	}
+	row := c.transcriptStart + offset
+	if row < 0 || row >= len(c.transcriptPlain) {
+		return false
+	}
+	point := selection.VisualPoint{Row: row, Col: selection.VisualColFromX(c.transcriptPlain[row], col)}
+	switch kind {
+	case "press":
+		c.composerSelection = nil
+		c.transcriptSelection = nil
+		press := point
+		c.transcriptPress = &press
+		c.transcriptDragging = false
+		return true
+	case "drag":
+		if c.transcriptPress == nil {
+			return false
+		}
+		if !c.transcriptDragging && *c.transcriptPress == point {
+			return true
+		}
+		c.transcriptDragging = true
+		c.transcriptSelection = &selection.ComposerSelectionRange{Anchor: *c.transcriptPress, Focus: point}
+		return true
+	case "release":
+		if c.transcriptPress == nil {
+			return false
+		}
+		dragged := c.transcriptDragging
+		c.transcriptPress = nil
+		c.transcriptDragging = false
+		if !dragged {
+			c.ClickRow(screenRow + 1)
+			return true
+		}
+		if os.Getenv("TNT_COPY_ON_SELECT") != "0" {
+			c.copyTranscriptSelection(true)
+		}
+		return true
+	}
+	return false
+}
+
+func (c *TUIChat) hasTranscriptSelection() bool {
+	return c.transcriptSelection != nil && !selection.IsCollapsedSelection(*c.transcriptSelection)
+}
+
+// selectedTranscriptText 按选区提取对话纯文本；每行是独立逻辑行。
+func (c *TUIChat) selectedTranscriptText() string {
+	if !c.hasTranscriptSelection() {
+		return ""
+	}
+	mapping := make([][2]int, len(c.transcriptPlain))
+	for index := range mapping {
+		mapping[index] = [2]int{index, 0}
+	}
+	return selection.SelectedVisualText(c.transcriptSelection, c.transcriptPlain, mapping)
+}
+
+func (c *TUIChat) selectAllTranscript() {
+	if len(c.transcriptPlain) == 0 {
+		return
+	}
+	last := len(c.transcriptPlain) - 1
+	c.transcriptSelection = &selection.ComposerSelectionRange{
+		Anchor: selection.VisualPoint{Row: 0, Col: 0},
+		Focus:  selection.VisualPoint{Row: last, Col: len([]rune(c.transcriptPlain[last]))},
+	}
+}
+
+// tuiCopyText 是剪贴板写入入口，测试可替换。
+var tuiCopyText = cliutils.CopyText
+
+// copyTranscriptSelection 把对话选区写入剪贴板并给出状态提示；keepSelection 为 true 时保留高亮。
+func (c *TUIChat) copyTranscriptSelection(keepSelection ...bool) {
+	keep := len(keepSelection) > 0 && keepSelection[0]
+	selected := selection.NormalizeCopiedText(c.selectedTranscriptText())
+	if selected == "" {
+		c.SetStatusMessage(i18n.T("selection.copyEmpty", nil))
+		c.transcriptSelection = nil
+		return
+	}
+	lines := selection.CountCopiedLines(selected)
+	if !keep {
+		c.transcriptSelection = nil
+	}
+	outcome, err := tuiCopyText(selected, cliutils.CopyOptions{})
+	if err != nil {
+		c.SetStatusMessage(i18n.T("selection.copyFailed", nil))
+		return
+	}
+	for _, channel := range outcome.Channels {
+		if channel == cliutils.CopyChannelFile && outcome.File != "" {
+			c.SetStatusMessage(i18n.T("selection.copyFile", map[string]any{"path": outcome.File}))
+			return
+		}
+	}
+	if lines == 1 {
+		c.SetStatusMessage(i18n.T("selection.copiedLine", map[string]any{"count": lines}))
+	} else {
+		c.SetStatusMessage(i18n.T("selection.copiedLines", map[string]any{"count": lines}))
+	}
+}
+
+// tuiHighlightTranscriptLine 在已着色行上给选中的码点区间加反显，保留原有颜色序列。
+func tuiHighlightTranscriptLine(styled string, sel *selection.VisualLineSelection) string {
+	if sel == nil || sel.End <= sel.Start {
+		return styled
+	}
+	var out strings.Builder
+	index := 0
+	highlighted := false
+	inEscape := false
+	for _, r := range styled {
+		if r == 0x1b {
+			inEscape = true
+			out.WriteRune(r)
+			continue
+		}
+		if inEscape {
+			out.WriteRune(r)
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEscape = false
+				if highlighted && r == 'm' {
+					out.WriteString("\x1b[7m")
+				}
+			}
+			continue
+		}
+		if index == sel.Start {
+			out.WriteString("\x1b[7m")
+			highlighted = true
+		}
+		if index == sel.End && highlighted {
+			out.WriteString("\x1b[27m")
+			highlighted = false
+		}
+		out.WriteRune(r)
+		index++
+	}
+	if highlighted {
+		out.WriteString("\x1b[27m")
+	}
+	return out.String()
+}
+
 // ClickRow 处理鼠标在屏幕第 row 行（1 起）的点击：展开/收起对应的工具面板。
 func (c *TUIChat) ClickRow(row int) {
 	if row < 1 || row > len(c.lastRowMeta) {
@@ -1858,8 +2262,6 @@ func (c *TUIChat) View() string {
 		c.lastRendered = true
 		return c.navModel.Render()
 	}
-	banner, logoRows := c.bannerParts()
-	intro := c.introLines()
 	status := c.statusLines()
 	composer := c.composerLines()
 	palette := []string(nil)
@@ -1869,16 +2271,9 @@ func (c *TUIChat) View() string {
 			palette = c.fileSuggestionLines()
 		}
 	}
-	if c.Props.Rows > 0 {
-		// 内容放不下时整块省略字标（保留版本行），不把字标切成半截。
-		for logoRows > 0 && len(banner)+len(intro)+len(status)+len(composer)+len(palette)+1 > c.Props.Rows {
-			banner = banner[logoRows:]
-			logoRows = 0
-		}
-	}
 
-	transcript := c.visibleHistoryLines()
-	capacity := c.Props.Rows - len(banner) - len(intro) - len(status) - len(composer) - len(palette)
+	transcript := c.transcriptContentLines()
+	capacity := c.Props.Rows - len(status) - len(composer) - len(palette)
 	capacity = maxInt(1, capacity)
 	useViewport := uiutils.AlternateScreenEnabled()
 	if !useViewport {
@@ -1889,25 +2284,37 @@ func (c *TUIChat) View() string {
 	window := transcript[start:end]
 	showJumpHint := !c.following && len(transcript) > capacity
 
-	lines := make([]string, 0, len(banner)+len(intro)+len(window)+len(status)+len(palette)+len(composer)+1)
+	plain := make([]string, len(transcript))
+	for index, line := range transcript {
+		plain[index] = stripANSIForWidth(line.text)
+	}
+	c.transcriptPlain = plain
+
+	lines := make([]string, 0, len(window)+len(status)+len(palette)+len(composer)+1)
 	meta := make([]string, 0, cap(lines))
 
 	addLine := func(text, clickKey string) {
 		lines = append(lines, text)
 		meta = append(meta, clickKey)
 	}
-	for _, line := range banner {
-		addLine(line, "")
+	c.transcriptWindowTop = len(lines)
+	for offset, line := range window {
+		text := line.text
+		if c.transcriptSelection != nil {
+			row := start + offset
+			if sel := selection.SelectionOnVisualLine(c.transcriptSelection, row, plain[row]); sel != nil {
+				text = tuiHighlightTranscriptLine(text, sel)
+			}
+		}
+		addLine(text, line.clickKey)
 	}
-	for _, line := range intro {
-		addLine(line, "")
-	}
-	for _, line := range window {
-		addLine(line.text, line.clickKey)
-	}
+	c.transcriptStart = start
+	c.transcriptWindowLen = len(window)
 	if showJumpHint {
 		th := tuiTheme()
-		addLine(tuiStyle(i18n.T("ui.jumpToLatest", nil), th.Accent, false, false, false), "")
+		hint := i18n.T("ui.jumpToLatest", nil)
+		pad := maxInt(0, (c.Props.Columns-compRunewidth(hint))/2)
+		addLine(strings.Repeat(" ", pad)+tuiStyle(hint, th.Accent, false, false, false), "")
 	}
 	for _, line := range status {
 		addLine(line, "")
@@ -1918,8 +2325,11 @@ func (c *TUIChat) View() string {
 	composerTop := len(lines)
 	for index, line := range composer {
 		clickKey := ""
-		if index == len(composer)-1 && c.RunningJobs > 0 {
-			clickKey = "jobs"
+		if index == len(composer)-1 {
+			c.footerRow = composerTop + index
+			if c.RunningJobs > 0 {
+				clickKey = "jobs"
+			}
 		}
 		addLine(line, clickKey)
 	}

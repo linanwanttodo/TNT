@@ -75,6 +75,20 @@ func (c *TUIChat) ActiveScreen() bool {
 	return c.NavScreen != "" && c.NavScreen != "chat" && c.navModel != nil
 }
 
+// HandleScreenMouse 把面板上的鼠标点击交给实现点击处理的导航屏幕。
+func (c *TUIChat) HandleScreenMouse(screenRow, col int, kind string) bool {
+	if !c.ActiveScreen() {
+		return false
+	}
+	handler, ok := c.navModel.(interface {
+		HandleMouse(row, col int, kind string) bool
+	})
+	if !ok {
+		return false
+	}
+	return handler.HandleMouse(screenRow, col, kind)
+}
+
 // usageNavModel 把 UsageScreen 适配成导航屏幕模型。
 type usageNavModel struct {
 	screen *UsageScreen

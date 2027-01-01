@@ -87,6 +87,19 @@ func TestTUIChatTranscript(t *testing.T) {
 		if !strings.Contains(frame, "Jump to latest message") {
 			t.Fatalf("frame missing jump hint: %s", frame)
 		}
+		lines := strings.Split(frame, "\n")
+		for i, line := range lines {
+			if !strings.Contains(line, "Jump to latest message") {
+				continue
+			}
+			left := len(line) - len(strings.TrimLeft(line, " "))
+			if want := (chat.Props.Columns - compRunewidth(strings.TrimSpace(line))) / 2; left != want {
+				t.Fatalf("jump hint left pad = %d, want %d: %q", left, want, line)
+			}
+			if i+1 >= len(lines) || !regexp.MustCompile(`^─+$`).MatchString(lines[i+1]) {
+				t.Fatalf("jump hint not directly above composer: %q", line)
+			}
+		}
 		if !regexp.MustCompile(`answer (1[0-9]|[1-9])\b`).MatchString(frame) {
 			t.Fatalf("frame missing older answer: %s", frame)
 		}

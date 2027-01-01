@@ -56,10 +56,30 @@ func tuiThemePreviewValue() string {
 	return tuiThemePreview
 }
 
+// tuiPersistedTheme 按设置写入版本缓存持久化主题，避免每帧多次读盘解析设置文件。
+var (
+	tuiPersistedThemeMu  sync.Mutex
+	tuiPersistedThemeRev uint64
+	tuiPersistedThemeVal string
+	tuiPersistedThemeSet bool
+)
+
+func tuiPersistedTheme() string {
+	rev := settings.Revision()
+	tuiPersistedThemeMu.Lock()
+	defer tuiPersistedThemeMu.Unlock()
+	if !tuiPersistedThemeSet || tuiPersistedThemeRev != rev {
+		tuiPersistedThemeVal = strings.TrimSpace(ReadPersistedTheme())
+		tuiPersistedThemeRev = rev
+		tuiPersistedThemeSet = true
+	}
+	return tuiPersistedThemeVal
+}
+
 func tuiThemeConfigured() string {
 	name := strings.TrimSpace(os.Getenv("TNT_THEME"))
 	if name == "" {
-		name = strings.TrimSpace(ReadPersistedTheme())
+		name = tuiPersistedTheme()
 	}
 	if name == "" {
 		if state := services.Services.Config.GetState(); state.Config != nil {

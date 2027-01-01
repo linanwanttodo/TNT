@@ -28,8 +28,24 @@ func (m *pluginsNavModel) HandleKey(input string, key lo18Key) {
 	m.browser.HandleKey(input, key)
 }
 
+// NeedsTick 在后台仍加载插件目录时让主循环持续重绘，加载完自动停下。
+func (m *pluginsNavModel) NeedsTick() bool { return m.browser.Loading() }
+
+// HandleMouse 把面板上的点击转发给浏览器。
+func (m *pluginsNavModel) HandleMouse(row, col int, kind string) bool {
+	return m.browser.HandleMouse(row, col, kind)
+}
+
 func newPluginsNavModel(props screens.ScreenProps) navScreenModel {
-	return &pluginsNavModel{browser: NewPluginsBrowser(PluginsBrowserProps{OnCancel: props.CloseCurrentScreen, Columns: props.Columns})}
+	return &pluginsNavModel{browser: NewPluginsBrowser(PluginsBrowserProps{
+		OnCancel: props.CloseCurrentScreen,
+		OpenMCP: func() {
+			if props.OpenScreen != nil {
+				props.OpenScreen(string(screens.ScreenMCP))
+			}
+		},
+		Columns: props.Columns,
+	})}
 }
 
 // ---- /skills ----

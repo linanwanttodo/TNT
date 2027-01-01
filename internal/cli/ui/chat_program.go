@@ -81,6 +81,8 @@ type chatTUIModel struct {
 }
 
 func newChatTUIModel(props TUIRootProps) *chatTUIModel {
+	// 重启后把持久化的 /think 选择恢复到内存，状态栏首帧就显示已选档位。
+	session.RestoreReasoningOverride()
 	chat := NewTUIChat(TUIChatProps{
 		RemoteURL:         props.RemoteURL,
 		RemoteToken:       props.RemoteToken,
@@ -175,6 +177,9 @@ func (m *chatTUIModel) Init() tea.Cmd {
 // 状态消息 TTL 到期清理、语音录音与转写波形。空闲时不需要任何定时重绘。
 func (m *chatTUIModel) needsTick() bool {
 	if m.chat.IsWaitingForResponse || m.chat.IsCompacting || m.chat.StatusMessage != "" {
+		return true
+	}
+	if ticker, ok := m.chat.navModel.(interface{ NeedsTick() bool }); ok && ticker.NeedsTick() {
 		return true
 	}
 	if m.chat.Voice != nil {
@@ -279,14 +284,29 @@ func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 	case tea.MouseLeft:
 		switch msg.(type) {
 		case tea.MouseClickMsg:
+			if m.chat.HandleScreenMouse(mouse.Y, mouse.X, "press") {
+				return
+			}
 			if m.chat.HandleComposerMouse(mouse.Y, mouse.X, "press") {
+				return
+			}
+			if m.chat.HandleTranscriptMouse(mouse.Y, mouse.X, "press") {
 				return
 			}
 			m.chat.ClickRow(mouse.Y + 1)
 		case tea.MouseMotionMsg:
-			m.chat.HandleComposerMouse(mouse.Y, mouse.X, "drag")
+			if !m.chat.HandleScreenMouse(mouse.Y, mouse.X, "drag") {
+				if !m.chat.HandleComposerMouse(mouse.Y, mouse.X, "drag") {
+					m.chat.HandleTranscriptMouse(mouse.Y, mouse.X, "drag")
+				}
+			}
 		case tea.MouseReleaseMsg:
-			m.chat.HandleComposerMouse(mouse.Y, mouse.X, "release")
+			if m.chat.HandleScreenMouse(mouse.Y, mouse.X, "release") {
+				return
+			}
+			if !m.chat.HandleComposerMouse(mouse.Y, mouse.X, "release") {
+				m.chat.HandleTranscriptMouse(mouse.Y, mouse.X, "release")
+			}
 		}
 	}
 }
@@ -294,7 +314,11 @@ func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 func (m *chatTUIModel) View() tea.View {
 	v := tea.NewView(m.chat.View())
 	v.AltScreen = alternateScreenEnabledFn()
+	// 鼠标捕获会挡住终端自带的拖选；Ctrl+T 或 TNT_ENABLE_MOUSE=0 把鼠标还给终端。
 	v.MouseMode = tea.MouseModeCellMotion
+	if !m.chat.mouseCapture {
+		v.MouseMode = tea.MouseModeNone
+	}
 	return v
 }
 

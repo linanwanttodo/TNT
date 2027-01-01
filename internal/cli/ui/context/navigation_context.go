@@ -12,6 +12,7 @@ type NavigationScreen string
 const (
 	ScreenChat      NavigationScreen = "chat"
 	ScreenModel     NavigationScreen = "model"
+	ScreenThinking  NavigationScreen = "thinking"
 	ScreenAddModel  NavigationScreen = "addModel"
 	ScreenMCP       NavigationScreen = "mcp"
 	ScreenMCPMarket NavigationScreen = "mcpMarket"

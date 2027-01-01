@@ -3,15 +3,12 @@
 // 来源：extensions/cli/src/ui/pluginsBrowserKeys.ts
 package ui
 
-// BrowserTabs 是标签顺序：Discover / Installed / Marketplaces / Errors 在前，
-// TNT 的 Services / Stats 作为扩展排在共享的四个之后。
+// BrowserTabs 是标签栏顺序：已安装 / 官方市场 / 精选市场 / 自定义来源。
 var BrowserTabs = []string{
-	"discover",
 	"installed",
-	"marketplaces",
-	"errors",
-	"services",
-	"stats",
+	"official",
+	"curated",
+	"custom",
 }
 
 // BrowserTab 是插件浏览器的标签名。
@@ -19,8 +16,11 @@ type BrowserTab string
 
 // 标签常量。
 const (
-	TabDiscover     BrowserTab = "discover"
 	TabInstalled    BrowserTab = "installed"
+	TabOfficial     BrowserTab = "official"
+	TabCurated      BrowserTab = "curated"
+	TabCustom       BrowserTab = "custom"
+	TabDiscover     BrowserTab = "discover"
 	TabMarketplaces BrowserTab = "marketplaces"
 	TabErrors       BrowserTab = "errors"
 	TabServices     BrowserTab = "services"
@@ -65,6 +65,12 @@ type ListKeyContext struct {
 	SetDetail             StateSetter[*DetailTarget]
 	RefreshMarketplaceRow func(row ListRow)
 	RemoveMarketplaceRow  func(row ListRow)
+	// ToggleRow 切换选中插件的启用状态；RemoveRow 卸载选中插件。
+	ToggleRow func(row ListRow)
+	RemoveRow func(row ListRow)
+	// Reload 重新读取目录与已安装快照；OpenMCP 跳到 MCP 屏幕。
+	Reload  func()
+	OpenMCP func()
 }
 
 func handleMarketplaceAddInput(input string, key BrowserKey, ctx *ListKeyContext) {
@@ -139,12 +145,18 @@ func handleListNavigation(input string, key BrowserKey, ctx *ListKeyContext) boo
 }
 
 func handleListRowAction(input string, key BrowserKey, ctx *ListKeyContext) bool {
-	if key.Return {
+	selectedRow := func() (ListRow, bool) {
 		if ctx.Selected < 0 || ctx.Selected >= len(ctx.Rows) {
+			return ListRow{}, false
+		}
+		return ctx.Rows[ctx.Selected], true
+	}
+	if key.Return || input == "i" {
+		row, ok := selectedRow()
+		if !ok {
 			return true
 		}
-		row := ctx.Rows[ctx.Selected]
-		if ctx.Tab == TabMarketplaces {
+		if ctx.Tab == TabMarketplaces || ctx.Tab == TabCustom {
 			if row.Kind == "add-marketplace" {
 				ctx.SetAddingMarketplace(func(bool) bool { return true })
 				return true
@@ -159,14 +171,38 @@ func handleListRowAction(input string, key BrowserKey, ctx *ListKeyContext) bool
 		ctx.SetDetail(func(*DetailTarget) *DetailTarget { return target })
 		return true
 	}
-	if ctx.Tab == TabMarketplaces && ctx.Query == "" && (input == "d" || input == "x") {
-		if ctx.Selected >= 0 && ctx.Selected < len(ctx.Rows) {
-			row := ctx.Rows[ctx.Selected]
-			if row.Kind != "add-marketplace" {
-				ctx.RemoveMarketplaceRow(row)
-			}
+	if input == " " {
+		if row, ok := selectedRow(); ok && ctx.ToggleRow != nil {
+			ctx.ToggleRow(row)
 		}
 		return true
+	}
+	if input == "r" {
+		if ctx.Reload != nil {
+			ctx.Reload()
+		}
+		return true
+	}
+	if input == "m" {
+		if ctx.OpenMCP != nil {
+			ctx.OpenMCP()
+		}
+		return true
+	}
+	if ctx.Tab == TabMarketplaces || ctx.Tab == TabCustom {
+		if ctx.Query == "" && (input == "d" || input == "x") {
+			if row, ok := selectedRow(); ok && row.Kind != "add-marketplace" {
+				ctx.RemoveMarketplaceRow(row)
+			}
+			return true
+		}
+		return false
+	}
+	if (input == "d" || input == "x") && ctx.RemoveRow != nil {
+		if row, ok := selectedRow(); ok && row.Installed {
+			ctx.RemoveRow(row)
+			return true
+		}
 	}
 	return false
 }

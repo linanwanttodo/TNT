@@ -18,6 +18,7 @@ type ScreenID string
 const (
 	ScreenChat      ScreenID = "chat"
 	ScreenModel     ScreenID = "model"
+	ScreenThinking  ScreenID = "thinking"
 	ScreenAddModel  ScreenID = "addModel"
 	ScreenMCP       ScreenID = "mcp"
 	ScreenMCPMarket ScreenID = "mcpMarket"
@@ -80,7 +81,7 @@ var ScreenRenderers = map[ScreenID]func(props ScreenProps) any{}
 // screensOrder 是 SCREENS 的固定顺序（与 TS 相同）。
 var screensOrder = []ScreenID{
 	ScreenMCP, ScreenMCPMarket, ScreenPlugins, ScreenSkills, ScreenUpdate, ScreenTheme,
-	ScreenConfig, ScreenUsage, ScreenPalette, ScreenModel, ScreenAddModel, ScreenSession,
+	ScreenConfig, ScreenUsage, ScreenPalette, ScreenModel, ScreenThinking, ScreenAddModel, ScreenSession,
 	ScreenExport, ScreenSubagents, ScreenTree, ScreenJobs, ScreenTaskBoard, ScreenTeamTasks,
 	ScreenDiff, ScreenEdit, ScreenChat,
 }

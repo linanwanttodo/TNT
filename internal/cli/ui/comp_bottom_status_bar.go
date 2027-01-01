@@ -186,6 +186,10 @@ type BottomStatusBarProps struct {
 type BottomStatusBar struct {
 	Props   BottomStatusBarProps
 	refresh int
+	// ThinkStart/ThinkEnd 是思考深度片段在上次渲染行内的显示列范围（0 起，闭区间）；
+	// 未显示时为 -1，供 TUI 把点击落到该片段上。
+	ThinkStart int
+	ThinkEnd   int
 }
 
 // NewBottomStatusBar 创建状态栏并注册退出提示回调；回调触发时刷新。
@@ -340,6 +344,7 @@ func (b *BottomStatusBar) Render() string {
 	for ; index < len(rightPlainParts); index++ {
 		styledRightParts = append(styledRightParts, compStyle(rightPlainParts[index], "cyan", "", false, false, false, false, false))
 	}
+	b.ThinkStart, b.ThinkEnd = -1, -1
 	styledRight := strings.Join(styledRightParts, bsbSeparator)
 	if badge != "" {
 		styledRight += bsbSeparator + badge
@@ -366,6 +371,15 @@ func (b *BottomStatusBar) Render() string {
 	gap := columns - leading - leftWidth - rightWidth - trailing
 	if gap < 1 {
 		gap = 1
+	}
+	if showThinking {
+		offset := compRunewidth(shownModelName) + compRunewidth(bsbSeparator)
+		if costLine := CostLineText(props.TotalCost, props.UnpricedRequests); costLine != "" {
+			offset += compRunewidth(costLine) + compRunewidth(bsbSeparator)
+		}
+		start := leading + leftWidth + gap + offset
+		b.ThinkStart = start
+		b.ThinkEnd = start + compRunewidth(compSymbols().Thinking+" "+thinkingText) - 1
 	}
 	line := strings.Repeat(" ", leading) + dot + compStyle(fittingLeft, "", "", false, false, false, false, true) +
 		strings.Repeat(" ", gap) + styledRight + strings.Repeat(" ", trailing)

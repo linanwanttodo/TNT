@@ -9,8 +9,11 @@ package ui
 import (
 	"sort"
 	"strings"
-	"sync"
+	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreplugins "github.com/linanwanttodo/TNT/internal/core/plugins"
 )
@@ -20,8 +23,46 @@ const pluginsMaxVisibleRows = 10
 // PluginsBrowserProps 是插件浏览器的属性。
 type PluginsBrowserProps struct {
 	OnCancel func()
+	// OpenMCP 跳到 MCP 屏幕（面板提示里的 M）。
+	OpenMCP func()
 	// Columns 是终端列宽，全屏边框按它铺满。
 	Columns int
+}
+
+// pluginsLoadResult 是后台加载目录、已安装快照与安装次数的结果：
+// 第一份结果先让面板可用，安装次数随后到达再补上。
+type pluginsLoadResult struct {
+	catalogs   []coreplugins.CatalogEntry
+	failures   []string
+	snapshot   BrowserSnapshot
+	note       string
+	installCnt map[string]float64
+	initial    bool
+}
+
+// pluginsHitKind 是面板上一行可点击区域的类型。
+type pluginsHitKind int
+
+const (
+	hitNone pluginsHitKind = iota
+	hitTabs
+	hitRow
+	hitAction
+)
+
+// pluginsHit 描述一次点击命中的目标：标签栏、列表条目或详情页操作。
+type pluginsHit struct {
+	kind   pluginsHitKind
+	row    int
+	spans  []pluginHintSpan
+	action string
+}
+
+// pluginsTabRange 是标签栏里某个标签的横向显示区间（面板正文内相对列）。
+type pluginsTabRange struct {
+	start int
+	end   int
+	tab   int
 }
 
 // PluginsBrowser 是插件浏览器状态。
@@ -36,56 +77,104 @@ type PluginsBrowser struct {
 	marketplaceSource string
 	catalogs          []coreplugins.CatalogEntry
 	catalogFailures   []string
+	snapshotCache     BrowserSnapshot
 	selected          int
 	installedVersion  int
-	installCountsMu   sync.Mutex
 	catalogLoaded     bool
+	snapshotDirty     bool
+	loadResults       chan pluginsLoadResult
 	addingMarketplace bool
+	hits              map[int]pluginsHit
+	tabRanges         []pluginsTabRange
+	contentLeft       int
+	lastClickRow      int
+	lastClickAt       time.Time
 }
 
-// NewPluginsBrowser 创建浏览器并加载目录/快照（TS 在挂载后异步加载，行为一致）。
+// NewPluginsBrowser 创建浏览器并立刻返回：目录、已安装快照与安装次数都在后台
+// 加载，界面先显示加载提示，加载完成后由定时重绘刷新（对应 TS 的挂载后异步加载）。
 func NewPluginsBrowser(props PluginsBrowserProps) *PluginsBrowser {
 	b := &PluginsBrowser{
 		Props:       props,
-		tab:         TabDiscover,
+		tab:         TabInstalled,
 		catalogNote: i18n.T("plugins.browser.loadingCatalog", nil),
+		loadResults: make(chan pluginsLoadResult, 2),
 	}
 	b.actions = NewPluginActions(b.reloadCatalogs, b.bumpInstalled)
-	ensured, _ := coreplugins.EnsureDefaultMarketplace()
-	if ensured.Message != "" {
-		b.catalogNote = ensured.Message
-	}
-	b.reloadCatalogs()
-	b.startInstallCountsLoad()
+	go func() {
+		ensured, _ := coreplugins.EnsureDefaultMarketplace()
+		catalogs, failures := LoadCatalogs()
+		snapshot := LoadBrowserSnapshot()
+		b.loadResults <- pluginsLoadResult{
+			catalogs: catalogs,
+			failures: failures,
+			snapshot: snapshot,
+			note:     ensured.Message,
+			initial:  true,
+		}
+		// 安装次数要走网络；面板先可用，次数到了再补上。
+		b.loadResults <- pluginsLoadResult{installCnt: coreplugins.GetInstallCounts()}
+	}()
 	return b
 }
 
-func (b *PluginsBrowser) startInstallCountsLoad() {
-	// TS 异步加载安装次数；这里也在后台取一次，失败得到空表且不阻塞界面。
-	go func() {
-		counts := coreplugins.GetInstallCounts()
-		b.installCountsMu.Lock()
-		b.installCounts = counts
-		b.installCountsMu.Unlock()
-	}()
+// drainLoaded 在主循环里接收后台加载结果，加载完成后才标记为已加载。
+func (b *PluginsBrowser) drainLoaded() {
+	for {
+		select {
+		case result := <-b.loadResults:
+			if result.initial {
+				b.catalogs = result.catalogs
+				b.catalogFailures = result.failures
+				b.snapshotCache = result.snapshot
+				if result.note != "" {
+					b.catalogNote = result.note
+				}
+				b.catalogLoaded = true
+				b.snapshotDirty = false
+			}
+			if result.installCnt != nil {
+				b.installCounts = result.installCnt
+			}
+		default:
+			return
+		}
+	}
 }
 
-func (b *PluginsBrowser) getInstallCounts() map[string]float64 {
-	b.installCountsMu.Lock()
-	defer b.installCountsMu.Unlock()
-	return b.installCounts
+// Loading 报告目录是否仍在后台加载（驱动定时重绘）。
+func (b *PluginsBrowser) Loading() bool {
+	b.drainLoaded()
+	return !b.catalogLoaded
 }
+
+// waitLoaded 阻塞到后台加载完成，供测试与需要完整数据的调用方使用。
+func (b *PluginsBrowser) waitLoaded() {
+	for b.Loading() {
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func (b *PluginsBrowser) getInstallCounts() map[string]float64 { return b.installCounts }
 
 func (b *PluginsBrowser) reloadCatalogs() {
 	b.catalogs, b.catalogFailures = LoadCatalogs()
 	b.catalogLoaded = true
+	b.snapshotDirty = true
 }
 
-func (b *PluginsBrowser) bumpInstalled() { b.installedVersion++ }
+func (b *PluginsBrowser) bumpInstalled() {
+	b.installedVersion++
+	b.snapshotDirty = true
+}
 
 func (b *PluginsBrowser) snapshot() BrowserSnapshot {
-	_ = b.installedVersion
-	return LoadBrowserSnapshot()
+	if !b.catalogLoaded || !b.snapshotDirty {
+		return b.snapshotCache
+	}
+	b.snapshotCache = LoadBrowserSnapshot()
+	b.snapshotDirty = false
+	return b.snapshotCache
 }
 
 func (b *PluginsBrowser) installedRows(snapshot BrowserSnapshot) []ListRow {
@@ -117,7 +206,15 @@ func (b *PluginsBrowser) allRows(snapshot BrowserSnapshot) []ListRow {
 	case TabDiscover:
 		counts := b.getInstallCounts()
 		source = DiscoverRowsFor(b.catalogs, b.query, snapshot, &counts)
-	case TabMarketplaces:
+	case TabOfficial:
+		counts := b.getInstallCounts()
+		official, _ := splitPluginCatalogs(b.catalogs)
+		source = DiscoverRowsFor(official, b.query, snapshot, &counts)
+	case TabCurated:
+		counts := b.getInstallCounts()
+		_, curated := splitPluginCatalogs(b.catalogs)
+		source = DiscoverRowsFor(curated, b.query, snapshot, &counts)
+	case TabMarketplaces, TabCustom:
 		ids := make([]string, 0, len(snapshot.All))
 		for _, entry := range snapshot.All {
 			ids = append(ids, entry.Plugin.ID)
@@ -136,7 +233,7 @@ func (b *PluginsBrowser) allRows(snapshot BrowserSnapshot) []ListRow {
 		source = StatsRowsFor(len(snapshot.All), len(known), catalogCount)
 	}
 	needle := strings.ToLower(strings.TrimSpace(b.query))
-	if needle == "" || b.tab == TabDiscover {
+	if needle == "" || b.tab == TabDiscover || b.tab == TabOfficial || b.tab == TabCurated {
 		return source
 	}
 	filtered := make([]ListRow, 0, len(source))
@@ -152,10 +249,31 @@ func (b *PluginsBrowser) allRows(snapshot BrowserSnapshot) []ListRow {
 	return filtered
 }
 
+// officialMarketplaceName 是官方插件市场的名字，Official 标签只看它。
+const officialMarketplaceName = "claude-plugins-official"
+
+// splitPluginCatalogs 把目录拆成官方市场与其余精选/自定义市场。
+func splitPluginCatalogs(catalogs []coreplugins.CatalogEntry) (official, curated []coreplugins.CatalogEntry) {
+	for _, catalog := range catalogs {
+		if catalog.Marketplace == officialMarketplaceName {
+			official = append(official, catalog)
+		} else {
+			curated = append(curated, catalog)
+		}
+	}
+	return official, curated
+}
+
 func (b *PluginsBrowser) tabLabel(id BrowserTab, errorCount int) string {
 	switch id {
 	case TabInstalled:
-		return i18n.T("plugins.browser.tabInstalled", nil)
+		return "Installed"
+	case TabOfficial:
+		return "Official"
+	case TabCurated:
+		return "Curated"
+	case TabCustom:
+		return "Custom"
 	case TabDiscover:
 		return i18n.T("plugins.browser.tabDiscover", nil)
 	case TabMarketplaces:
@@ -200,6 +318,22 @@ func pluginRowStatus(row ListRow, busy string, errors map[string]string) StatusK
 		return StatusUpdate
 	}
 	return StatusEnabled
+}
+
+// pluginStatusColor 把状态种类映射到主题色，与 TS 的 statusColor 对应。
+func pluginStatusColor(kind StatusKind, th theme.Theme) string {
+	switch kind {
+	case StatusEnabled:
+		return th.Status.Success
+	case StatusDisabled, StatusPending:
+		return th.Status.Idle
+	case StatusUpdate:
+		return th.Accent
+	case StatusError:
+		return th.Status.Error
+	default:
+		return th.Text.Subtle
+	}
 }
 
 func (b *PluginsBrowser) details(snapshot BrowserSnapshot) (*PluginInstalledEntry, *coreplugins.MarketplacePluginEntry, *string) {
@@ -326,11 +460,29 @@ func (b *PluginsBrowser) listKeyContext(snapshot BrowserSnapshot, detail **Detai
 		SetDetail:             func(update func(*DetailTarget) *DetailTarget) { *detail = update(*detail) },
 		RefreshMarketplaceRow: b.actions.RefreshMarketplaceRow,
 		RemoveMarketplaceRow:  b.actions.RemoveMarketplaceRow,
+		ToggleRow: func(row ListRow) {
+			if !row.Installed || row.Key == "" {
+				return
+			}
+			enabled := row.Enabled != nil && *row.Enabled
+			b.actions.ToggleAt(row.Key, enabled)
+		},
+		RemoveRow: func(row ListRow) {
+			if row.Key != "" {
+				b.actions.UninstallAt(row.Key)
+			}
+		},
+		Reload: func() {
+			b.reloadCatalogs()
+			b.bumpInstalled()
+		},
+		OpenMCP: b.Props.OpenMCP,
 	}
 }
 
 // HandleKey 处理一次按键：详情页与列表页的按键分发。
 func (b *PluginsBrowser) HandleKey(input string, key lo18Key) {
+	b.drainLoaded()
 	if b.detail != nil {
 		b.handleDetailKey(input, key)
 		return
@@ -343,6 +495,67 @@ func (b *PluginsBrowser) HandleKey(input string, key lo18Key) {
 	b.detail = detail
 }
 
+// HandleMouse 处理面板上的鼠标点击：标签栏点选切换，条目单击选中、双击等同
+// Enter（进入详情），详情页操作提示逐段可点。坐标按上一帧渲染的命中表映射，
+// 列表滚动时的窗口偏移已包含在行号里。
+func (b *PluginsBrowser) HandleMouse(screenRow, col int, kind string) bool {
+	b.drainLoaded()
+	if kind != "press" {
+		if _, ok := b.hits[screenRow]; ok {
+			return true
+		}
+		return b.detail != nil
+	}
+	hit, ok := b.hits[screenRow]
+	if !ok {
+		return b.detail != nil
+	}
+	switch hit.kind {
+	case hitTabs:
+		rel := col - b.contentLeft
+		for _, tabRange := range b.tabRanges {
+			if rel >= tabRange.start && rel < tabRange.end {
+				b.tab = BrowserTab(BrowserTabs[tabRange.tab])
+				b.selected = 0
+				return true
+			}
+		}
+		return true
+	case hitRow:
+		already := b.selected == hit.row
+		b.selected = hit.row
+		if already && time.Since(b.lastClickAt) < 500*time.Millisecond {
+			b.lastClickAt = time.Time{}
+			b.HandleKey("", lo18Key{Return: true})
+			return true
+		}
+		b.lastClickAt = time.Now()
+		return true
+	case hitAction:
+		rel := col - b.contentLeft
+		for _, span := range hit.spans {
+			if rel < span.start || rel >= span.end {
+				continue
+			}
+			switch span.action {
+			case "install":
+				b.handleDetailKey("i", lo18Key{Input: "i"})
+			case "update":
+				b.handleDetailKey("u", lo18Key{Input: "u"})
+			case "toggle":
+				b.handleDetailKey("e", lo18Key{Input: "e"})
+			case "uninstall":
+				b.handleDetailKey("d", lo18Key{Input: "d"})
+			case "back":
+				b.handleDetailKey("", lo18Key{Escape: true})
+			}
+			return true
+		}
+		return true
+	}
+	return true
+}
+
 func (b *PluginsBrowser) frameColumns() int {
 	if b.Props.Columns > 0 {
 		return b.Props.Columns
@@ -352,6 +565,8 @@ func (b *PluginsBrowser) frameColumns() int {
 
 // View 渲染插件浏览器。
 func (b *PluginsBrowser) View() string {
+	b.drainLoaded()
+	th := tuiTheme()
 	snapshot := b.snapshot()
 	if b.detail != nil {
 		installed, entry, updateTo := b.details(snapshot)
@@ -368,44 +583,68 @@ func (b *PluginsBrowser) View() string {
 			Error:     errorMessage,
 			Status:    b.actions.Status,
 		}}
-		return strings.Join(RenderScreenFrame(strings.Split(view.View(), "\n"), nil, b.frameColumns()), "\n")
+		columns := b.frameColumns()
+		detailLines := strings.Split(view.View(), "\n")
+		frame, meta := renderScreenFrameRows(detailLines, nil, columns)
+		b.contentLeft = frameContentLeft(columns)
+		b.hits = map[int]pluginsHit{}
+		for rowIndex, childIndex := range meta {
+			if childIndex == view.HintIndex && len(view.HintSpans) > 0 {
+				b.hits[rowIndex] = pluginsHit{kind: hitAction, spans: view.HintSpans}
+			}
+		}
+		return strings.Join(frame, "\n")
 	}
 	errorRows := b.errorRows(snapshot)
 	rows := b.allRows(snapshot)
 	if b.selected > len(rows)-1 {
 		b.selected = maxInt(0, len(rows)-1)
 	}
+	lines := make([]string, 0, 24)
+	lineHits := make([]pluginsHit, 0, 24)
+	addLine := func(text string, hit pluginsHit) {
+		lines = append(lines, text)
+		lineHits = append(lineHits, hit)
+	}
+	addLine(tuiStyle("Plugins", th.Accent, true, false, false), pluginsHit{})
+	addLine(tuiStyle("Tab switch · Space toggle · D remove · M MCP · Enter details · I details · R reload · Esc cancel", th.Text.Secondary, false, false, false), pluginsHit{})
 	tabParts := make([]string, 0, len(BrowserTabs))
-	for _, id := range BrowserTabs {
+	b.tabRanges = make([]pluginsTabRange, 0, len(BrowserTabs))
+	column := 0
+	for index, id := range BrowserTabs {
 		tab := BrowserTab(id)
 		label := b.tabLabel(tab, len(errorRows))
+		plain := " " + label + " "
 		if tab == b.tab {
-			label = "[" + label + "]"
+			tabParts = append(tabParts, uiStyle(plain, th.Text.Inverse, th.Accent, true, false, false, false, false))
+		} else {
+			tabParts = append(tabParts, tuiStyle(plain, th.Text.Secondary, false, false, false))
 		}
-		tabParts = append(tabParts, label)
+		width := ansi.StringWidth(plain)
+		b.tabRanges = append(b.tabRanges, pluginsTabRange{start: column, end: column + width, tab: index})
+		column += width + 1
 	}
-	lines := []string{strings.Join(tabParts, "  "), ""}
+	addLine(strings.Join(tabParts, " "), pluginsHit{kind: hitTabs})
 	if b.addingMarketplace {
-		lines = append(lines, i18n.T("plugins.browser.addMarketplaceLabel", nil)+b.marketplaceSource+"_")
-	} else {
-		lines = append(lines, i18n.T("plugins.browser.searchLabel", nil)+b.query+"_")
+		addLine(tuiStyle(i18n.T("plugins.browser.addMarketplaceLabel", nil)+b.marketplaceSource, th.Accent, false, false, false)+
+			tuiStyle("_", th.Accent, false, false, false), pluginsHit{})
+	} else if b.query != "" {
+		addLine(tuiStyle(i18n.T("plugins.browser.searchLabel", nil), th.Text.Secondary, false, false, false)+
+			tuiStyle(b.query, th.Text.Primary, false, false, false)+
+			tuiStyle("_", th.Accent, false, false, false), pluginsHit{})
 	}
 	if len(b.catalogFailures) > 0 {
-		lines = append(lines, i18n.T("plugins.browser.catalogWarning", map[string]any{"names": strings.Join(b.catalogFailures, ", ")}))
+		addLine(tuiStyle(i18n.T("plugins.browser.catalogWarning", map[string]any{"names": strings.Join(b.catalogFailures, ", ")}), th.Status.Warning, false, false, false), pluginsHit{})
 	}
 	if b.tab == TabInstalled && len(snapshot.UnknownEnabled) > 0 {
-		lines = append(lines, i18n.T("plugins.browser.unknownEnabledWarning", map[string]any{"names": strings.Join(snapshot.UnknownEnabled, ", ")}))
+		addLine(tuiStyle(i18n.T("plugins.browser.unknownEnabledWarning", map[string]any{"names": strings.Join(snapshot.UnknownEnabled, ", ")}), th.Status.Warning, false, false, false), pluginsHit{})
 	}
-	lines = append(lines, "")
-	if b.tab == TabDiscover && !b.catalogLoaded {
-		lines = append(lines, b.catalogNote)
+	addLine("", pluginsHit{})
+	if !b.catalogLoaded {
+		addLine(tuiStyle(b.catalogNote, th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	if len(rows) == 0 && b.catalogLoaded {
-		key := "plugins.browser.noMatches"
-		if b.tab == TabErrors {
-			key = "plugins.browser.errorsEmpty"
-		}
-		lines = append(lines, i18n.T(key, nil))
+		addLine(tuiStyle("No plugins installed.", th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	windowStart := maxInt(0, minInt(b.selected-(pluginsMaxVisibleRows-1), len(rows)-pluginsMaxVisibleRows))
 	visible := rows
@@ -424,7 +663,17 @@ func (b *PluginsBrowser) View() string {
 		if isSelected {
 			prefix = "> "
 		}
-		line := prefix + mark + " " + lo18PadRight(row.Name, 24)
+		nameColor := th.Text.Primary
+		if isSelected {
+			nameColor = th.Accent
+		}
+		markColor := th.Status.Success
+		if !row.Installed {
+			markColor = nameColor
+		}
+		line := tuiStyle(prefix, th.Accent, false, false, false) +
+			tuiStyle(mark, markColor, false, false, false) + " " +
+			tuiStyle(row.Name, nameColor, isSelected, false, false)
 		detailParts := make([]string, 0, 4)
 		if row.Marketplace != "" {
 			detailParts = append(detailParts, row.Marketplace+" · ")
@@ -438,26 +687,47 @@ func (b *PluginsBrowser) View() string {
 		}
 		if b.tab == TabInstalled {
 			kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
-			detailParts = append(detailParts, " ["+StatusLabel(kind)+"]")
+			line += "  " + tuiStyle(StatusLabel(kind), pluginStatusColor(kind, th), false, false, false)
 		}
-		lines = append(lines, line+strings.Join(detailParts, ""))
+		hit := pluginsHit{kind: hitRow, row: windowStart + index}
+		addLine(line, hit)
+		detailText := strings.Join(detailParts, "")
+		if detailText != "" {
+			color := th.Text.Secondary
+			if isSelected {
+				color = th.Accent
+			}
+			addLine(tuiStyle("    "+detailText, color, false, false, true), hit)
+		}
 		if row.SourceLine != "" {
-			lines = append(lines, "      "+row.SourceLine)
+			addLine(tuiStyle("      "+row.SourceLine, th.Text.Secondary, false, false, true), hit)
 		}
 	}
-	lines = append(lines, "")
-	hints := i18n.T("plugins.browser.hints", nil)
-	if b.tab == TabMarketplaces {
-		hints = i18n.T("plugins.browser.marketplaceHints", nil)
-	} else if len(rows) > 0 {
-		hints = hints + " (" + itoa(minInt(b.selected+1, len(rows))) + "/" + itoa(len(rows)) + ")"
-	}
-	lines = append(lines, hints)
+	addLine("", pluginsHit{})
 	if b.actions.Busy != "" {
-		lines = append(lines, i18n.T("plugins.browser.busy", map[string]any{"id": b.actions.Busy}))
+		addLine(tuiStyle(i18n.T("plugins.browser.busy", map[string]any{"id": b.actions.Busy}), th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	if b.actions.Status != nil {
-		lines = append(lines, b.actions.Status.Message)
+		statusColor := th.Status.Success
+		if b.actions.Status.Error {
+			statusColor = th.Status.Error
+		}
+		addLine(tuiStyle(b.actions.Status.Message, statusColor, false, false, false), pluginsHit{})
 	}
-	return strings.Join(RenderScreenFrame(lines, nil, b.frameColumns()), "\n")
+	columns := b.frameColumns()
+	addLine(tuiStyle(itoa(len(snapshot.All))+" installed", th.Text.Secondary, false, false, false), pluginsHit{})
+	addLine(tuiStyle(strings.Repeat("─", frameInnerWidth(columns)), th.Accent, false, false, false), pluginsHit{})
+	frame, meta := renderScreenFrameRows(lines, nil, columns)
+	b.contentLeft = frameContentLeft(columns)
+	b.hits = map[int]pluginsHit{}
+	for rowIndex, childIndex := range meta {
+		if childIndex < 0 || childIndex >= len(lineHits) {
+			continue
+		}
+		hit := lineHits[childIndex]
+		if hit.kind != hitNone {
+			b.hits[rowIndex] = hit
+		}
+	}
+	return strings.Join(frame, "\n")
 }
