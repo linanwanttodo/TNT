@@ -44,12 +44,28 @@ func TestTUIChatLayoutHeaderAndComposer(t *testing.T) {
 	if logoIndex > 2 {
 		t.Fatalf("logo too low: %d", logoIndex)
 	}
-	logoLine := lines[logoIndex]
-	logoText := strings.TrimSpace(logoLine)
-	start := strings.Index(logoLine, logoText)
-	center := float64(start) + float64(len([]rune(logoText)))/2
-	if diff := center - 50; diff < -1 || diff > 1 {
-		t.Fatalf("logo center %.1f not within 1 of 50", center)
+	// 字标与右侧三行说明是一个整体：整块在终端里水平居中（各行共享同一块偏移）。
+	blockLeft, blockRight := 1000, 0
+	for _, line := range lines[logoIndex:] {
+		if strings.TrimSpace(line) == "" {
+			break
+		}
+		trimmed := strings.TrimRight(line, " ")
+		text := strings.TrimLeft(trimmed, " ")
+		left := len([]rune(trimmed)) - len([]rune(text))
+		if left < blockLeft {
+			blockLeft = left
+		}
+		if right := len([]rune(trimmed)); right > blockRight {
+			blockRight = right
+		}
+	}
+	center := float64(blockLeft+blockRight) / 2
+	if diff := center - 50; diff < -2 || diff > 2 {
+		t.Fatalf("banner block center %.1f not within 2 of 50", center)
+	}
+	if !strings.Contains(lines[logoIndex], "TNT CLI v") {
+		t.Fatalf("version line should sit right of the wordmark: %q", lines[logoIndex])
 	}
 	if composerIndex <= logoIndex+2 {
 		t.Fatalf("composer index %d not below logo + 2", composerIndex)

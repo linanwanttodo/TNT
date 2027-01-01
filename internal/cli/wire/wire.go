@@ -410,6 +410,8 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 	openScreen := func(id string) {
 		if bridge.OpenScreen != nil {
 			bridge.OpenScreen(id)
+			// 命令是在后台 goroutine 里执行的，开屏后叫醒 TUI 立即重绘，否则要等下一次按键才出现。
+			notify()
 		}
 	}
 	controller.Props.OnShowUsageScreen = func() { openScreen("usage") }

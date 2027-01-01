@@ -312,20 +312,7 @@ func (c *TUIChat) advanceSpinner() {
 	_, _ = c.spinner.Update(loadingAnimationTickMsg{})
 }
 
-func (c *TUIChat) modeLabel() string {
-	switch c.Mode {
-	case "default":
-		return "Ask"
-	case "plan":
-		return "Plan"
-	case "auto":
-		return "Auto"
-	case "bypassPermissions":
-		return "Bypass"
-	default:
-		return c.Mode
-	}
-}
+func (c *TUIChat) modeLabel() string { return modeLabel(c.Mode) }
 
 func (c *TUIChat) cycleMode() {
 	order := []string{"default", "plan", "auto", "bypassPermissions"}
@@ -345,7 +332,11 @@ func (c *TUIChat) cycleMode() {
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	th := tuiTheme()
 	dotGlyph := CurrentSymbols().Bullet
-	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*2)
+	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
+	// 块间空行：每个消息块底部留一行（对应组件层的 marginBottom={1}）。
+	addBlank := func() {
+		lines = append(lines, tuiTranscriptLine{text: ""})
+	}
 	for index, item := range c.ChatHistory {
 		if item.Hidden {
 			continue
@@ -372,12 +363,13 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 			for partIndex, part := range userLines {
 				text := tuiStyle(part, th.Text.Primary, false, false, false)
 				if partIndex == 0 {
-					text = tuiStyle("> ", th.Text.Subtle, false, false, false) + text
+					text = tuiStyle("  > ", th.Text.Subtle, false, false, false) + text
 				} else {
-					text = "  " + text
+					text = "    " + text
 				}
 				lines = append(lines, tuiTranscriptLine{text: text})
 			}
+			addBlank()
 			continue
 		}
 		if role == "system" {
@@ -390,6 +382,7 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 					text: tuiStyle(dotGlyph+" ", th.Text.Secondary, false, false, false) + tuiStyle(part, th.Text.Primary, false, false, false),
 				})
 			}
+			addBlank()
 			continue
 		}
 		if role == "assistant" && content != "" {
@@ -402,6 +395,10 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		reasoning = tuiStripReminders(reasoning)
 		if reasoning != "" {
 			lines = append(lines, c.reasoningLines(itoa(index), reasoning, reasoningStreaming)...)
+			// 思考块与下方正文/工具之间恰好一行（组件的 marginBottom）。
+			if content != "" || len(item.ToolCallStates) > 0 {
+				addBlank()
+			}
 		}
 		if len(item.ToolCallStates) > 0 {
 			for toolIndex, state := range item.ToolCallStates {
@@ -416,48 +413,44 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 					lines = append(lines, tuiTranscriptLine{text: line, clickKey: key})
 				}
 			}
+			// 只有工具调用、没有正文与思考的步骤紧贴下一块，其余仍留一行。
+			if content != "" || reasoning != "" {
+				addBlank()
+			}
 			continue
 		}
 		if content == "" {
+			if reasoning != "" {
+				addBlank()
+			}
 			continue
 		}
 		rendered := content
 		if role == "assistant" {
 			rendered = RenderMarkdownString(content, markdownSyntaxTheme(th))
 		}
-		parts := strings.Split(rendered, "\n")
-		for partIndex, part := range parts {
+		for _, part := range strings.Split(rendered, "\n") {
 			text := part
-			if partIndex == 0 {
-				prefix := dotGlyph + " "
-				prefixColor := th.Claude
-				if role == "user" {
-					prefixColor = th.User
-				}
-				text = tuiStyle(prefix, prefixColor, false, false, false) + part
+			if role == "assistant" {
+				// 助手正文整体左缩进一列（组件的 paddingLeft）。
+				text = " " + part
 			}
 			lines = append(lines, tuiTranscriptLine{text: text})
 		}
-	}
-	if c.StreamingText != "" {
-		streamed := RenderMarkdownString(tuiStripReminders(c.StreamingText), markdownSyntaxTheme(th))
-		for partIndex, line := range strings.Split(streamed, "\n") {
-			text := line
-			if partIndex == 0 {
-				text = tuiStyle(dotGlyph+" ", th.Claude, false, false, false) + line
-			}
-			lines = append(lines, tuiTranscriptLine{text: text})
-		}
+		addBlank()
 	}
 	if c.StreamingReasoning != "" {
 		lines = append(lines, c.reasoningLines("streaming", c.StreamingReasoning, true)...)
 	}
+	if c.StreamingText != "" {
+		streamed := RenderMarkdownString(tuiStripReminders(c.StreamingText), markdownSyntaxTheme(th))
+		for _, line := range strings.Split(streamed, "\n") {
+			lines = append(lines, tuiTranscriptLine{text: " " + line})
+		}
+		addBlank()
+	}
 	if c.EditSelectorOpen {
 		lines = append(lines, tuiTranscriptLine{text: tuiStyle(i18n.T("edit.none", nil), th.Text.Secondary, false, true, false)})
-	}
-	if len(lines) > 0 {
-		// 末尾留一行空白，滚动一格时不会立刻把最新回答挤出视口（与 TS 的列表间距一致）。
-		lines = append(lines, tuiTranscriptLine{text: ""})
 	}
 	return lines
 }
@@ -924,8 +917,8 @@ func (c *TUIChat) slashPaletteLines() []string {
 	return lines
 }
 
-// slashPaletteAccept 接受当前选中的命令：execute 为 true 且已经输入前缀时直接执行，
-// 否则把命令补全到输入框。
+// slashPaletteAccept 接受当前选中的命令：Enter（execute 为 true）直接执行选中项，
+// Tab 只把命令补全到输入框。
 func (c *TUIChat) slashPaletteAccept(execute bool) {
 	filtered := c.slashPaletteMatches()
 	if len(filtered) == 0 {
@@ -933,8 +926,7 @@ func (c *TUIChat) slashPaletteAccept(execute bool) {
 	}
 	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)
 	name := filtered[selected].Name
-	filter := strings.TrimPrefix(strings.TrimSpace(c.InputBuffer), "/")
-	if execute && filter != "" && name != "title" {
+	if execute && name != "title" {
 		c.setInput("/" + name)
 		c.submitInput()
 		return
@@ -1082,10 +1074,6 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 			return
 		}
 		if len(c.slashPaletteMatches()) > 0 {
-			// 只有一个 "/" 时属于没有命令的输入，留在框里等用户继续输入。
-			if strings.TrimSpace(c.InputBuffer) == "/" {
-				return
-			}
 			c.slashPaletteAccept(true)
 			return
 		}
