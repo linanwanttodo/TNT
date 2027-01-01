@@ -9,7 +9,6 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
-	cliusage "github.com/linanwanttodo/TNT/internal/cli/usage"
 	corei18n "github.com/linanwanttodo/TNT/internal/core/i18n"
 	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 	coreusage "github.com/linanwanttodo/TNT/internal/core/usage"
@@ -182,13 +181,8 @@ func newUsageNavModel(props screens.ScreenProps) navScreenModel {
 			}
 			return CurrentTerminalSize().Columns
 		},
-		LoadPages: func(width int) UsageScreenData {
-			summary := coreusage.ReadUsageSummary(coreusage.ReadUsageSummaryOptions{})
-			tabs := cliusage.RenderUsageTabs(summary, cliusage.UsageReportOptions{
-				Width:     width,
-				LedgerDir: coreusage.UsageLedgerDir(),
-			})
-			return UsageScreenData{Overview: tabs.Overview, Models: tabs.Models, Sessions: tabs.Sessions}
+		LoadSummary: func() coreusage.UsageSummary {
+			return coreusage.ReadUsageSummary(coreusage.ReadUsageSummaryOptions{})
 		},
 		LoadSession: usageSessionLines,
 	})

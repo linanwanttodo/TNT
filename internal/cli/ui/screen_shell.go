@@ -137,6 +137,7 @@ func renderScreenShellRows(props ScreenShellProps) ([]string, []int) {
 	}
 	if len(props.Tabs) > 0 {
 		addRaw(ScreenTabLine(props.Tabs))
+		addRaw(tuiStyle(strings.Repeat("─", maxInt(inner, 1)), th.Border.Focus, false, false, false))
 	}
 	if props.Title != "" || len(props.Tabs) > 0 {
 		addRaw("")
