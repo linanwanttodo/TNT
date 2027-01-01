@@ -362,7 +362,13 @@ type slashParse struct {
 func compNormalizeSlashLevel(commands []SlashCommand) []SlashCommand {
 	out := make([]SlashCommand, 0, len(commands))
 	for _, child := range commands {
-		out = append(out, SlashCommand{Name: child.Name, Description: child.Description, Category: "system", RunsDirectly: child.RunsDirectly})
+		out = append(out, SlashCommand{
+			Name:         child.Name,
+			Description:  child.Description,
+			Category:     "system",
+			RunsDirectly: child.RunsDirectly,
+			Subcommands:  compNormalizeSlashLevel(child.Subcommands),
+		})
 	}
 	return out
 }

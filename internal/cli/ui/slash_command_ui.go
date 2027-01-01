@@ -17,9 +17,11 @@ const slashMaxVisibleCommands = 5
 
 // SlashCommandUIItem 是面板需要的一条命令（对应 TS 从 commands/index 取的 SlashCommand）。
 type SlashCommandUIItem struct {
-	Name        string
-	Description string
-	Category    string
+	Name         string
+	Description  string
+	Category     string
+	Subcommands  []SlashCommandUIItem
+	RunsDirectly bool
 }
 
 // SlashCommandUIProps 是面板属性。
@@ -51,6 +53,32 @@ func truncateDescription(description string) string {
 	return strings.TrimSpace(string(runes[:slashMaxDescriptionLength])) + "…"
 }
 
+func slashSubcommandDescription(parentName string, subcommand registry.CommandSubcommand) string {
+	if subcommand.DescriptionKey != "" {
+		return i18n.T(subcommand.DescriptionKey, nil)
+	}
+	if subcommand.Description != "" {
+		return subcommand.Description
+	}
+	if parentName == "language" {
+		for _, locale := range i18n.Locales {
+			if string(locale) == subcommand.Name {
+				return i18n.LocaleLabels[locale]
+			}
+		}
+	}
+	return ""
+}
+
+func slashPermissionModeItems() []SlashCommandUIItem {
+	return []SlashCommandUIItem{
+		{Name: "default", Description: i18n.T("mode.manual", nil), Category: "system"},
+		{Name: "plan", Description: i18n.T("mode.plan", nil), Category: "system"},
+		{Name: "auto", Description: i18n.T("mode.auto", nil), Category: "system"},
+		{Name: "bypassPermissions", Description: i18n.T("mode.bypassPermissions", nil), Category: "system"},
+	}
+}
+
 func builtinSlashCommands() []SlashCommandUIItem {
 	items := make([]SlashCommandUIItem, 0, len(registry.BuiltinCommandDescriptors))
 	for _, descriptor := range registry.BuiltinCommandDescriptors {
@@ -58,11 +86,25 @@ func builtinSlashCommands() []SlashCommandUIItem {
 		if descriptor.DescriptionKey != "" {
 			description = i18n.T(descriptor.DescriptionKey, nil)
 		}
-		items = append(items, SlashCommandUIItem{
+		item := SlashCommandUIItem{
 			Name:        descriptor.Name,
 			Description: description,
 			Category:    descriptor.Kind,
-		})
+			// 面板命令在裸命令上打开全屏，子命令仍可通过空格/Tab 展开。
+			RunsDirectly: descriptor.Name == "config" || descriptor.Name == "plugins" || descriptor.Name == "skills",
+		}
+		for _, subcommand := range descriptor.Subcommands {
+			sub := SlashCommandUIItem{
+				Name:        subcommand.Name,
+				Description: slashSubcommandDescription(descriptor.Name, subcommand),
+				Category:    "system",
+			}
+			if descriptor.Name == "permissions" && subcommand.Name == "mode" {
+				sub.Subcommands = slashPermissionModeItems()
+			}
+			item.Subcommands = append(item.Subcommands, sub)
+		}
+		items = append(items, item)
 	}
 	return items
 }

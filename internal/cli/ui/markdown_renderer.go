@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/mattn/go-runewidth"
@@ -390,7 +391,10 @@ func ParseMarkdownSegments(untrusted *string, syntax *MarkdownSyntaxTheme) []Mar
 	if content == "" {
 		return []MarkdownSegment{}
 	}
-	_ = syntax
+	highlightTheme := MarkdownDefaultTheme
+	if syntax != nil {
+		highlightTheme = *syntax
+	}
 
 	// 先找表格与围栏代码块。
 	tables := mdFindTableBlocks(content)
@@ -413,9 +417,8 @@ func ParseMarkdownSegments(untrusted *string, syntax *MarkdownSyntaxTheme) []Mar
 			length: fullEnd - fullStart,
 			kind:   "code",
 			part: MarkdownSegment{
-				Text:  uiHighlightCode(strings.TrimSpace(code), language, theme),
-				Color: MarkdownDefaultTheme.Default,
-				Kind:  "codeblock",
+				Text: mdCodeBlockText(strings.TrimSpace(code), language, highlightTheme),
+				Kind: "codeblock",
 			},
 		})
 	}
@@ -566,6 +569,16 @@ func ParseMarkdownSegments(untrusted *string, syntax *MarkdownSyntaxTheme) []Mar
 	return parts
 }
 
+// mdCodeBlockText 用主题语法色渲染围栏代码块。
+func mdCodeBlockText(code, language string, theme SyntaxHighlighterTheme) string {
+	spans := HighlightCode(code, language, theme, nil)
+	var out strings.Builder
+	for _, span := range spans {
+		out.WriteString(uiStyle(span.Text, span.Color, span.BackgroundColor, false, false, false, false, span.DimColor))
+	}
+	return out.String()
+}
+
 // RenderMarkdownString 把内容渲染成可直接输出的字符串。
 func RenderMarkdownString(content string, syntax *MarkdownSyntaxTheme) string {
 	if content == "" {
@@ -631,9 +644,52 @@ func SplitMarkdownBlocks(content string) []string {
 	return blocks
 }
 
-// RenderStreamingMarkdown 是流式版本：内容与单次渲染一致，可在尾部附带光标。
+var markdownBlockCache = struct {
+	mu      sync.Mutex
+	entries map[SyntaxHighlighterTheme]map[string]string
+}{entries: map[SyntaxHighlighterTheme]map[string]string{}}
+
+const markdownBlockCacheLimit = 64
+
+func renderMarkdownBlockCached(block string, syntax *MarkdownSyntaxTheme) string {
+	theme := MarkdownDefaultTheme
+	if syntax != nil {
+		theme = *syntax
+	}
+	markdownBlockCache.mu.Lock()
+	byTheme := markdownBlockCache.entries[theme]
+	if byTheme != nil {
+		if cached, ok := byTheme[block]; ok {
+			markdownBlockCache.mu.Unlock()
+			return cached
+		}
+	}
+	markdownBlockCache.mu.Unlock()
+	rendered := RenderMarkdownString(block, syntax)
+	markdownBlockCache.mu.Lock()
+	byTheme = markdownBlockCache.entries[theme]
+	if byTheme == nil {
+		byTheme = map[string]string{}
+		markdownBlockCache.entries[theme] = byTheme
+	}
+	if len(byTheme) >= markdownBlockCacheLimit {
+		byTheme = map[string]string{}
+		markdownBlockCache.entries[theme] = byTheme
+	}
+	byTheme[block] = rendered
+	markdownBlockCache.mu.Unlock()
+	return rendered
+}
+
+// RenderStreamingMarkdown 是流式版本：按顶层块渲染并复用缓存，
+// 未变化的块直接命中缓存，只重解析尾部增长块；输出与单次渲染一致。
 func RenderStreamingMarkdown(content string, syntax *MarkdownSyntaxTheme, cursorColor string) string {
-	rendered := RenderMarkdownString(content, syntax)
+	blocks := SplitMarkdownBlocks(content)
+	renderedParts := make([]string, 0, len(blocks))
+	for _, block := range blocks {
+		renderedParts = append(renderedParts, renderMarkdownBlockCached(block, syntax))
+	}
+	rendered := strings.Join(renderedParts, "\n")
 	if cursorColor != "" {
 		rendered += uiStyle("▋", cursorColor, "", false, false, false, false, true)
 	}

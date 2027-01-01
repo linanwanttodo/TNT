@@ -135,8 +135,13 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	if len(logo) > 0 {
 		lines = append(lines, "")
 	}
+	// 三行说明共用同一条左边缘，整块按显示宽度居中。
+	textPadding := 0
+	if columns > textWidth {
+		textPadding = (columns - textWidth) / 2
+	}
 	for _, text := range texts {
-		lines = append(lines, brandCenterLineStyled(text, columns))
+		lines = append(lines, strings.Repeat(" ", textPadding)+text)
 	}
 	return strings.Join(lines, "\n")
 }

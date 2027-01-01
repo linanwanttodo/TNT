@@ -19,6 +19,8 @@ type ChatBridge struct {
 	Start func()
 	// Submit 处理用户提交的输入。
 	Submit func(text string)
+	// SubmitImages 处理带剪贴板图片的输入。
+	SubmitImages func(text string, images map[string][]byte)
 	// Interrupt 中止正在进行的回合。
 	Interrupt func()
 	// Sync 把控制器状态同步到 TUIChat。
@@ -43,6 +45,8 @@ type ChatBridge struct {
 	TreeEntry func(entryID, mode string)
 	// ShowDiff 打开差异查看屏。
 	ShowDiff func(diffContent string)
+	// FileAttached 记录 @ 补全附带的文件。
+	FileAttached func(filePath, content string)
 }
 
 // ChatBridgeFactory 由 wire 包装配。
@@ -102,6 +106,18 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 	}
 	chat.OnSubmit = func(text string) {
 		if bridge != nil && bridge.Submit != nil {
+			bridge.Submit(text)
+		}
+	}
+	chat.OnFileAttached = func(filePath, content string) {
+		if bridge != nil && bridge.FileAttached != nil {
+			bridge.FileAttached(filePath, content)
+		}
+	}
+	chat.OnSubmitImages = func(text string, images map[string][]byte) {
+		if bridge != nil && bridge.SubmitImages != nil {
+			bridge.SubmitImages(text, images)
+		} else if bridge != nil && bridge.Submit != nil {
 			bridge.Submit(text)
 		}
 	}

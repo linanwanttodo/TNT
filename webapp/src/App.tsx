@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { useI18n } from './i18n'
 import { applyThemePref, readThemePref, resolveTheme, THEME_EVENT, type ResolvedTheme } from './theme'
 import SettingsView from './settings/SettingsView'
@@ -32,7 +32,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const fmt = (n: number) => n.toLocaleString('en-US')
 
 const Icon = ({ name, size = 22 }: { name: string; size?: number }) => {
-  const paths: Record<string, JSX.Element> = {
+  const paths: Record<string, ReactElement> = {
     sync: <><path d="M4 12a8 8 0 0 1 13.7-5.7L20 8" /><path d="M20 4v4h-4" /><path d="M20 12a8 8 0 0 1-13.7 5.7L4 16" /><path d="M4 20v-4h4" /></>,
     layers: <><path d="M12 3 3 8l9 5 9-5-9-5Z" /><path d="m3 13 9 5 9-5" /></>,
     review: <><circle cx="6" cy="6" r="2.5" /><circle cx="6" cy="18" r="2.5" /><circle cx="18" cy="12" r="2.5" /><path d="M6 8.5v7M8.5 18h4.5a5 13 0 0 0 2.8-5.8" /></>,

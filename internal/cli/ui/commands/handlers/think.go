@@ -21,10 +21,12 @@ type modelReasoningOptions struct {
 }
 
 // modelReasoningOptionsOf 读取模型 defaultCompletionOptions 的推理配置。
-// shortcut: core/config.YamlCompletionOptions 目前只有 contextLength/maxTokens，
-// 读不到 reasoning / reasoningEffort；core/config 补齐字段后在这里返回真实值。
 var modelReasoningOptionsOf = func(model *coreconfig.ModelConfig) *modelReasoningOptions {
-	return nil
+	if model == nil || model.DefaultCompletionOptions == nil {
+		return nil
+	}
+	options := model.DefaultCompletionOptions
+	return &modelReasoningOptions{Reasoning: options.Reasoning, ReasoningEffort: options.ReasoningEffort}
 }
 
 // thinkUserSettingsPath / thinkWriteSettingsValue 是测试缝（TS 测试 mock 了设置模块）。

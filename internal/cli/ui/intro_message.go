@@ -13,6 +13,7 @@ import (
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/startup"
 )
 
@@ -116,13 +117,22 @@ func uiCenteredLines(text string, width int, style func(string) string) []string
 	return out
 }
 
-// introThinkingDepth 近似 BottomStatusBar.getThinkingDepth；未读设置默认 default。
+// introThinkingDepth 读取 /think 覆盖或模型默认推理配置（对应 TS getThinkingDepth）。
 func introThinkingDepth(model *coreconfig.ModelConfig) string {
+	if override := session.GetReasoningOverride(); override != nil && string(*override) != "default" {
+		return string(*override)
+	}
 	if model == nil {
 		return ""
 	}
-	// shortcut: Go 侧 core/config.YamlCompletionOptions 尚未暴露 reasoning/reasoningEffort 字段，
-	// 这里按未覆盖时返回 default；字段补齐后读取真实值（对应 TS getThinkingDepth）。
+	if options := model.DefaultCompletionOptions; options != nil {
+		if options.Reasoning != nil && !*options.Reasoning {
+			return "off"
+		}
+		if options.ReasoningEffort != "" {
+			return options.ReasoningEffort
+		}
+	}
 	return "default"
 }
 

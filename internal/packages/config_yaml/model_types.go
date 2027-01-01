@@ -27,8 +27,10 @@ type ModelConfig struct {
 
 // YamlCompletionOptions 是 config.yaml 模型上的 defaultCompletionOptions 投影。
 type YamlCompletionOptions struct {
-	ContextLength *int `json:"contextLength,omitempty"`
-	MaxTokens     *int `json:"maxTokens,omitempty"`
+	ContextLength   *int   `json:"contextLength,omitempty"`
+	MaxTokens       *int   `json:"maxTokens,omitempty"`
+	Reasoning       *bool  `json:"reasoning,omitempty"`
+	ReasoningEffort string `json:"reasoningEffort,omitempty"`
 }
 
 // AssistantUnrolled 是展开后的 assistant 配置。

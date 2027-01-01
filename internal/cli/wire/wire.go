@@ -450,6 +450,9 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		Submit: func(text string) {
 			go controller.HandleUserMessage(text, nil)
 		},
+		SubmitImages: func(text string, images map[string][]byte) {
+			go controller.HandleUserMessage(text, images)
+		},
 		Interrupt: func() { controller.HandleInterrupt() },
 		PermissionResponse: func(requestID string, approved bool, createPolicy, stopStream, forSession *bool) {
 			controller.HandleToolPermissionResponse(requestID, approved, createPolicy, stopStream, forSession)
@@ -514,6 +517,7 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		},
 		SelectSession: controller.HandleSessionSelect,
 		TreeEntry:     controller.HandleTreeEntry,
+		FileAttached:  controller.HandleFileAttached,
 	}
 	return bridge
 }
