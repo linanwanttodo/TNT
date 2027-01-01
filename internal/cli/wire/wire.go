@@ -18,7 +18,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	uicommands "github.com/linanwanttodo/TNT/internal/cli/ui/commands"
 	uihandlers "github.com/linanwanttodo/TNT/internal/cli/ui/commands/handlers"
-	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/hooks"
 	"github.com/linanwanttodo/TNT/internal/core"
 	corecommands "github.com/linanwanttodo/TNT/internal/core/commands"
@@ -60,7 +59,7 @@ func init() {
 		return err
 	}
 	ui.ChatBridgeFactory = newChatBridge
-	components.RegisterChatModals()
+	ui.RegisterChatModals()
 	commands.SelectSessionFn = ui.RunSessionSelector
 	reviewpkg.FindModelByName = func(session reviewpkg.ReadyModelState, name string) *reviewpkg.ReadyModelState {
 		state := services.Services.Model.GetState()
@@ -429,6 +428,11 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 	controller.Props.OnShowTaskBoard = func() { openScreen("taskBoard") }
 	controller.Props.OnShowUpdateSelector = func() { openScreen("update") }
 	controller.Props.OnShowExportSelector = func() { openScreen("export") }
+	controller.Props.OnShowDiff = func(diffContent string) {
+		if bridge != nil && bridge.ShowDiff != nil {
+			bridge.ShowDiff(diffContent)
+		}
+	}
 	if services.Services.ChatHistory != nil {
 		services.Services.ChatHistory.On("stateChanged", func(_ ...any) { notify() })
 	}

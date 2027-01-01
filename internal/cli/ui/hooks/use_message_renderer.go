@@ -6,7 +6,7 @@
 package hooks
 
 import (
-	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"strconv"
 
@@ -22,8 +22,8 @@ func UseMessageRenderer() *MessageRenderer {
 }
 
 // RenderMessage 把一条历史项转成 MemoizedMessage 的输入。
-func (r *MessageRenderer) RenderMessage(item core.ChatHistoryItem, index int, _ ...core.ChatHistoryItem) components.MemoizedMessageProps {
-	return components.MemoizedMessageProps{
+func (r *MessageRenderer) RenderMessage(item core.ChatHistoryItem, index int, _ ...core.ChatHistoryItem) ui.MemoizedMessageProps {
+	return ui.MemoizedMessageProps{
 		Item:       item,
 		Index:      index,
 		HideBullet: false,
@@ -31,8 +31,8 @@ func (r *MessageRenderer) RenderMessage(item core.ChatHistoryItem, index int, _ 
 }
 
 // RenderSplitMessage 渲染拆分后的历史项：续块隐藏角色前缀。
-func (r *MessageRenderer) RenderSplitMessage(item utils.SplitChatHistoryItem, index int, _ ...core.ChatHistoryItem) components.MemoizedMessageProps {
-	return components.MemoizedMessageProps{
+func (r *MessageRenderer) RenderSplitMessage(item utils.SplitChatHistoryItem, index int, _ ...core.ChatHistoryItem) ui.MemoizedMessageProps {
+	return ui.MemoizedMessageProps{
 		Item:       item.ChatHistoryItem,
 		Index:      index,
 		HideBullet: item.SplitContinuation,

@@ -8,9 +8,13 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/cli/services"
+	keypkg "github.com/linanwanttodo/TNT/internal/cli/ui/key"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
@@ -19,6 +23,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
@@ -113,6 +118,21 @@ type TUIChat struct {
 	OnCommandInputCancel func(requestID string)
 	OnSessionSelect      func(sessionID string)
 	OnTreeEntry          func(entryID, mode string)
+	OnExit               func()
+
+	// KeyMatchers 与 KeyBindingConfig 来自用户键位配置；为空时用内置默认绑定。
+	KeyMatchers      keypkg.KeyMatchers
+	KeyBindingConfig keypkg.KeyBindingConfig
+	exitRequested    bool
+
+	spinner *LoadingAnimationModel
+
+	// 历史搜索（Ctrl+F）状态。
+	historySearchActive   bool
+	historySearchQuery    string
+	historySearchMatches  []string
+	historySearchIndex    int
+	historySearchOriginal string
 
 	lastEscape   time.Time
 	following    bool
@@ -273,6 +293,25 @@ func (c *TUIChat) clearModal() {
 	c.ActiveCommandInput = nil
 }
 
+// spinnerFrame 返回加载动画的当前帧；计时器在每次轮询时推进。
+func (c *TUIChat) spinnerFrame() string {
+	if c.spinner == nil {
+		c.spinner = NewLoadingAnimationModel(LoadingAnimationOptions{Color: tuiTheme().Claude})
+	}
+	frame := c.spinner.View()
+	if frame == "" {
+		return SpinnerFrames[0]
+	}
+	return frame
+}
+
+func (c *TUIChat) advanceSpinner() {
+	if c.spinner == nil {
+		c.spinner = NewLoadingAnimationModel(LoadingAnimationOptions{Color: tuiTheme().Claude})
+	}
+	_, _ = c.spinner.Update(loadingAnimationTickMsg{})
+}
+
 func (c *TUIChat) modeLabel() string {
 	switch c.Mode {
 	case "default":
@@ -367,31 +406,14 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		if len(item.ToolCallStates) > 0 {
 			for toolIndex, state := range item.ToolCallStates {
 				key := itoa(index) + ":" + itoa(toolIndex) + ":" + state.ToolCallID
-				outputLines := toolOutputLines(state)
-				name := state.ToolCall.Function.Name
-				if name == "" {
-					name = "tool"
-				}
-				lines = append(lines, tuiTranscriptLine{
-					text: tuiStyle(dotGlyph+" ", th.Claude, false, false, false) + tuiStyle(name, th.Text.Primary, true, false, false),
+				display := NewToolItemDisplay(ToolItemDisplayProps{
+					ToolState: state,
+					IsFirst:   toolIndex == 0,
 				})
-				if c.toolExpanded(key) {
-					for _, outputLine := range outputLines {
-						lines = append(lines, tuiTranscriptLine{
-							text:     "  " + tuiStyle(tuiStripReminders(outputLine), th.Tool.Output, false, false, false),
-							clickKey: key,
-						})
-					}
-					lines = append(lines, tuiTranscriptLine{
-						text:     tuiStyle("click to collapse", th.Tool.Hint, false, false, true),
-						clickKey: key,
-					})
-				} else {
-					remaining := maxInt(0, len(outputLines)-1)
-					lines = append(lines, tuiTranscriptLine{
-						text:     tuiStyle("… "+itoa(remaining)+" earlier lines, click to expand", th.Tool.Hint, false, false, true),
-						clickKey: key,
-					})
+				expanded := c.toolExpanded(key)
+				display.Override = &expanded
+				for _, line := range display.Render() {
+					lines = append(lines, tuiTranscriptLine{text: line, clickKey: key})
 				}
 			}
 			continue
@@ -401,7 +423,7 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		}
 		rendered := content
 		if role == "assistant" {
-			rendered = RenderMarkdownString(content, nil)
+			rendered = RenderMarkdownString(content, markdownSyntaxTheme(th))
 		}
 		parts := strings.Split(rendered, "\n")
 		for partIndex, part := range parts {
@@ -418,7 +440,7 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 		}
 	}
 	if c.StreamingText != "" {
-		streamed := RenderMarkdownString(tuiStripReminders(c.StreamingText), nil)
+		streamed := RenderMarkdownString(tuiStripReminders(c.StreamingText), markdownSyntaxTheme(th))
 		for partIndex, line := range strings.Split(streamed, "\n") {
 			text := line
 			if partIndex == 0 {
@@ -440,34 +462,34 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	return lines
 }
 
-// reasoningLines 渲染思考块：流式时展开，已结束块按全局偏好折叠，点击单独切换。
+// reasoningLines 用思考块组件渲染思考文本：流式展开、已结束按偏好折叠，点击切换。
 func (c *TUIChat) reasoningLines(key, text string, streaming bool) []tuiTranscriptLine {
 	th := tuiTheme()
 	thought := strings.TrimRight(strings.ReplaceAll(text, "\r", ""), "\n")
 	if strings.TrimSpace(thought) == "" {
 		return nil
 	}
-	if !c.reasoningExpanded(key, streaming) {
-		return []tuiTranscriptLine{{
-			text:     tuiStyle(tuiFoldedReasoningLabel(streaming), th.Text.Secondary, false, true, false),
-			clickKey: "reasoning:" + key,
-		}}
+	message := NewThinkingMessage(ThinkingMessageProps{Thought: thought, IsStreaming: streaming})
+	if expanded, ok := c.ExpandedReasoning[key]; ok {
+		message.Override = &expanded
 	}
-	lines := make([]tuiTranscriptLine, 0, 4)
+	rendered := message.Render()
+	if len(rendered) == 0 {
+		return nil
+	}
+	lines := make([]tuiTranscriptLine, 0, len(rendered))
 	k := "reasoning:" + key
-	for _, line := range strings.Split(thought, "\n") {
-		if line == "" {
+	for _, line := range rendered {
+		color := th.Text.Secondary
+		italic := true
+		if strings.TrimSpace(line) == "" {
 			line = " "
 		}
 		lines = append(lines, tuiTranscriptLine{
-			text:     tuiStyle(line, th.Text.Secondary, false, true, false),
+			text:     tuiStyle(line, color, false, italic, false),
 			clickKey: k,
 		})
 	}
-	lines = append(lines, tuiTranscriptLine{
-		text:     tuiStyle("click to collapse", th.Tool.Hint, false, false, true),
-		clickKey: k,
-	})
 	return lines
 }
 
@@ -527,24 +549,41 @@ func centerLine(text string, width int) string {
 	return strings.Repeat(" ", padding) + text
 }
 
+// modelStatus 把当前模型信息转成状态栏与横幅需要的结构。
+func (c *TUIChat) modelStatus() *ModelStatus {
+	if c.Props.ModelName == "" {
+		return nil
+	}
+	return &ModelStatus{Name: c.Props.ModelName}
+}
+
+// bannerParts 渲染启动页品牌横幅（Logo + 版本 + 模型·思考深度 + 帮助提示），
+// 终端过矮时省略字标，列宽较窄时退回两行紧凑字标。
 func (c *TUIChat) bannerParts() ([]string, int) {
-	th := tuiTheme()
-	lines := make([]string, 0, 6)
-	// 终端太矮时省略字标，避免整屏被裁掉半截；列宽不足时退回两行紧凑字标。
-	var logo []string
-	if c.Props.Columns >= introWideLogoMinColumns && c.Props.Rows >= 14 {
-		logo = introLogoRows
-	} else if c.Props.Columns >= introCompactLogoMinColumns && c.Props.Rows >= 11 {
-		logo = introCompactLogoRows
+	columns := c.Props.Columns
+	banner := RenderBrandBanner(BrandBannerProps{Version: version.Version, Columns: columns, Model: c.modelStatus()})
+	lines := strings.Split(banner, "\n")
+	logoRows := 0
+	if columns >= brandWideLogoMinColumns {
+		logoRows = len(brandLogoRows)
+	} else if columns >= brandCompactLogoMinColumns {
+		logoRows = len(brandCompactLogoRows)
 	}
-	for _, row := range logo {
-		lines = append(lines, tuiCenterStyled(row, th.Claude, c.Props.Columns, true))
+	// 字标块由 logo 行 + 一个空行组成。
+	if logoRows > 0 && len(lines) >= logoRows {
+		if c.Props.Rows < 14 {
+			drop := logoRows
+			if len(lines) > drop && strings.TrimSpace(lines[drop]) == "" {
+				drop++
+			}
+			lines = lines[drop:]
+			logoRows = 0
+		}
 	}
-	lines = append(lines, tuiCenterStyled("TNT CLI v"+version.Version, th.Text.Secondary, c.Props.Columns, false))
 	if c.IsRemoteMode {
-		lines = append(lines, tuiCenterStyled("◉ Remote Mode", th.Accent, c.Props.Columns, true))
+		lines = append(lines, tuiCenterStyled(RenderRemoteModeBadge(true), tuiTheme().Accent, columns, true))
 	}
-	return lines, len(logo)
+	return lines, logoRows
 }
 
 func (c *TUIChat) bannerLines() []string {
@@ -556,20 +595,51 @@ func (c *TUIChat) introLines() []string {
 	if !c.ShowIntroMessage {
 		return nil
 	}
-	th := tuiTheme()
-	return []string{
-		"",
-		tuiStyle("TNT — AI-powered development assistant", th.Text.Primary, true, false, false),
-		tuiStyle("Type a message to start, or /help for commands.", th.Text.Secondary, false, false, false),
-		"",
-	}
+	return []string{""}
 }
 
 func (c *TUIChat) statusLines() []string {
 	th := tuiTheme()
-	lines := make([]string, 0, 2)
+	lines := make([]string, 0, 3)
+	cancelHint := i18n.T("composer.interruptHint", nil)
+	nowMs := c.now().UnixMilli()
+	if c.IsWaitingForResponse {
+		start := c.ResponseStartTime.UnixMilli()
+		if c.ResponseStartTime.IsZero() {
+			start = nowMs
+		}
+		status := RenderActionStatus(ActionStatusProps{
+			Message:      "",
+			Visible:      true,
+			ShowSpinner:  true,
+			SpinnerFrame: c.spinnerFrame(),
+			CancelHint:   cancelHint,
+			StartTime:    start,
+			Columns:      c.Props.Columns,
+			LoadingColor: "gray",
+		}, nowMs)
+		if status != "" {
+			lines = append(lines, status)
+		}
+	}
 	if c.IsCompacting {
-		lines = append(lines, tuiStyle("  "+i18n.T("action.compacting", nil), th.Accent, false, false, false))
+		start := c.CompactionStartTime.UnixMilli()
+		if c.CompactionStartTime.IsZero() {
+			start = nowMs
+		}
+		status := RenderActionStatus(ActionStatusProps{
+			Message:      i18n.T("action.compacting", nil),
+			Visible:      true,
+			ShowSpinner:  true,
+			SpinnerFrame: c.spinnerFrame(),
+			CancelHint:   cancelHint,
+			StartTime:    start,
+			Columns:      c.Props.Columns,
+			LoadingColor: "grey",
+		}, nowMs)
+		if status != "" {
+			lines = append(lines, status)
+		}
 	}
 	if c.StatusMessage != "" {
 		if !c.statusMessageAt.IsZero() {
@@ -633,6 +703,9 @@ func (c *TUIChat) composerLines() []string {
 			lines = append(lines, tuiStyle("  "+label+" "+message, th.Text.Secondary, false, false, true))
 		}
 	}
+	if readout := c.contextReadoutLine(th); readout != "" {
+		lines = append(lines, " "+readout)
+	}
 	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused))
 	c.composerInputOffset = len(lines)
 	inputLines := c.inputLines()
@@ -695,41 +768,55 @@ func (c *TUIChat) inputLines() []string {
 	return result
 }
 
-// footerLine 组装输入框下方的单行页脚：模式与目录在左，模型/费用/远程徽标在右。
+// footerLine 用状态栏组件渲染输入框下方的单行页脚。
 func (c *TUIChat) footerLine(th theme.Theme) string {
-	leftParts := []string{tuiStyle(c.modeLabel(), th.Accent, true, false, false)}
-	if c.Props.Directory != "" {
-		leftParts = append(leftParts, tuiStyle(c.Props.Directory, th.Text.Subtle, false, false, false))
-	}
-	rightParts := make([]string, 0, 5)
-	if c.Props.ModelName != "" {
-		rightParts = append(rightParts, tuiStyle(c.Props.ModelName, th.Text.Primary, false, false, false))
-	} else {
-		rightParts = append(rightParts, tuiStyle(i18n.T("status.noModel", nil), th.Status.Warning, false, false, false))
-	}
-	if c.TotalCost > 0 || c.UnpricedRequests > 0 {
-		amount := uiutils.FormatCostAmount(c.TotalCost)
-		cost := i18n.T("status.cost", nil) + " " + amount
-		if c.UnpricedRequests > 0 {
-			cost += " (+" + itoa(c.UnpricedRequests) + " " + i18n.T("status.unpriced", nil) + ")"
-		}
-		rightParts = append(rightParts, tuiStyle(cost, th.Text.Subtle, false, false, false))
-	}
-	if c.RunningJobs > 0 {
-		rightParts = append(rightParts, tuiStyle(i18n.T("action.background", nil)+": "+itoa(c.RunningJobs), th.Text.Subtle, false, false, false))
-	}
-	if c.IsRemoteMode {
-		rightParts = append(rightParts, tuiStyle("◉ Remote", th.Accent, false, false, false))
-	}
+	sessionStatus := "idle"
 	if c.IsWaitingForResponse || c.IsCompacting {
-		rightParts = append(rightParts, tuiStyle(i18n.T("composer.interruptHint", nil), th.Text.Subtle, false, false, false))
+		sessionStatus = "running"
 	}
-	if c.SessionSaveWarning != "" {
-		rightParts = append(rightParts, tuiStyle(c.SessionSaveWarning, th.Status.Warning, false, false, false))
+	jobs := make([]struct{ Kind string }, 0, c.RunningJobs)
+	for i := 0; i < c.RunningJobs; i++ {
+		jobs = append(jobs, struct{ Kind string }{Kind: "shell"})
 	}
-	left := strings.Join(leftParts, "  ")
-	right := strings.Join(rightParts, "  ")
-	return " " + tuiPadBetween(left, right, maxInt(1, c.Props.Columns-1))
+	var onOpenJobs func()
+	if c.RunningJobs > 0 {
+		onOpenJobs = func() { c.OpenScreen("jobs") }
+	}
+	mode := c.modeLabel()
+	barColumns := c.Props.Columns - len([]rune(mode)) - 1
+	if barColumns < 20 {
+		barColumns = 20
+	}
+	totalCost := c.TotalCost
+	bar := &BottomStatusBar{Props: BottomStatusBarProps{
+		RemoteURL:          c.Props.RemoteURL,
+		IsRemoteMode:       c.IsRemoteMode,
+		Model:              c.modelStatus(),
+		Columns:            barColumns,
+		SessionStatus:      sessionStatus,
+		OnOpenJobs:         onOpenJobs,
+		RunningJobs:        jobs,
+		TotalCost:          &totalCost,
+		UnpricedRequests:   c.UnpricedRequests,
+		SessionSaveWarning: c.SessionSaveWarning,
+	}}
+	return " " + tuiStyle(mode, th.Accent, true, false, false) + bar.Render()
+}
+
+// contextReadoutLine 返回上下文用量提示行；模型未声明窗口或未测到用量时返回空串。
+func (c *TUIChat) contextReadoutLine(th theme.Theme) string {
+	model := services.Services.Model.GetState().Model
+	if model == nil || model.ContextLength == nil || *model.ContextLength <= 0 {
+		return ""
+	}
+	usage := session.GetSessionUsage()
+	measured := usage.PromptTokens
+	if measured <= 0 {
+		return ""
+	}
+	contextUsage := uiutils.ContextUsageFrom(&measured, *model.ContextLength)
+	text := i18n.T("context.usage", nil) + " " + uiutils.FormatContextUsage(contextUsage)
+	return tuiStyle(text, th.Text.Secondary, false, false, false)
 }
 
 func (c *TUIChat) inputBuffer() *TextBuffer {
@@ -772,12 +859,23 @@ func (c *TUIChat) slashPaletteMatches() []SlashCommandUIItem {
 	if !strings.HasPrefix(c.InputBuffer, "/") || strings.Contains(c.InputBuffer, " ") {
 		return nil
 	}
-	filtered := make([]SlashCommandUIItem, 0, len(c.SlashCommands))
 	query := strings.ToLower(strings.TrimPrefix(c.InputBuffer, "/"))
+	filtered := make([]SlashCommandUIItem, 0, len(c.SlashCommands))
 	for _, command := range c.SlashCommands {
 		if strings.Contains(strings.ToLower(command.Name), query) {
 			filtered = append(filtered, command)
 		}
+	}
+	if query != "" {
+		// 前缀命中的命令排在前面，其余按名字排序；空查询保留注册顺序。
+		sort.SliceStable(filtered, func(i, j int) bool {
+			iStarts := strings.HasPrefix(strings.ToLower(filtered[i].Name), query)
+			jStarts := strings.HasPrefix(strings.ToLower(filtered[j].Name), query)
+			if iStarts != jStarts {
+				return iStarts
+			}
+			return strings.ToLower(filtered[i].Name) < strings.ToLower(filtered[j].Name)
+		})
 	}
 	return filtered
 }
@@ -786,33 +884,62 @@ func (c *TUIChat) slashPaletteMatches() []SlashCommandUIItem {
 func (c *TUIChat) slashPaletteLines() []string {
 	filtered := c.slashPaletteMatches()
 	if len(filtered) == 0 {
+		if strings.HasPrefix(c.InputBuffer, "/") && !strings.Contains(c.InputBuffer, " ") {
+			return []string{tuiStyle(i18n.T("commands.noMatches", nil), tuiTheme().Text.Secondary, false, false, false)}
+		}
 		return nil
 	}
-	selected := c.SlashSelected
-	if selected > len(filtered)-1 {
-		selected = len(filtered) - 1
-	}
-	if selected < 0 {
-		selected = 0
-	}
-	first := selected - slashMaxVisibleCommands + 1
-	if first > len(filtered)-slashMaxVisibleCommands {
-		first = len(filtered) - slashMaxVisibleCommands
-	}
-	if first < 0 {
-		first = 0
-	}
+	th := tuiTheme()
+	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)
+	first := maxInt(0, minInt(selected-(slashMaxVisibleCommands-1), len(filtered)-slashMaxVisibleCommands))
 	end := minInt(len(filtered), first+slashMaxVisibleCommands)
+	maxNameLen := 0
+	for _, command := range filtered[first:end] {
+		if n := len([]rune(command.Name)); n > maxNameLen {
+			maxNameLen = n
+		}
+	}
+	nameWidth := minInt(maxNameLen+1, maxInt(10, c.Props.Columns*45/100))
 	lines := make([]string, 0, end-first+1)
 	for index := first; index < end; index++ {
+		isSelected := index == selected
 		pointer := "  "
-		if index == selected {
+		if isSelected {
 			pointer = "› "
 		}
-		lines = append(lines, pointer+"/"+filtered[index].Name+"  "+filtered[index].Description)
+		description := truncateDescription(filtered[index].Description)
+		label := lo18PadRight("/"+filtered[index].Name, nameWidth)
+		nameColor := th.Text.Primary
+		descColor := th.Text.Secondary
+		if isSelected {
+			nameColor = th.Accent
+			descColor = th.Text.Primary
+		}
+		lines = append(lines, tuiStyle(pointer, th.Accent, false, false, false)+
+			tuiStyle(label, nameColor, isSelected, false, false)+"  "+
+			tuiStyle(description, descColor, false, false, false))
 	}
-	lines = append(lines, "("+itoa(selected+1)+"/"+itoa(len(filtered))+")  ↑/↓ to navigate · Tab to complete · Esc to close")
+	hint := "(" + itoa(selected+1) + "/" + itoa(len(filtered)) + ")  ↑/↓ to navigate · Tab to complete · Esc to close"
+	lines = append(lines, tuiStyle(hint, th.Text.Secondary, false, false, false))
 	return lines
+}
+
+// slashPaletteAccept 接受当前选中的命令：execute 为 true 且已经输入前缀时直接执行，
+// 否则把命令补全到输入框。
+func (c *TUIChat) slashPaletteAccept(execute bool) {
+	filtered := c.slashPaletteMatches()
+	if len(filtered) == 0 {
+		return
+	}
+	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)
+	name := filtered[selected].Name
+	filter := strings.TrimPrefix(strings.TrimSpace(c.InputBuffer), "/")
+	if execute && filter != "" && name != "title" {
+		c.setInput("/" + name)
+		c.submitInput()
+		return
+	}
+	c.setInput("/" + name + " ")
 }
 
 func (c *TUIChat) transcriptCapacity() int {
@@ -847,6 +974,10 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.navModel.HandleKey(input, key)
 		return
 	}
+	if c.historySearchActive {
+		c.handleHistorySearchKey(input, key)
+		return
+	}
 	if c.hasComposerSelection() {
 		if key.Escape {
 			c.composerSelection = nil
@@ -875,6 +1006,43 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.Voice.Toggle()
 		return
 	}
+	if key.Ctrl && input == "f" && !key.Meta {
+		c.historySearchStart()
+		return
+	}
+	if key.Ctrl && input == "p" && !key.Meta {
+		c.OpenScreen("palette")
+		return
+	}
+	if c.matchesCommand(keypkg.CommandClearScreen, input, key) {
+		c.clearScreen()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandExit, input, key) {
+		c.requestExit()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandShowMoreLines, input, key) || c.matchesCommand(keypkg.CommandExpandPaste, input, key) {
+		ToggleReasoningExpanded()
+		ToggleToolOutputExpanded()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandShowFullTodos, input, key) {
+		ToggleTodoExpanded()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandToggleBackgroundShell, input, key) {
+		coreutils.BackgroundSignal.SignalBackground()
+		return
+	}
+	if key.Ctrl && input == "x" && !key.Meta {
+		c.dropQueuedMessage()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandReverseSearch, input, key) {
+		c.restoreQueuedMessage()
+		return
+	}
 	if key.ShiftTab {
 		c.cycleMode()
 		return
@@ -883,6 +1051,10 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.Tab {
+		if len(c.slashPaletteMatches()) > 0 {
+			c.slashPaletteAccept(false)
+			return
+		}
 		c.completeSlashCommand()
 		return
 	}
@@ -904,35 +1076,53 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if key.Return {
-		if key.Shift || key.Meta {
+		if key.Shift || key.Meta || c.matchesCommand(keypkg.CommandNewline, input, key) {
 			c.inputBuffer().InsertText("\n")
 			c.syncInput()
+			return
+		}
+		if len(c.slashPaletteMatches()) > 0 {
+			// 只有一个 "/" 时属于没有命令的输入，留在框里等用户继续输入。
+			if strings.TrimSpace(c.InputBuffer) == "/" {
+				return
+			}
+			c.slashPaletteAccept(true)
 			return
 		}
 		c.submitInput()
 		return
 	}
-	if key.LeftArrow {
+	if c.matchesCommand(keypkg.CommandMoveLeft, input, key) {
 		c.inputBuffer().MoveLeft()
 		return
 	}
-	if key.RightArrow {
+	if c.matchesCommand(keypkg.CommandMoveRight, input, key) {
 		c.inputBuffer().MoveRight()
 		return
 	}
-	if key.Home {
+	if c.matchesCommand(keypkg.CommandMoveWordLeft, input, key) {
+		c.inputBuffer().MoveWordLeft()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandMoveWordRight, input, key) {
+		c.inputBuffer().MoveWordRight()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandHome, input, key) {
 		c.inputBuffer().MoveToStart()
 		return
 	}
-	if key.End {
+	if c.matchesCommand(keypkg.CommandEnd, input, key) {
 		c.inputBuffer().MoveToEnd()
 		return
 	}
 	multiline := strings.Contains(c.InputBuffer, "\n")
 	if key.UpArrow {
-		if len(c.slashPaletteLines()) > 0 {
+		if matches := c.slashPaletteMatches(); len(matches) > 0 {
 			if c.SlashSelected > 0 {
 				c.SlashSelected--
+			} else {
+				c.SlashSelected = len(matches) - 1
 			}
 			return
 		}
@@ -947,6 +1137,8 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		if matches := c.slashPaletteMatches(); len(matches) > 0 {
 			if c.SlashSelected < len(matches)-1 {
 				c.SlashSelected++
+			} else {
+				c.SlashSelected = 0
 			}
 			return
 		}
@@ -959,23 +1151,35 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		}
 		return
 	}
-	if key.Backspace {
+	if c.matchesCommand(keypkg.CommandDeleteWordBackward, input, key) {
+		c.inputBuffer().DeleteWordBackward()
+		c.syncInput()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandDeleteWordForward, input, key) {
+		c.inputBuffer().DeleteWordForward()
+		c.syncInput()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandDeleteCharLeft, input, key) {
 		c.inputBuffer().DeleteBackward()
 		c.syncInput()
 		return
 	}
-	if key.Delete {
+	if c.matchesCommand(keypkg.CommandDeleteCharRight, input, key) {
 		c.inputBuffer().DeleteForward()
 		c.syncInput()
 		return
 	}
-	if key.Ctrl && input == "u" {
+	if c.matchesCommand(keypkg.CommandKillLineLeft, input, key) {
 		c.ClearInput()
 		return
 	}
-	if key.Ctrl && input == "o" {
-		ToggleReasoningExpanded()
-		ToggleToolOutputExpanded()
+	if c.matchesCommand(keypkg.CommandKillLineRight, input, key) {
+		c.deleteToLineEnd()
+		return
+	}
+	if c.matchesCommand(keypkg.CommandPasteClipboard, input, key) {
 		return
 	}
 	if !key.Ctrl && !key.Meta && input != "" {
@@ -1240,6 +1444,10 @@ func (c *TUIChat) ClickRow(row int) {
 	if key == "" {
 		return
 	}
+	if key == "jobs" {
+		c.OpenScreen("jobs")
+		return
+	}
 	if strings.HasPrefix(key, "reasoning:") {
 		base := strings.TrimPrefix(key, "reasoning:")
 		c.ExpandedReasoning[base] = !c.reasoningExpanded(base, base == "streaming")
@@ -1311,8 +1519,12 @@ func (c *TUIChat) View() string {
 		addLine(line, "")
 	}
 	composerTop := len(lines)
-	for _, line := range composer {
-		addLine(line, "")
+	for index, line := range composer {
+		clickKey := ""
+		if index == len(composer)-1 && c.RunningJobs > 0 {
+			clickKey = "jobs"
+		}
+		addLine(line, clickKey)
 	}
 	c.composerInputTopRow = composerTop + c.composerInputOffset
 	c.lastRowMeta = meta
@@ -1327,3 +1539,38 @@ func (c *TUIChat) InputHasFocus() bool {
 
 // ensure the compiler keeps sanitizeTerminalText shared helper referenced.
 var _ = sanitizeTerminalText
+
+// ShowDiff 记录差异内容并打开差异查看屏。
+func (c *TUIChat) ShowDiff(diffContent string) {
+	c.DiffContent = diffContent
+	c.OpenScreen("diff")
+}
+
+// chatHistoryForScreen 把历史项交给屏幕组件（消息编辑选择器）。
+func (c *TUIChat) chatHistoryForScreen() []any {
+	items := make([]any, 0, len(c.ChatHistory))
+	for _, item := range c.ChatHistory {
+		items = append(items, item)
+	}
+	return items
+}
+
+// applyMessageEdit 处理消息编辑选择器的提交结果。
+func (c *TUIChat) applyMessageEdit(messageIndex int, newContent string) {
+	if messageIndex < 0 || messageIndex >= len(c.ChatHistory) {
+		return
+	}
+	if item, ok := c.ChatHistory[messageIndex].Message.Content.(string); ok {
+		_ = item
+	}
+	c.ChatHistory[messageIndex].Message.Content = newContent
+}
+
+// slashCommandItems 把内置与已注册命令转成命令面板条目。
+func (c *TUIChat) slashCommandItems() []screens.SlashCommandItem {
+	items := make([]screens.SlashCommandItem, 0, len(c.SlashCommands))
+	for _, command := range c.SlashCommands {
+		items = append(items, screens.SlashCommandItem{Name: command.Name, Description: command.Description})
+	}
+	return items
+}

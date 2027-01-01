@@ -173,10 +173,10 @@ func ResolveThemeName(name string) string {
 			return canonical
 		}
 		if strings.Contains(canonical, "light") {
-			return "light"
+			return "tencent-light"
 		}
 		if strings.Contains(canonical, "tencent") {
-			return "dark"
+			return "tencent-dark"
 		}
 		// 本构建没有配色但可能是用户放在 home 下的主题文件；getTheme 会读取它，否则回退 dark。
 		if _, err := os.Stat(ThemeFileFor(canonical)); err == nil {

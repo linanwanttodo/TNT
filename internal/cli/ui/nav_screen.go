@@ -48,6 +48,11 @@ func (c *TUIChat) OpenScreen(id string) {
 				c.OnTreeEntry(entryID, mode)
 			}
 		},
+		Columns:     c.Props.Columns,
+		DiffContent: c.DiffContent,
+		ChatHistory: c.chatHistoryForScreen(),
+		EditMessage: func(messageIndex int, newContent string) { c.applyMessageEdit(messageIndex, newContent) },
+		Commands:    c.slashCommandItems(),
 	})
 	model, ok := view.(navScreenModel)
 	if !ok || model == nil {
@@ -113,9 +118,9 @@ func (m *usageNavModel) HandleKey(input string, key lo18Key) {
 
 func usageSessionLines() []string {
 	usage := coresession.GetSessionUsage()
-	lines := []string{}
+	rows := []string{}
 	if usage.CompletionTokens > 0 {
-		lines = append(lines, corei18n.T("cost.output", map[string]any{
+		rows = append(rows, corei18n.T("cost.output", map[string]any{
 			"tokens": uiutils.CompactTokenCount(usage.CompletionTokens),
 		}))
 	}
@@ -124,12 +129,12 @@ func usageSessionLines() []string {
 		if usage.UnpricedRequests > 0 {
 			entry += corei18n.T("cost.unpriced", map[string]any{"count": usage.UnpricedRequests})
 		}
-		lines = append(lines, entry)
+		rows = append(rows, entry)
 	}
-	if len(lines) == 0 {
+	if len(rows) == 0 {
 		return []string{corei18n.T("cost.none", nil)}
 	}
-	return lines
+	return rows
 }
 
 func newUsageNavModel(props screens.ScreenProps) navScreenModel {

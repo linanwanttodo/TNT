@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/linanwanttodo/TNT/internal/cli/ui/components"
+	"github.com/linanwanttodo/TNT/internal/cli/ui"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/protocol"
@@ -52,9 +52,9 @@ func subagentEvent(overrides map[string]any) protocol.AgentEvent {
 
 func renderHookTree(hook *SubagentTreeHook) string {
 	entries := hook.Entries()
-	converted := make([]components.SubagentTreeEntry, 0, len(entries))
+	converted := make([]ui.TreeEntry, 0, len(entries))
 	for _, entry := range entries {
-		converted = append(converted, components.SubagentTreeEntry{
+		converted = append(converted, ui.TreeEntry{
 			ID:           entry.ID,
 			AgentType:    entry.AgentType,
 			Description:  entry.Description,
@@ -68,7 +68,7 @@ func renderHookTree(hook *SubagentTreeHook) string {
 		})
 	}
 	active := true
-	lines := components.RenderSubagentTree(components.SubagentTreeProps{
+	lines := ui.RenderSubagentTree(ui.TreeViewProps{
 		Entries: converted,
 		Active:  &active,
 		Now:     func() int64 { return subagentTreeNow + 1000 },

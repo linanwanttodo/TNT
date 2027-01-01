@@ -36,4 +36,5 @@ type AssistantUnrolled struct {
 	Name    string        `json:"name,omitempty"`
 	Models  []ModelConfig `json:"models,omitempty"`
 	Version string        `json:"version,omitempty"`
+	Theme   string        `json:"theme,omitempty"`
 }

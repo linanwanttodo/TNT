@@ -41,6 +41,8 @@ type ChatBridge struct {
 	SelectSession func(sessionID string)
 	// TreeEntry 把对话移动到会话树条目（树选择器的选中动作）。
 	TreeEntry func(entryID, mode string)
+	// ShowDiff 打开差异查看屏。
+	ShowDiff func(diffContent string)
 }
 
 // ChatBridgeFactory 由 wire 包装配。
@@ -86,6 +88,8 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 		AdditionalRules:   props.AdditionalRules,
 		AdditionalPrompts: props.AdditionalPrompts,
 	})
+	chat.KeyMatchers = props.KeyMatchers
+	chat.KeyBindingConfig = props.KeyBindingConfig
 	var bridge *ChatBridge
 	if ChatBridgeFactory != nil {
 		bridge = ChatBridgeFactory(props)
@@ -94,6 +98,7 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 	if bridge != nil {
 		bridge.OpenScreen = chat.OpenScreen
 		bridge.ShowStatusMessage = chat.SetStatusMessage
+		bridge.ShowDiff = chat.ShowDiff
 	}
 	chat.OnSubmit = func(text string) {
 		if bridge != nil && bridge.Submit != nil {
@@ -224,6 +229,12 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		input, key := keyMsgToLo18(msg)
 		m.chat.HandleKey(input, key)
+		if m.chat.ConsumeExitRequest() {
+			if m.light != nil {
+				m.light.Stop()
+			}
+			return m, tea.Quit
+		}
 	case tea.MouseMsg:
 		m.handleMouse(msg)
 	case chatUpdateMsg:
@@ -232,6 +243,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(waitForUpdate(m.bridge.Updates), m.scheduleTick())
 	case chatTickMsg:
 		m.ticking = false
+		m.chat.advanceSpinner()
 		m.sync()
 		m.updateTitle()
 		return m, m.scheduleTick()
@@ -264,17 +276,26 @@ func (m *chatTUIModel) View() string {
 	return m.chat.View()
 }
 
-// keyMsgToLo18 把 Bubble Tea 按键翻译成 TUIChat 使用的 lo18Key。
+// keyMsgToLo18 把 Bubble Tea 按键翻译成 TUIChat 使用的 lo18Key：修饰键、
+// 方向键（含 Shift/Ctrl）与控制键全部保留，交给 KeyMatchers 判断命令。
 func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
-	key := lo18Key{}
+	if msg.Type == tea.KeyRunes {
+		text := string(msg.Runes)
+		return text, lo18Key{Input: text, Meta: msg.Alt, Shift: msg.Alt && false}
+	}
+	if msg.Type == tea.KeySpace {
+		return " ", lo18Key{Input: " ", Meta: msg.Alt}
+	}
+	key := lo18Key{Meta: msg.Alt}
+	if msg.Alt && msg.Type >= tea.KeyCtrlA && msg.Type <= tea.KeyCtrlZ {
+		key.Ctrl = true
+	}
 	switch msg.Type {
-	case tea.KeyRunes:
-		return string(msg.Runes), lo18Key{Input: string(msg.Runes), Meta: msg.Alt}
-	case tea.KeySpace:
-		return " ", lo18Key{Input: " "}
 	case tea.KeyEnter:
 		key.Return = true
-		key.Meta = msg.Alt
+		if msg.String() == "shift+enter" {
+			key.Shift = true
+		}
 	case tea.KeyEsc:
 		key.Escape = true
 	case tea.KeyBackspace, tea.KeyCtrlH:
@@ -289,33 +310,116 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.LeftArrow = true
 	case tea.KeyRight:
 		key.RightArrow = true
+	case tea.KeyShiftUp:
+		key.UpArrow = true
+		key.Shift = true
+	case tea.KeyShiftDown:
+		key.DownArrow = true
+		key.Shift = true
+	case tea.KeyShiftLeft:
+		key.LeftArrow = true
+		key.Shift = true
+	case tea.KeyShiftRight:
+		key.RightArrow = true
+		key.Shift = true
+	case tea.KeyCtrlLeft, tea.KeyCtrlShiftLeft:
+		key.LeftArrow = true
+		key.Ctrl = true
+		key.Shift = msg.Type == tea.KeyCtrlShiftLeft
+	case tea.KeyCtrlRight, tea.KeyCtrlShiftRight:
+		key.RightArrow = true
+		key.Ctrl = true
+		key.Shift = msg.Type == tea.KeyCtrlShiftRight
 	case tea.KeyHome:
 		key.Home = true
 	case tea.KeyEnd:
 		key.End = true
+	case tea.KeyShiftHome, tea.KeyCtrlShiftHome:
+		key.Home = true
+		key.Shift = true
+		key.Ctrl = msg.Type == tea.KeyCtrlShiftHome
+	case tea.KeyShiftEnd:
+		key.End = true
+		key.Shift = true
 	case tea.KeyTab:
 		key.Tab = true
 	case tea.KeyShiftTab:
 		key.Tab = true
 		key.ShiftTab = true
+		key.Shift = true
 	case tea.KeyPgUp:
 		key.PageUp = true
 	case tea.KeyPgDown:
 		key.PageDown = true
 	case tea.KeyCtrlEnd:
 		key.CtrlEnd = true
-	case tea.KeyCtrlO:
-		return "o", lo18Key{Input: "o", Ctrl: true}
-	case tea.KeyCtrlU:
-		return "u", lo18Key{Input: "u", Ctrl: true}
-	case tea.KeyCtrlQ:
-		return "q", lo18Key{Input: "q", Ctrl: true}
+		key.End = true
+		key.Ctrl = true
+	case tea.KeyCtrlHome:
+		key.Home = true
+		key.Ctrl = true
 	default:
+		if letter, ok := ctrlLetterFor(msg.Type); ok {
+			return letter, lo18Key{Input: letter, Ctrl: true, Meta: msg.Alt}
+		}
 		if msg.Alt {
 			return "", lo18Key{Meta: true}
 		}
 	}
 	return "", key
+}
+
+// ctrlLetterFor 把 Ctrl+字母的 KeyType 映射回小写字母。
+func ctrlLetterFor(keyType tea.KeyType) (string, bool) {
+	switch keyType {
+	case tea.KeyCtrlA:
+		return "a", true
+	case tea.KeyCtrlB:
+		return "b", true
+	case tea.KeyCtrlC:
+		return "c", true
+	case tea.KeyCtrlD:
+		return "d", true
+	case tea.KeyCtrlE:
+		return "e", true
+	case tea.KeyCtrlF:
+		return "f", true
+	case tea.KeyCtrlG:
+		return "g", true
+	case tea.KeyCtrlJ:
+		return "j", true
+	case tea.KeyCtrlK:
+		return "k", true
+	case tea.KeyCtrlL:
+		return "l", true
+	case tea.KeyCtrlN:
+		return "n", true
+	case tea.KeyCtrlO:
+		return "o", true
+	case tea.KeyCtrlP:
+		return "p", true
+	case tea.KeyCtrlQ:
+		return "q", true
+	case tea.KeyCtrlR:
+		return "r", true
+	case tea.KeyCtrlS:
+		return "s", true
+	case tea.KeyCtrlT:
+		return "t", true
+	case tea.KeyCtrlU:
+		return "u", true
+	case tea.KeyCtrlV:
+		return "v", true
+	case tea.KeyCtrlW:
+		return "w", true
+	case tea.KeyCtrlX:
+		return "x", true
+	case tea.KeyCtrlY:
+		return "y", true
+	case tea.KeyCtrlZ:
+		return "z", true
+	}
+	return "", false
 }
 
 // selectorModel 把 SessionSelector 包进一个终止于选中的 Bubble Tea 模型。

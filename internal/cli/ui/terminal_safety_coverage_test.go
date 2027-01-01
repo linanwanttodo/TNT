@@ -24,17 +24,17 @@ var externalTextFields = []string{
 
 // 把外部文本交给负责 sanitize 的组件/渲染器，并列出它必须调用的名字。
 var terminalSafetyDelegates = map[string]string{
-	"diff_viewer.go":               "RenderColoredDiff",
-	"components/theme_selector.go": "RenderToolDiffView",
+	"diff_viewer.go":         "RenderColoredDiff",
+	"comp_theme_selector.go": "RenderToolDiffView",
 }
 
 // 扫描规则之外额外 hardened 的组件，以及今天让它们安全的原因。
 var terminalSafetyHardened = map[string]string{
-	"components/action_status.go":     "every call site passes t()",
-	"components/checklist_display.go": "todo lines come from the model",
-	"components/goal_indicator.go":    "the goal is model or user authored",
-	"components/queued_messages.go":   "queued prompts are typed text",
-	"components/quiz_prompt.go":       "the question and options come from the model",
+	"comp_action_status.go":     "every call site passes t()",
+	"comp_checklist_display.go": "todo lines come from the model",
+	"comp_goal_indicator.go":    "the goal is model or user authored",
+	"comp_queued_messages.go":   "queued prompts are typed text",
+	"comp_quiz_prompt.go":       "the question and options come from the model",
 }
 
 var terminalSafetySanitizers = []string{
@@ -69,7 +69,7 @@ func uiGoSources(t *testing.T) map[string]string {
 		if rel == "tui_chat.go" {
 			return nil
 		}
-		if strings.HasPrefix(rel, "components/") || !strings.Contains(rel, "/") {
+		if !strings.Contains(rel, "/") {
 			if strings.HasPrefix(rel, "selection/") || strings.HasPrefix(rel, "theme/") {
 				return nil
 			}

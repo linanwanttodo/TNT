@@ -100,7 +100,7 @@ func TestShellModeDocAgreesWithImplementation(t *testing.T) {
 	t.Run("tool-call lifecycle", func(t *testing.T) {
 		// TS 读 useChat.shellMode.ts 的 Bash 工具生命周期；Go 版对应 hook 属后续批次，
 		// 这里只确认组件层的状态词仍在，避免断言一个不存在的文件。
-		toolGroup := readShellModeSource(t, "components", "tool_group_display.go")
+		toolGroup := readShellModeSource(t, ".", "comp_tool_group_display.go")
 		for _, needle := range []string{`"calling"`, `"done"`, `"errored"`} {
 			if !strings.Contains(toolGroup, needle) {
 				t.Fatalf("tool_group_display.go lacks %s", needle)

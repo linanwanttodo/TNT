@@ -111,9 +111,10 @@ type Theme struct {
 // BuiltInThemeName 是内置主题名。
 type BuiltInThemeName string
 
-// ThemeNames 是六个内置主题名（与 TS 的 ThemeSelector 选项一致）。
+// ThemeNames 是九个内置主题名。
 var ThemeNames = []string{
 	"dark", "light", "dark-colorblind", "light-colorblind", "dark-ansi", "light-ansi",
+	"tencent-dark", "tencent-light", "claude",
 }
 
 // Themes 把内置主题名映射到配色（对应 getTheme）。
@@ -124,16 +125,16 @@ var Themes = map[string]Theme{
 	"light-colorblind": LightColorblindTheme,
 	"dark-ansi":        DarkAnsiTheme,
 	"light-ansi":       LightAnsiTheme,
+	"tencent-dark":     TencentDarkTheme,
+	"tencent-light":    TencentLightTheme,
+	"claude":           ClaudeTheme,
 }
 
-// themeAliases 把旧 TNT 主题名映射到六套内置主题之一。
+// themeAliases 把旧 TNT 主题名映射到内置主题名。
 var themeAliases = map[string]string{
 	"light-daltonized": "light-colorblind",
 	"dark-daltonized":  "dark-colorblind",
 	"colorblind":       "dark-colorblind",
-	"tencent-light":    "light",
-	"tencent-dark":     "dark",
-	"claude":           "dark",
 }
 
 // CanonicalThemeName 把旧别名规范化为六套内置名字；其他名字原样返回（小写去空格）。
@@ -169,26 +170,18 @@ func GetTheme(name string) Theme {
 	if name == "" {
 		return DarkTheme
 	}
-	lowered := strings.ToLower(strings.TrimSpace(name))
-	switch lowered {
-	case "tencent-dark":
-		return TencentDarkTheme
-	case "tencent-light":
-		return TencentLightTheme
-	case "claude":
-		return ClaudeTheme
-	}
-	normalized := CanonicalThemeName(lowered)
+	normalized := CanonicalThemeName(name)
 	if t, ok := Themes[normalized]; ok {
 		return t
 	}
 	if fromFile, ok := externalTheme(normalized); ok {
 		return fromFile
 	}
-	if resolved := ResolveThemeName(normalized); resolved != normalized {
-		if t, ok := Themes[resolved]; ok {
-			return t
-		}
+	if strings.Contains(normalized, "light") {
+		return LightTheme
+	}
+	if strings.Contains(normalized, "tencent") {
+		return TencentDarkTheme
 	}
 	return DarkTheme
 }

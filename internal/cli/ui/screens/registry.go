@@ -49,6 +49,22 @@ type ScreenProps struct {
 	OpenScreen      func(id string)
 	SelectSession   func(sessionID string)
 	SelectTreeEntry func(entryID, mode string)
+	// Columns 是当前终端列宽，供屏幕组件按宽度排版。
+	Columns int
+	// DiffContent 是差异查看器的内容。
+	DiffContent string
+	// ChatHistory 是消息编辑选择器的历史来源。
+	ChatHistory []any
+	// EditMessage 应用消息编辑结果。
+	EditMessage func(messageIndex int, newContent string)
+	// Commands 是命令面板的候选命令。
+	Commands []SlashCommandItem
+}
+
+// SlashCommandItem 是命令面板需要的最小命令字段。
+type SlashCommandItem struct {
+	Name        string
+	Description string
 }
 
 // ScreenDefinition 是表里一条屏幕定义。

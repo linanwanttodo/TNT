@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
+	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -22,38 +23,87 @@ import (
 
 var tuiReminderBlockRe = regexp.MustCompile(`(?s)<system-reminder>.*?</system-reminder>\s*`)
 
-// tuiTheme 读取当前主题：TNT_THEME 优先，其次用户设置的 theme，默认深色。
-// 每帧渲染会调用多次，结果按 env 与设置写入版本缓存，避免每帧读盘并解析设置文件。
+// tuiTheme 读取当前主题：实时预览 > TNT_THEME > 持久化的设置 > config.yaml 的 theme，
+// 都未设置时按终端深浅探测走 auto。每帧渲染会调用多次，按输入版本缓存结果。
 var (
-	tuiThemeMu      sync.Mutex
-	tuiThemeCached  theme.Theme
-	tuiThemeEnv     string
-	tuiThemeVersion uint64
-	tuiThemeReady   bool
+	tuiThemeMu       sync.Mutex
+	tuiThemeCached   theme.Theme
+	tuiThemeKey      tuiThemeCacheKey
+	tuiThemeReady    bool
+	tuiThemePreview  string
+	tuiThemePreviewM sync.Mutex
 )
 
-func tuiTheme() theme.Theme {
-	env := strings.TrimSpace(os.Getenv("TNT_THEME"))
-	version := settings.Revision()
-	tuiThemeMu.Lock()
-	defer tuiThemeMu.Unlock()
-	if tuiThemeReady && tuiThemeEnv == env && tuiThemeVersion == version {
-		return tuiThemeCached
+type tuiThemeCacheKey struct {
+	env        string
+	preview    string
+	version    uint64
+	config     string
+	detected   bool
+	detectedOK bool
+}
+
+// SetThemePreview 设置主题选择器的实时预览主题名；空串表示清除预览。
+func SetThemePreview(name string) {
+	tuiThemePreviewM.Lock()
+	tuiThemePreview = name
+	tuiThemePreviewM.Unlock()
+}
+
+func tuiThemePreviewValue() string {
+	tuiThemePreviewM.Lock()
+	defer tuiThemePreviewM.Unlock()
+	return tuiThemePreview
+}
+
+func tuiThemeConfigured() string {
+	name := strings.TrimSpace(os.Getenv("TNT_THEME"))
+	if name == "" {
+		name = strings.TrimSpace(ReadPersistedTheme())
 	}
-	name := env
-	if name == "" || strings.EqualFold(name, "auto") {
-		if saved, ok := settings.ReadSettingsString("theme", "", ""); ok {
-			name = strings.TrimSpace(saved)
+	if name == "" {
+		if state := services.Services.Config.GetState(); state.Config != nil {
+			name = strings.TrimSpace(state.Config.Theme)
 		}
 	}
-	if strings.EqualFold(name, "auto") {
-		name = ""
+	return name
+}
+
+func tuiTheme() theme.Theme {
+	preview := tuiThemePreviewValue()
+	detected, detectedOK := theme.DetectedTerminalIsDark()
+	configured := tuiThemeConfigured()
+	key := tuiThemeCacheKey{
+		env:        configured,
+		preview:    preview,
+		version:    settings.Revision(),
+		config:     configured,
+		detected:   detected,
+		detectedOK: detectedOK,
 	}
-	tuiThemeCached = theme.GetTheme(name)
-	tuiThemeEnv = env
-	tuiThemeVersion = version
+	tuiThemeMu.Lock()
+	defer tuiThemeMu.Unlock()
+	if tuiThemeReady && tuiThemeKey == key {
+		return tuiThemeCached
+	}
+	active := preview
+	if active == "" {
+		active = configured
+	}
+	choice := theme.NormalizeThemeChoice(active)
+	if choice == "auto" {
+		choice = theme.ResolveThemeName("auto")
+	}
+	tuiThemeCached = theme.GetTheme(choice)
+	tuiThemeKey = key
 	tuiThemeReady = true
 	return tuiThemeCached
+}
+
+// markdownSyntaxTheme 把主题里的语法配色转成 Markdown 渲染器使用的结构。
+func markdownSyntaxTheme(th theme.Theme) *MarkdownSyntaxTheme {
+	syntax := SyntaxHighlighterTheme(th.Syntax)
+	return &syntax
 }
 
 // tuiStripReminders 去掉 harness 注入的 <system-reminder> 块；这些内容只属于模型上下文。

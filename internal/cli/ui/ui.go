@@ -16,11 +16,14 @@ import (
 	"os"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/muesli/cancelreader"
+	"golang.org/x/term"
 
 	"github.com/linanwanttodo/TNT/internal/cli"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/key"
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/commands"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -97,18 +100,49 @@ var (
 	initializeWithOnboardingFn = startup.InitializeWithOnboarding
 	initializeServicesFn       = services.InitializeServices
 	// probeTerminalIsDarkFn 探测终端深浅色（theme/terminalAppearance 落盘后接入）。
-	probeTerminalIsDarkFn        = func(stdin *os.File, stdout io.Writer) bool { return false }
-	detectedTerminalIsDarkFn     = func() (bool, bool) { return false, false }
-	setDetectedTerminalIsDarkFn  = func(bool) {}
-	detectCapabilitiesFn         = func() error { return nil }
-	areAmbiguousCharactersWideFn = func() bool { return false }
+	probeTerminalIsDarkFn = func(stdin *os.File, stdout io.Writer) bool {
+		if stdin == nil {
+			stdin = os.Stdin
+		}
+		isTTY := term.IsTerminal(int(stdin.Fd()))
+		reader := io.Reader(stdin)
+		if cancelable, err := cancelreader.NewReader(stdin); err == nil {
+			defer cancelable.Cancel()
+			reader = cancelable
+		}
+		var restore func()
+		return theme.ProbeTerminalIsDark(theme.ProbeStreams{
+			Stdin:  reader,
+			Stdout: stdout,
+			IsTTY:  isTTY,
+			SetRawMode: func(mode bool) error {
+				if mode {
+					state, err := term.MakeRaw(int(stdin.Fd()))
+					if err != nil {
+						return err
+					}
+					restore = func() { _ = term.Restore(int(stdin.Fd()), state) }
+					return nil
+				}
+				if restore != nil {
+					restore()
+					restore = nil
+				}
+				return nil
+			},
+		}, 250)
+	}
+	detectedTerminalIsDarkFn     = theme.DetectedTerminalIsDark
+	setDetectedTerminalIsDarkFn  = func(value bool) { theme.SetDetectedTerminalIsDark(&value) }
+	detectCapabilitiesFn         = func() error { return uiutils.TerminalCapabilityManager.DetectCapabilities() }
+	areAmbiguousCharactersWideFn = func() bool { return uiutils.TerminalCapabilityManager.AreAmbiguousCharactersWide() }
 	setAmbiguousCharactersWideFn = func(bool) {}
 	alternateScreenEnabledFn     = func() bool { return uiutils.AlternateScreenEnabled() }
 	enterAlternateScreenFn       = uiutils.EnterAlternateScreen
 	leaveAlternateScreenFn       = uiutils.LeaveAlternateScreen
-	shouldDisableLineWrappingFn  = func(alternateScreen, ambiguousWide bool) bool { return alternateScreen || ambiguousWide }
-	disableLineWrappingFn        = func() {}
-	enableLineWrappingFn         = func() {}
+	shouldDisableLineWrappingFn  = uiutils.ShouldDisableLineWrapping
+	disableLineWrappingFn        = uiutils.DisableLineWrapping
+	enableLineWrappingFn         = uiutils.EnableLineWrapping
 	// renderGuardedTUIFn 渲染根组件：启动 Bubble Tea 程序并阻塞到退出。
 	renderGuardedTUIFn = func(node any, options TUIRenderOptions) (*TUIView, error) {
 		props, _ := node.(TUIRootProps)
@@ -214,6 +248,7 @@ func StartTUIChat(options StartTUIChatOptions) (*TUIView, error) {
 	if err := detectCapabilitiesFn(); err != nil {
 		return nil, err
 	}
+	uiutils.TerminalCapabilityManager.EnableSupportedModes()
 	setAmbiguousCharactersWideFn(areAmbiguousCharactersWideFn())
 
 	// Auto-wrap stays off while the alternate buffer is active and on terminals
@@ -265,6 +300,7 @@ func StartTUIChat(options StartTUIChatOptions) (*TUIView, error) {
 		if view != nil && view.Unmount != nil {
 			view.Unmount()
 		}
+		uiutils.CleanupTerminalOnExit()
 		leaveAlternateScreenFn()
 		if lineWrappingDisabled {
 			enableLineWrappingFn()

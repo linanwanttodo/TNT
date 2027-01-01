@@ -135,13 +135,24 @@ func (s *SlashCommandUI) View() string {
 	if s.Props.LevelLabel != "" {
 		lines = append(lines, "-- "+s.Props.LevelLabel+" --")
 	}
+	th := tuiTheme()
 	for index, command := range visible {
 		isSelected := windowStart+index == s.Props.SelectedIndex
 		label := "/" + command.Name
 		description := truncateDescription(command.Description)
-		_ = isSelected
-		lines = append(lines, "  "+lo18PadRight(label, nameWidth)+"  "+description)
+		pointer := "  "
+		nameColor := th.Text.Primary
+		descColor := th.Text.Secondary
+		if isSelected {
+			pointer = "› "
+			nameColor = th.Accent
+			descColor = th.Text.Primary
+		}
+		line := tuiStyle(pointer, th.Accent, false, false, false) +
+			tuiStyle(lo18PadRight(label, nameWidth), nameColor, isSelected, false, false) +
+			"  " + tuiStyle(description, descColor, false, false, false)
+		lines = append(lines, line)
 	}
-	lines = append(lines, "", "("+itoa(s.Props.SelectedIndex+1)+"/"+itoa(len(filtered))+")")
+	lines = append(lines, "", tuiStyle("("+itoa(minInt(s.Props.SelectedIndex+1, len(filtered)))+"/"+itoa(len(filtered))+")", th.Text.Secondary, false, false, false))
 	return strings.Join(lines, "\n")
 }
