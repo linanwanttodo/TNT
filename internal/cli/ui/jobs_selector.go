@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -89,11 +89,10 @@ func (m *JobsSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refresh()
 		return m, tea.Tick(time.Second, func(time.Time) tea.Msg { return jobsSelectorTickMsg{} })
 	}
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if m.viewMode == "detail" {
 		if key.escape || key.input == "b" {
 			m.viewMode = "list"
@@ -174,7 +173,9 @@ func jobsFormatDuration(job coreservices.BackgroundJob, now time.Time) string {
 }
 
 // View 渲染列表或详情。
-func (m *JobsSelectorModel) View() string {
+func (m *JobsSelectorModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *JobsSelectorModel) render() string {
 	theme := uiDefaultTheme
 	if len(m.jobs) == 0 {
 		return strings.Join([]string{

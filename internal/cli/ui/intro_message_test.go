@@ -8,11 +8,14 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
+
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
 
 func tnt250IntroCenterOf(line string) float64 {
+	line = ansi.Strip(line)
 	text := strings.TrimSpace(line)
 	idx := strings.Index(line, text)
 	if idx < 0 {
@@ -94,8 +97,8 @@ func TestTNT250IntroMessage(t *testing.T) {
 			t.Fatalf("logo center = %.1f, want 30±1", tnt250IntroCenterOf(logo))
 		}
 		for _, line := range lines {
-			if len([]rune(strings.TrimRight(line, " "))) > 60 {
-				t.Fatalf("line exceeds 60 columns (%d): %q", len([]rune(line)), line)
+			if w := ansi.StringWidth(strings.TrimRight(line, " ")); w > 60 {
+				t.Fatalf("line exceeds 60 columns (%d): %q", w, line)
 			}
 		}
 	})
@@ -109,8 +112,8 @@ func TestTNT250IntroMessage(t *testing.T) {
 			t.Fatalf("frame should not contain wide logo:\n%s", frame)
 		}
 		for _, line := range strings.Split(frame, "\n") {
-			if len([]rune(strings.TrimRight(line, " "))) > 24 {
-				t.Fatalf("line exceeds 24 columns (%d): %q", len([]rune(line)), line)
+			if w := ansi.StringWidth(strings.TrimRight(line, " ")); w > 24 {
+				t.Fatalf("line exceeds 24 columns (%d): %q", w, line)
 			}
 		}
 	})

@@ -6,7 +6,7 @@ package ui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
@@ -19,7 +19,7 @@ func TestTNT250MCPSelectorMarketplace(t *testing.T) {
 		Connections:       []coreservices.MCPConnectionInfo{},
 	})
 	// 没有服务器时，返回之前唯一的菜单项是“浏览 MCP 服务器”。
-	model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if opened != 1 {
 		t.Fatalf("onOpenMarketplace calls = %d, want 1", opened)
 	}

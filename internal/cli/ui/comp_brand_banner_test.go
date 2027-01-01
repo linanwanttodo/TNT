@@ -8,9 +8,12 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func brandTestCenterOf(line string) float64 {
+	line = ansi.Strip(line)
 	text := strings.TrimSpace(line)
 	idx := strings.Index(line, text)
 	if idx < 0 {
@@ -90,7 +93,7 @@ func TestBrandBannerRightLinesShareLeftEdge(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
 	frame := RenderBrandBanner(BrandBannerProps{Version: "0.0.1", Columns: 100, Model: model})
-	lines := strings.Split(frame, "\n")
+	lines := strings.Split(ansi.Strip(frame), "\n")
 	leftEdge := func(needle string) int {
 		for _, line := range lines {
 			idx := strings.Index(line, needle)

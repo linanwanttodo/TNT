@@ -36,7 +36,7 @@ func tnt250EditView(history []core.ChatHistoryItem) string {
 		OnEdit:      func(int, string) {},
 		OnExit:      func() {},
 	})
-	return model.View()
+	return model.View().Content
 }
 
 func TestTNT250EditMessageSelector(t *testing.T) {

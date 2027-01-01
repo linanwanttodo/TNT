@@ -20,6 +20,8 @@ const pluginsMaxVisibleRows = 10
 // PluginsBrowserProps 是插件浏览器的属性。
 type PluginsBrowserProps struct {
 	OnCancel func()
+	// Columns 是终端列宽，全屏边框按它铺满。
+	Columns int
 }
 
 // PluginsBrowser 是插件浏览器状态。
@@ -341,6 +343,13 @@ func (b *PluginsBrowser) HandleKey(input string, key lo18Key) {
 	b.detail = detail
 }
 
+func (b *PluginsBrowser) frameColumns() int {
+	if b.Props.Columns > 0 {
+		return b.Props.Columns
+	}
+	return CurrentTerminalSize().Columns
+}
+
 // View 渲染插件浏览器。
 func (b *PluginsBrowser) View() string {
 	snapshot := b.snapshot()
@@ -359,7 +368,7 @@ func (b *PluginsBrowser) View() string {
 			Error:     errorMessage,
 			Status:    b.actions.Status,
 		}}
-		return view.View()
+		return strings.Join(RenderScreenFrame(strings.Split(view.View(), "\n"), nil, b.frameColumns()), "\n")
 	}
 	errorRows := b.errorRows(snapshot)
 	rows := b.allRows(snapshot)
@@ -413,7 +422,7 @@ func (b *PluginsBrowser) View() string {
 		}
 		prefix := "  "
 		if isSelected {
-			prefix = "› "
+			prefix = "> "
 		}
 		line := prefix + mark + " " + lo18PadRight(row.Name, 24)
 		detailParts := make([]string, 0, 4)
@@ -450,5 +459,5 @@ func (b *PluginsBrowser) View() string {
 	if b.actions.Status != nil {
 		lines = append(lines, b.actions.Status.Message)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(RenderScreenFrame(lines, nil, b.frameColumns()), "\n")
 }

@@ -7,7 +7,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -62,11 +62,10 @@ func (m *FileSearchUIModel) Init() tea.Cmd { return nil }
 
 // Update 处理 Ctrl+R 刷新索引。
 func (m *FileSearchUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.ctrl && key.input == "r" {
 		if service := m.fileIndexService(); service != nil {
 			service.RefreshIndex(true)
@@ -97,7 +96,9 @@ func uiHighlightedName(displayName string, positions []int) string {
 }
 
 // View 渲染错误、空状态或文件列表。
-func (m *FileSearchUIModel) View() string {
+func (m *FileSearchUIModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *FileSearchUIModel) render() string {
 	if m.serviceState.Error != nil {
 		if *m.serviceState.Error == "directory-too-large" {
 			return uiStyle(i18n.T("files.refreshHint", nil), "gray", "", false, false, false, false, true)

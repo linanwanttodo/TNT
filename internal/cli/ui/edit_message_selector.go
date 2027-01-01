@@ -7,7 +7,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -84,11 +84,10 @@ func (m *EditMessageSelectorModel) Init() tea.Cmd { return nil }
 
 // Update 处理导航与编辑两种输入模式。
 func (m *EditMessageSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if m.isEditing {
 		m.handleEditModeInput(key)
 	} else {
@@ -202,7 +201,9 @@ func uiFirstRunes(text string, limit int) string {
 }
 
 // View 渲染导航列表或编辑框。
-func (m *EditMessageSelectorModel) View() string {
+func (m *EditMessageSelectorModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *EditMessageSelectorModel) render() string {
 	theme := uiDefaultTheme
 	if len(m.userMessages) == 0 {
 		return uiStyle(i18n.T("edit.none", nil), theme.StatusWarning, "", false, false, false, false, false) + "\n" +
@@ -271,7 +272,7 @@ func (m *EditMessageSelectorModel) View() string {
 		indicator := "  "
 		color := theme.TextPrimary
 		if isSelected {
-			indicator = "➤ "
+			indicator = "> "
 			color = theme.BorderFocus
 		}
 		firstLine := strings.Split(msg.content, "\n")[0]

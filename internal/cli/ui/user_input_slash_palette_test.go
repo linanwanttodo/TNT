@@ -41,7 +41,7 @@ func TestComposerSlashPalette(t *testing.T) {
 			t.Fatalf("frame:\n%s", frame)
 		}
 		paletteIndex := strings.Index(frame, "/back")
-		composerIndex := strings.Index(frame, "> /")
+		composerIndex := strings.LastIndex(frame, "> /")
 		if paletteIndex < 0 || composerIndex < 0 || composerIndex < paletteIndex {
 			t.Fatalf("palette/composer order wrong:\n%s", frame)
 		}

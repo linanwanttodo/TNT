@@ -186,7 +186,7 @@ func (s *SlashCommandUI) View() string {
 		nameColor := th.Text.Primary
 		descColor := th.Text.Secondary
 		if isSelected {
-			pointer = "› "
+			pointer = "> "
 			nameColor = th.Accent
 			descColor = th.Text.Primary
 		}

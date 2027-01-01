@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func tnt250PaletteMockCommands() []PaletteCommand {
@@ -18,10 +18,10 @@ func tnt250PaletteMockCommands() []PaletteCommand {
 	}
 }
 
-func tnt250PaletteKey(key tea.KeyMsg) tea.KeyMsg { return key }
+func tnt250PaletteKey(key tea.KeyPressMsg) tea.KeyPressMsg { return key }
 
 func tnt250PaletteType(m *CommandPaletteModel, text string) {
-	m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
+	m.Update(tea.KeyPressMsg{Text: text})
 }
 
 func TestTNT250CommandPalette(t *testing.T) {
@@ -32,12 +32,12 @@ func TestTNT250CommandPalette(t *testing.T) {
 			OnRun:        func(string) { runCalls++ },
 			OnCancel:     func() { cancelCalls++ },
 		})
-		frame := model.View()
+		frame := model.View().Content
 		if !strings.Contains(frame, "theme") || !strings.Contains(frame, "model") {
 			t.Fatalf("frame missing commands:\n%s", frame)
 		}
 		tnt250PaletteType(model, "them")
-		frame = model.View()
+		frame = model.View().Content
 		if !strings.Contains(frame, "theme") || strings.Contains(frame, "choose the model") {
 			t.Fatalf("filter frame:\n%s", frame)
 		}
@@ -51,11 +51,11 @@ func TestTNT250CommandPalette(t *testing.T) {
 			OnCancel:     func() {},
 		})
 		tnt250PaletteType(model, "mo")
-		frame := model.View()
+		frame := model.View().Content
 		if !strings.Contains(frame, "choose the model") || strings.Contains(frame, "pick the UI theme") {
 			t.Fatalf("filter frame:\n%s", frame)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if len(ran) != 1 || ran[0] != "/model" {
 			t.Fatalf("ran = %v, want [/model]", ran)
 		}
@@ -69,16 +69,16 @@ func TestTNT250CommandPalette(t *testing.T) {
 			OnRun:        func(command string) { ran = append(ran, command) },
 			OnCancel:     func() { cancelCalls++ },
 		})
-		before := model.View()
-		model.Update(tea.KeyMsg{Type: tea.KeyDown})
-		if model.View() == before {
+		before := model.View().Content
+		model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		if model.View().Content == before {
 			t.Fatal("frame did not change after arrow down")
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if len(ran) != 1 || ran[0] != "/model" {
 			t.Fatalf("ran = %v, want [/model]", ran)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if cancelCalls != 1 {
 			t.Fatalf("cancelCalls = %d, want 1", cancelCalls)
 		}
@@ -91,8 +91,8 @@ func TestTNT250CommandPalette(t *testing.T) {
 			OnCancel:     func() {},
 		})
 		tnt250PaletteType(model, "zzzz")
-		if !strings.Contains(model.View(), "No command matches") {
-			t.Fatalf("frame:\n%s", model.View())
+		if !strings.Contains(model.View().Content, "No command matches") {
+			t.Fatalf("frame:\n%s", model.View().Content)
 		}
 	})
 

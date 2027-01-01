@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -54,11 +54,11 @@ func newScreenHarness(t *testing.T, completeErr error) *screenHarness {
 }
 
 func (h *screenHarness) typeText(text string) {
-	h.screen.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(text)})
+	h.screen.Update(tea.KeyPressMsg{Text: text})
 }
 
-func (h *screenHarness) press(keyType tea.KeyType) tea.Cmd {
-	_, cmd := h.screen.Update(tea.KeyMsg{Type: keyType})
+func (h *screenHarness) press(msg tea.KeyPressMsg) tea.Cmd {
+	_, cmd := h.screen.Update(msg)
 	return cmd
 }
 
@@ -74,7 +74,7 @@ func (h *screenHarness) key(cmd tea.Cmd) {
 }
 
 func (h *screenHarness) frame() string {
-	return h.screen.View()
+	return h.screen.View().Content
 }
 
 func (h *screenHarness) expectContains(fragment string) string {
@@ -92,14 +92,14 @@ func TestProviderSetupScreen(t *testing.T) {
 
 		h.typeText("6")
 		h.expectContains("❯ 6)")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
 		// 预设协议预填默认 URL，读者可直接回车接受或输入替换。
 		h.expectContains("http://localhost:11434/v1/")
 
-		h.press(tea.KeyCtrlU)
+		h.press(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 		h.typeText("http://127.0.0.1:8080/v1")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key")
 
 		h.typeText("sk-local-key")
@@ -107,11 +107,11 @@ func TestProviderSetupScreen(t *testing.T) {
 		if strings.Contains(h.frame(), "sk-local-key") {
 			t.Fatal("plaintext API key leaked into the frame")
 		}
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Model name")
 
 		h.typeText("qwen2.5-coder")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		if h.onCompleteCalls != 1 {
 			t.Fatalf("onComplete called %d times, want 1", h.onCompleteCalls)
@@ -130,17 +130,17 @@ func TestProviderSetupScreen(t *testing.T) {
 
 	t.Run("requires an explicit protocol choice", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Choose a protocol before continuing")
 	})
 
 	t.Run("selects a protocol with the arrow keys", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
-		h.press(tea.KeyDown)
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 		h.expectContains("❯ 1)")
-		h.press(tea.KeyDown)
+		h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 		h.expectContains("❯ 2)")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		frame := h.expectContains("Base URL")
 		if strings.Contains(frame, "Choose a protocol before continuing") {
 			t.Fatal("arrow-selected protocol was not accepted")
@@ -152,11 +152,11 @@ func TestProviderSetupScreen(t *testing.T) {
 
 		h.typeText("2")
 		h.expectContains("❯ 2)")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key is required")
 		if h.onCompleteCalls != 0 {
 			t.Fatal("onComplete should not be called yet")
@@ -164,9 +164,9 @@ func TestProviderSetupScreen(t *testing.T) {
 
 		h.typeText("sk-test")
 		h.expectContains(strings.Repeat("*", len("sk-test")))
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Model name")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		if h.onCompleteCalls != 1 {
 			t.Fatalf("onComplete called %d times, want 1", h.onCompleteCalls)
@@ -179,7 +179,7 @@ func TestProviderSetupScreen(t *testing.T) {
 
 	t.Run("cancels on Escape", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
-		h.press(tea.KeyEsc)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if h.onCancelCalls != 1 || h.onCompleteCalls != 0 {
 			t.Fatalf("cancel calls %d complete calls %d", h.onCancelCalls, h.onCompleteCalls)
 		}
@@ -188,12 +188,12 @@ func TestProviderSetupScreen(t *testing.T) {
 	t.Run("cancels on Escape from the API-key step", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
 		h.typeText("2")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key")
 
-		h.press(tea.KeyEsc)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if h.onCancelCalls != 1 || h.onCompleteCalls != 0 {
 			t.Fatalf("cancel calls %d complete calls %d", h.onCancelCalls, h.onCompleteCalls)
 		}
@@ -202,12 +202,12 @@ func TestProviderSetupScreen(t *testing.T) {
 	t.Run("takes typed text and Enter delivered in one read", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
 		h.typeText("2")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
 
 		// Bubble Tea 会把 "文本 + Enter" 拆成按键事件；先文本再回车等价于同一次读入。
 		h.typeText("http://127.0.0.1:9000/v1")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key")
 	})
 
@@ -215,15 +215,15 @@ func TestProviderSetupScreen(t *testing.T) {
 		h := newScreenHarness(t, errProviderRejected)
 
 		h.typeText("6")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("API key")
 		h.typeText("sk-test")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Model name")
 		h.typeText("qwen2.5-coder")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		frame := h.frame()
 		if !strings.Contains(frame, "Saving the model failed") {
@@ -243,16 +243,16 @@ func TestProviderSetupScreen(t *testing.T) {
 		h.typeText("9")
 		h.expectContains("❯ 9)")
 		for i := 0; i < 8; i++ {
-			h.press(tea.KeyDown)
+			h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 		}
 		h.expectContains("❯ 17)")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Model name")
 
 		h.typeText("big-pickle")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		if h.onCompleteCalls != 1 {
 			t.Fatalf("onComplete called %d times, want 1", h.onCompleteCalls)
@@ -293,20 +293,20 @@ func TestProviderSetupScreen(t *testing.T) {
 
 		h.typeText("9")
 		for i := 0; i < 9; i++ {
-			h.press(tea.KeyDown)
+			h.press(tea.KeyPressMsg{Code: tea.KeyDown})
 		}
 		h.expectContains("❯ 18)")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("Base URL")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.expectContains("sign in with OpenCode Go")
 
-		cmd := h.press(tea.KeyEnter)
+		cmd := h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 		h.key(cmd)
 		h.expectContains("Model name")
 
 		h.typeText("kimi-k3")
-		h.press(tea.KeyEnter)
+		h.press(tea.KeyPressMsg{Code: tea.KeyEnter})
 
 		if loginCalls != 1 {
 			t.Fatalf("login called %d times, want 1", loginCalls)
@@ -323,7 +323,7 @@ func TestProviderSetupScreen(t *testing.T) {
 	t.Run("takes a bare newline as Enter", func(t *testing.T) {
 		h := newScreenHarness(t, nil)
 		h.typeText("2")
-		h.press(tea.KeyCtrlJ)
+		h.press(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 		h.expectContains("Base URL")
 	})
 }

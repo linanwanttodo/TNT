@@ -4,16 +4,12 @@ package ui
 import (
 	"strings"
 	"testing"
-
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
 )
 
 func TestMarkdownFenceUsesSyntaxTheme(t *testing.T) {
-	previous := lipgloss.ColorProfile()
-	lipgloss.SetColorProfile(termenv.ANSI)
-	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-
+	previousColors := uiColorsEnabled
+	uiColorsEnabled = true
+	t.Cleanup(func() { uiColorsEnabled = previousColors })
 	content := "```js\nconst x = 1\n```"
 	first := MarkdownDefaultTheme
 	first.Keyword = "red"

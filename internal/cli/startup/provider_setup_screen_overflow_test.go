@@ -25,7 +25,7 @@ func TestProviderSetupScreenFitsSmallHeight(t *testing.T) {
 	}
 	screen.modelIndex = 10
 
-	frame := screen.View()
+	frame := screen.View().Content
 	if lines := strings.Split(frame, "\n"); len(lines) > screen.height {
 		t.Fatalf("frame has %d lines, want <= %d:\n%s", len(lines), screen.height, frame)
 	}

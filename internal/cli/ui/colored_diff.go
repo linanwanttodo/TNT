@@ -10,8 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"golang.org/x/term"
 
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -118,10 +119,16 @@ func lipglossColor(token string) string {
 	return value
 }
 
+// uiColorsEnabled 只在终端能显示颜色时发出 ANSI：与 v1 lipgloss 在非终端下输出纯文本一致。
+var uiColorsEnabled = term.IsTerminal(int(os.Stdout.Fd())) && os.Getenv("NO_COLOR") == ""
+
 // uiStyle 把 Ink 的 Text 属性映射到 lipgloss 样式。
 func uiStyle(text, fg, bg string, bold, italic, underline, strikethrough, dim bool) string {
 	if text == "" {
 		return ""
+	}
+	if !uiColorsEnabled {
+		return text
 	}
 	fg = lipglossColor(fg)
 	bg = lipglossColor(bg)
@@ -189,9 +196,13 @@ type uiKey struct {
 }
 
 // uiKeyFromMsg 把 Bubble Tea 按键归一化成与 TS 一致的字段。
-func uiKeyFromMsg(msg tea.KeyMsg) uiKey {
-	key := uiKey{paste: msg.Paste, meta: msg.Alt}
-	switch msg.Type {
+func uiKeyFromMsg(msg tea.KeyPressMsg) uiKey {
+	key := uiKey{
+		meta:  msg.Mod.Contains(tea.ModAlt),
+		ctrl:  msg.Mod.Contains(tea.ModCtrl),
+		shift: msg.Mod.Contains(tea.ModShift),
+	}
+	switch msg.Code {
 	case tea.KeyEsc:
 		key.escape = true
 	case tea.KeyEnter:
@@ -216,28 +227,31 @@ func uiKeyFromMsg(msg tea.KeyMsg) uiKey {
 		key.home = true
 	case tea.KeyEnd:
 		key.end = true
-	case tea.KeyRunes:
-		key.input = string(msg.Runes)
 	case tea.KeySpace:
 		key.input = " "
-	case tea.KeyCtrlC:
-		key.ctrl = true
-		key.input = "c"
-	case tea.KeyCtrlD:
-		key.ctrl = true
-		key.input = "d"
-	case tea.KeyCtrlR:
-		key.ctrl = true
-		key.input = "r"
-	case tea.KeyCtrlU:
-		key.ctrl = true
-		key.input = "u"
-	}
-	if key.input == "" && msg.String() == "ctrl+c" {
-		key.ctrl = true
-		key.input = "c"
+		key.ctrl = false
+		key.shift = false
+	default:
+		if msg.Text != "" {
+			key.input = msg.Text
+			key.ctrl = false
+			key.shift = false
+		} else if msg.Mod.Contains(tea.ModCtrl) {
+			key.input = string(msg.Code)
+		}
 	}
 	return key
+}
+
+// uiKeyFromMessage 接受按键与粘贴消息：粘贴内容按普通文本输入处理。
+func uiKeyFromMessage(msg tea.Msg) (uiKey, bool) {
+	switch m := msg.(type) {
+	case tea.KeyPressMsg:
+		return uiKeyFromMsg(m), true
+	case tea.PasteMsg:
+		return uiKey{input: m.Content}, true
+	}
+	return uiKey{}, false
 }
 
 // uiSymbolSelected 返回列表选中行前缀（对应 symbols().selected 的默认值）。

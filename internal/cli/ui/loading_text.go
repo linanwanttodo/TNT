@@ -6,7 +6,7 @@ package ui
 import (
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 type loadingTextTickMsg struct{}
@@ -56,7 +56,9 @@ func makeDots(count int) []rune {
 }
 
 // View 返回着色后的文本。
-func (m *LoadingTextModel) View() string {
+func (m *LoadingTextModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *LoadingTextModel) render() string {
 	if m.color == "dim" {
 		return uiStyle(m.Text(), "", "", false, false, false, false, true)
 	}

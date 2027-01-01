@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func tnt250DiffWith(count int) string {
@@ -99,7 +99,7 @@ func TestTNT250DiffViewport(t *testing.T) {
 func TestTNT250DiffViewer(t *testing.T) {
 	t.Run("shows the file, the counts and where in the change the reader is", func(t *testing.T) {
 		model := NewDiffViewerModel(tnt250DiffWith(30), DiffViewerOptions{OnClose: func() {}})
-		frame := model.View()
+		frame := model.View().Content
 		for _, want := range []string{"file.ts", "+31", "hunk 1/2", "lines 1-"} {
 			if !strings.Contains(frame, want) {
 				t.Fatalf("frame missing %q:\n%s", want, frame)
@@ -110,17 +110,17 @@ func TestTNT250DiffViewer(t *testing.T) {
 	t.Run("scrolls the window instead of clipping the change", func(t *testing.T) {
 		closed := 0
 		model := NewDiffViewerModel(tnt250DiffWith(200), DiffViewerOptions{OnClose: func() { closed++ }})
-		before := model.View()
+		before := model.View().Content
 		if strings.Contains(before, "row-200") {
 			t.Fatalf("frame unexpectedly includes row-200:\n%s", before)
 		}
 		for i := 0; i < 3; i++ {
-			model.Update(tea.KeyMsg{Type: tea.KeyPgDown})
+			model.Update(tea.KeyPressMsg{Code: tea.KeyPgDown})
 		}
-		if model.View() == before {
+		if model.View().Content == before {
 			t.Fatal("frame did not change after paging down")
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if closed != 1 {
 			t.Fatalf("onClose calls = %d, want 1", closed)
 		}
@@ -128,9 +128,9 @@ func TestTNT250DiffViewer(t *testing.T) {
 
 	t.Run("jumps between hunks with n and p", func(t *testing.T) {
 		model := NewDiffViewerModel(tnt250DiffWith(200), DiffViewerOptions{OnClose: func() {}})
-		model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("n")})
-		if !strings.Contains(model.View(), "hunk 2/2") {
-			t.Fatalf("frame:\n%s", model.View())
+		model.Update(tea.KeyPressMsg{Text: "n"})
+		if !strings.Contains(model.View().Content, "hunk 2/2") {
+			t.Fatalf("frame:\n%s", model.View().Content)
 		}
 	})
 
@@ -140,7 +140,7 @@ func TestTNT250DiffViewer(t *testing.T) {
 			"--- a/f.ts", "+++ b/f.ts", "@@ -1,1 +1,1 @@", "+" + long,
 		}, "\n")
 		model := NewDiffViewerModel(diffContent, DiffViewerOptions{OnClose: func() {}})
-		frame := model.View()
+		frame := model.View().Content
 		rows := strings.Split(frame, "\n")
 		maxWidth := 0
 		tailRows := 0

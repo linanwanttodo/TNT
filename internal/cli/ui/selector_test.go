@@ -154,7 +154,7 @@ func TestSelectorSearchable(t *testing.T) {
 		selector, selected, _, _ := renderSelector()
 		t18Send(selector, "gpt")
 		t18Send(selector, "\x1b[B")
-		if !strings.Contains(selector.View(), "➤ gpt-4o") {
+		if !strings.Contains(selector.View(), "> gpt-4o") {
 			t.Fatalf("down did not move highlight to gpt-4o: %s", selector.View())
 		}
 		t18Send(selector, "\r")

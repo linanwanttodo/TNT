@@ -8,7 +8,7 @@ import (
 	"errors"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	cliconfig "github.com/linanwanttodo/TNT/internal/cli/config"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
@@ -20,45 +20,54 @@ import (
 )
 
 // navKeyToTeaMsg 把 TUI 导航按键还原成 Bubble Tea 按键消息，
-// 让以 tea.KeyMsg 为输入的组件复用同一套按键逻辑。
-func navKeyToTeaMsg(input string, key lo18Key) tea.KeyMsg {
+// 让以 tea.KeyPressMsg 为输入的组件复用同一套按键逻辑。
+func navKeyToTeaMsg(input string, key lo18Key) tea.KeyPressMsg {
+	mod := func() tea.KeyMod {
+		var m tea.KeyMod
+		if key.Ctrl {
+			m |= tea.ModCtrl
+		}
+		if key.Meta {
+			m |= tea.ModAlt
+		}
+		if key.Shift {
+			m |= tea.ModShift
+		}
+		return m
+	}()
 	switch {
 	case key.Escape:
-		return tea.KeyMsg{Type: tea.KeyEsc}
+		return tea.KeyPressMsg{Code: tea.KeyEsc}
 	case key.Return:
-		return tea.KeyMsg{Type: tea.KeyEnter}
+		return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: mod}
 	case key.UpArrow:
-		return tea.KeyMsg{Type: tea.KeyUp}
+		return tea.KeyPressMsg{Code: tea.KeyUp, Mod: mod}
 	case key.DownArrow:
-		return tea.KeyMsg{Type: tea.KeyDown}
+		return tea.KeyPressMsg{Code: tea.KeyDown, Mod: mod}
 	case key.LeftArrow:
-		return tea.KeyMsg{Type: tea.KeyLeft}
+		return tea.KeyPressMsg{Code: tea.KeyLeft, Mod: mod}
 	case key.RightArrow:
-		return tea.KeyMsg{Type: tea.KeyRight}
+		return tea.KeyPressMsg{Code: tea.KeyRight, Mod: mod}
 	case key.Backspace:
-		return tea.KeyMsg{Type: tea.KeyBackspace}
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case key.Delete:
-		return tea.KeyMsg{Type: tea.KeyDelete}
-	case key.Tab:
-		return tea.KeyMsg{Type: tea.KeyTab}
+		return tea.KeyPressMsg{Code: tea.KeyDelete}
 	case key.ShiftTab:
-		return tea.KeyMsg{Type: tea.KeyShiftTab}
-	case key.Ctrl && input == "c":
-		return tea.KeyMsg{Type: tea.KeyCtrlC}
-	case key.Ctrl && input == "d":
-		return tea.KeyMsg{Type: tea.KeyCtrlD}
-	case key.Ctrl && input == "t":
-		return tea.KeyMsg{Type: tea.KeyCtrlT}
-	case key.Ctrl && input == "u":
-		return tea.KeyMsg{Type: tea.KeyCtrlU}
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	case key.Tab:
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case key.Ctrl && input != "":
+		runes := []rune(input)
+		return tea.KeyPressMsg{Code: runes[0], Mod: mod}
 	case input == " ":
-		return tea.KeyMsg{Type: tea.KeySpace}
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " ", Mod: mod}
 	case input != "":
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(input), Alt: key.Meta}
+		runes := []rune(input)
+		return tea.KeyPressMsg{Code: runes[0], Text: input, Mod: mod}
 	case key.Meta:
-		return tea.KeyMsg{Type: tea.KeyRunes, Alt: true}
+		return tea.KeyPressMsg{Mod: tea.ModAlt}
 	}
-	return tea.KeyMsg{}
+	return tea.KeyPressMsg{}
 }
 
 // ---- /model ----
@@ -67,7 +76,7 @@ type modelNavModel struct {
 	selector *ModelSelectorModel
 }
 
-func (m *modelNavModel) Render() string { return m.selector.View() }
+func (m *modelNavModel) Render() string { return m.selector.render() }
 
 func (m *modelNavModel) HandleKey(input string, key lo18Key) {
 	m.selector.Update(navKeyToTeaMsg(input, key))
@@ -80,6 +89,7 @@ type modelNavOptions struct {
 	OnAdd     func()
 	OnClose   func()
 	OnMessage func(string)
+	Columns   int
 }
 
 func newModelNavModelWith(opts modelNavOptions) *modelNavModel {
@@ -157,6 +167,7 @@ func newModelNavModel(props screens.ScreenProps) navScreenModel {
 		},
 		OnClose:   props.CloseCurrentScreen,
 		OnMessage: props.ShowSystemMessage,
+		Columns:   props.Columns,
 	})
 }
 
@@ -194,7 +205,7 @@ func (m *addModelNavModel) drain() {
 
 func (m *addModelNavModel) Render() string {
 	m.drain()
-	return m.screen.View()
+	return m.screen.View().Content
 }
 
 func (m *addModelNavModel) HandleKey(input string, key lo18Key) {
@@ -242,7 +253,7 @@ type mcpNavModel struct {
 	model *MCPSelectorModel
 }
 
-func (m *mcpNavModel) Render() string { return m.model.View() }
+func (m *mcpNavModel) Render() string { return m.model.render() }
 
 func (m *mcpNavModel) HandleKey(input string, key lo18Key) {
 	m.model.Update(navKeyToTeaMsg(input, key))
@@ -264,7 +275,7 @@ type mcpMarketNavModel struct {
 	model *MCPMarketplaceModel
 }
 
-func (m *mcpMarketNavModel) Render() string { return m.model.View() }
+func (m *mcpMarketNavModel) Render() string { return m.model.render() }
 
 func (m *mcpMarketNavModel) HandleKey(input string, key lo18Key) {
 	m.model.Update(navKeyToTeaMsg(input, key))
@@ -356,7 +367,7 @@ type configNavModel struct {
 	model *ConfigSelectorModel
 }
 
-func (m *configNavModel) Render() string { return m.model.View() }
+func (m *configNavModel) Render() string { return m.model.render() }
 
 func (m *configNavModel) HandleKey(input string, key lo18Key) {
 	m.model.Update(navKeyToTeaMsg(input, key))

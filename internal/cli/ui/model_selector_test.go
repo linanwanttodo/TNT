@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -49,14 +49,14 @@ func TestTNT250ModelSelector(t *testing.T) {
 			OnAdd:    func() { added++ },
 			OnCancel: func() {},
 		})
-		frame := model.View()
+		frame := model.View().Content
 		if strings.Contains(frame, "Error") {
 			t.Fatalf("frame should not contain Error:\n%s", frame)
 		}
-		if !strings.Contains(frame, "Add a model") || !strings.Contains(frame, "➤ Add a model") {
+		if !strings.Contains(frame, "Add a model") || !strings.Contains(frame, "> Add a model") {
 			t.Fatalf("frame:\n%s", frame)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if added != 1 {
 			t.Fatalf("onAdd calls = %d, want 1", added)
 		}
@@ -77,21 +77,21 @@ func TestTNT250ModelSelector(t *testing.T) {
 			OnAdd:    func() { added++ },
 			OnCancel: func() {},
 		})
-		frame := model.View()
+		frame := model.View().Content
 		if !strings.Contains(frame, "Add a model") || !strings.Contains(frame, "gpt-4.1") {
 			t.Fatalf("frame:\n%s", frame)
 		}
 		if strings.Index(frame, "Add a model") >= strings.Index(frame, "gpt-4.1") {
 			t.Fatalf("Add a model should be above gpt-4.1:\n%s", frame)
 		}
-		if !strings.Contains(frame, "➤ gpt-4.1") {
+		if !strings.Contains(frame, "> gpt-4.1") {
 			t.Fatalf("frame:\n%s", frame)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyUp})
-		if !strings.Contains(model.View(), "➤ Add a model") {
-			t.Fatalf("after up frame:\n%s", model.View())
+		model.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+		if !strings.Contains(model.View().Content, "> Add a model") {
+			t.Fatalf("after up frame:\n%s", model.View().Content)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		if added != 1 {
 			t.Fatalf("onAdd calls = %d, want 1", added)
 		}

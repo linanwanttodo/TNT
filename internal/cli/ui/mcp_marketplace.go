@@ -7,7 +7,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/mcp"
@@ -45,11 +45,10 @@ func (m *MCPMarketplaceModel) Init() tea.Cmd { return nil }
 
 // Update 处理上下选择、回车安装与 Esc 关闭。
 func (m *MCPMarketplaceModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.escape || (key.ctrl && key.input == "c") {
 		if m.opts.OnCancel != nil {
 			m.opts.OnCancel()
@@ -103,7 +102,9 @@ func (m *MCPMarketplaceModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View 渲染目录、当前配置路径、安装状态与提示。
-func (m *MCPMarketplaceModel) View() string {
+func (m *MCPMarketplaceModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *MCPMarketplaceModel) render() string {
 	lines := []string{
 		uiStyle(i18n.T("mcp.marketTitle", nil), "", "", true, false, false, false, false),
 		uiStyle(mcp.MarketplaceConfigPath(m.opts.Home), "", "", false, false, false, false, true),

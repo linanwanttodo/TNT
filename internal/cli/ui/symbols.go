@@ -27,7 +27,7 @@ type SymbolSet struct {
 }
 
 var unicodeSymbols = SymbolSet{
-	Selected: "\u276F",
+	Selected: ">",
 	Bullet:   "\u25CF",
 	Ring:     "\u25CB",
 	Check:    "\u2713",
@@ -59,7 +59,7 @@ var asciiSymbols = SymbolSet{
 // Nerd Font 码点：chevron-right、circle、circle-o、半填充圆；旋转帧保持 braille
 // （Nerd Font 都会 patch 它）。
 var nerdSymbols = SymbolSet{
-	Selected: "\uF054",
+	Selected: ">",
 	Bullet:   "\uF111",
 	Ring:     "\uF10C",
 	Check:    "\uF00C",

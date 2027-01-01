@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -57,7 +57,7 @@ func TestTNT250MCPSelectorLocale(t *testing.T) {
 			OnCancel:    func() {},
 			Connections: []coreservices.MCPConnectionInfo{},
 		})
-		lines := tnt250ContentLines(model.View())
+		lines := tnt250ContentLines(model.View().Content)
 		if !tnt250LinesContain(lines, "MCP 服务器") {
 			t.Fatalf("lines missing title: %q", lines)
 		}
@@ -82,8 +82,8 @@ func TestTNT250MCPSelectorLocale(t *testing.T) {
 				Warnings: []string{"slow start"},
 			}},
 		})
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
-		lines := tnt250ContentLines(model.View())
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+		lines := tnt250ContentLines(model.View().Content)
 		for _, want := range []string{"服务器：alpha", "工具：2", "提示词：1"} {
 			if !tnt250LinesContain(lines, want) {
 				t.Fatalf("lines missing %q: %q", want, lines)

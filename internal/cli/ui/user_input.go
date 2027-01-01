@@ -1268,7 +1268,7 @@ func (u *UserInput) suggestionLines(items []SuggestionItem, selectedIndex int, e
 	for i := start; i < end; i++ {
 		prefix := "  "
 		if i == selectedIndex {
-			prefix = "❯ "
+			prefix = "> "
 		}
 		row := prefix + suggestionDisplay(items[i])
 		if items[i].Description != "" {

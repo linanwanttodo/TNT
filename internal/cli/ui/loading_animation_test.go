@@ -14,7 +14,7 @@ func tnt250BoolPtr(value bool) *bool { return &value }
 func TestTNT250LoadingAnimation(t *testing.T) {
 	t.Run("draws a single glyph rather than a cluster", func(t *testing.T) {
 		model := NewLoadingAnimationModel(LoadingAnimationOptions{ReducedMotion: tnt250BoolPtr(true)})
-		frame := model.View()
+		frame := model.View().Content
 		if frame != SpinnerFrames[0] {
 			t.Fatalf("frame = %q, want %q", frame, SpinnerFrames[0])
 		}
@@ -25,8 +25,8 @@ func TestTNT250LoadingAnimation(t *testing.T) {
 
 	t.Run("draws nothing when hidden", func(t *testing.T) {
 		model := NewLoadingAnimationModel(LoadingAnimationOptions{Visible: tnt250BoolPtr(false)})
-		if model.View() != "" {
-			t.Fatalf("hidden frame = %q, want empty", model.View())
+		if model.View().Content != "" {
+			t.Fatalf("hidden frame = %q, want empty", model.View().Content)
 		}
 	})
 
@@ -52,32 +52,32 @@ func TestTNT250LoadingAnimation(t *testing.T) {
 
 	t.Run("advances one frame per interval and wraps", func(t *testing.T) {
 		model := NewLoadingAnimationModel(LoadingAnimationOptions{ReducedMotion: tnt250BoolPtr(false)})
-		if model.View() != SpinnerFrames[0] {
-			t.Fatalf("initial frame = %q", model.View())
+		if model.View().Content != SpinnerFrames[0] {
+			t.Fatalf("initial frame = %q", model.View().Content)
 		}
 		model.Update(loadingAnimationTickMsg{})
-		if model.View() != SpinnerFrames[1] {
-			t.Fatalf("after one tick = %q, want %q", model.View(), SpinnerFrames[1])
+		if model.View().Content != SpinnerFrames[1] {
+			t.Fatalf("after one tick = %q, want %q", model.View().Content, SpinnerFrames[1])
 		}
 		for i := 0; i < len(SpinnerFrames)-1; i++ {
 			model.Update(loadingAnimationTickMsg{})
 		}
-		if model.View() != SpinnerFrames[0] {
-			t.Fatalf("after full cycle = %q, want %q", model.View(), SpinnerFrames[0])
+		if model.View().Content != SpinnerFrames[0] {
+			t.Fatalf("after full cycle = %q, want %q", model.View().Content, SpinnerFrames[0])
 		}
 	})
 
 	t.Run("holds a static frame under reduced motion", func(t *testing.T) {
 		t.Setenv("TNT_REDUCED_MOTION", "1")
 		model := NewLoadingAnimationModel(LoadingAnimationOptions{})
-		if model.View() != SpinnerFrames[0] {
-			t.Fatalf("initial frame = %q", model.View())
+		if model.View().Content != SpinnerFrames[0] {
+			t.Fatalf("initial frame = %q", model.View().Content)
 		}
 		for i := 0; i < 6; i++ {
 			model.Update(loadingAnimationTickMsg{})
 		}
-		if model.View() != SpinnerFrames[0] {
-			t.Fatalf("under reduced motion frame = %q, want %q", model.View(), SpinnerFrames[0])
+		if model.View().Content != SpinnerFrames[0] {
+			t.Fatalf("under reduced motion frame = %q, want %q", model.View().Content, SpinnerFrames[0])
 		}
 	})
 

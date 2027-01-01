@@ -66,15 +66,15 @@ func TestNavModelScreenKeys(t *testing.T) {
 	}
 
 	// 初始选中当前模型；向下移到下一个，再向上回到当前模型后回车切换并关闭。
-	if !strings.Contains(chat.View(), "➤ gpt-4.1") {
+	if !strings.Contains(chat.View(), "> gpt-4.1") {
 		t.Fatalf("current model should be highlighted:\n%s", chat.View())
 	}
 	chat.HandleKey("", lo18Key{DownArrow: true})
-	if !strings.Contains(chat.View(), "➤ claude-sonnet-4-5") {
+	if !strings.Contains(chat.View(), "> claude-sonnet-4-5") {
 		t.Fatalf("down arrow did not move selection:\n%s", chat.View())
 	}
 	chat.HandleKey("", lo18Key{UpArrow: true})
-	if !strings.Contains(chat.View(), "➤ gpt-4.1") {
+	if !strings.Contains(chat.View(), "> gpt-4.1") {
 		t.Fatalf("up arrow did not move selection back:\n%s", chat.View())
 	}
 	chat.HandleKey("", lo18Key{Return: true})

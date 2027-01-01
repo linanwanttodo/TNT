@@ -24,7 +24,7 @@ func TestTUIChatSlashPaletteShowsAtMostFiveCommands(t *testing.T) {
 	chat.SlashSelected = len(chat.SlashCommands) - 1
 	lines = chat.slashPaletteLines()
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "› /theta") || !strings.Contains(joined, "/delta") {
+	if !strings.Contains(joined, "> /theta") || !strings.Contains(joined, "/delta") {
 		t.Fatalf("selection not scrolled into view:\n%s", joined)
 	}
 	if strings.Contains(joined, "/alpha") {

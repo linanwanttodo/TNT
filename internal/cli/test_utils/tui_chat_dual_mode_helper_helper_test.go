@@ -36,7 +36,7 @@ func (r *RenderedTree) LastFrame() (string, bool) {
 		if r.model == nil {
 			return "", false
 		}
-		return r.model.View(), true
+		return r.model.View().Content, true
 	}
 	return r.frames[len(r.frames)-1], true
 }
@@ -46,7 +46,7 @@ func (r *RenderedTree) Rerender(props ui.AppRootProps) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.model = ui.NewAppRootModel(props)
-	r.frames = append(r.frames, r.model.View())
+	r.frames = append(r.frames, r.model.View().Content)
 }
 
 // Unmount 丢弃模型。
@@ -108,7 +108,7 @@ func RenderInMode(mode TestMode, props ui.AppRootProps) *RenderedTree {
 		props.RemoteURL = "http://localhost:3000"
 	}
 	tree := &RenderedTree{model: ui.NewAppRootModel(props)}
-	tree.frames = []string{tree.model.View()}
+	tree.frames = []string{tree.model.View().Content}
 	mountedMu.Lock()
 	mounted = append(mounted, tree)
 	mountedMu.Unlock()

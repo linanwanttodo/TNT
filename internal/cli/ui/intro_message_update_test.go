@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 )
 
@@ -53,8 +55,8 @@ func TestTNT250IntroMessageUpdateLine(t *testing.T) {
 			t.Fatalf("update center = %.1f, want 30±1", tnt250IntroCenterOf(updateLine))
 		}
 		for _, line := range lines {
-			if len([]rune(strings.TrimRight(line, " "))) > 60 {
-				t.Fatalf("line exceeds 60 columns (%d): %q", len([]rune(line)), line)
+			if w := ansi.StringWidth(strings.TrimRight(line, " ")); w > 60 {
+				t.Fatalf("line exceeds 60 columns (%d): %q", w, line)
 			}
 		}
 	})

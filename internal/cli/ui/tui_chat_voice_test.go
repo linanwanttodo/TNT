@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
@@ -94,7 +95,7 @@ func TestTUIChatVoiceTranscriptFillsInputWithoutSubmitting(t *testing.T) {
 	if chat.InputBuffer != "hello world" {
 		t.Fatalf("InputBuffer = %q, want hello world", chat.InputBuffer)
 	}
-	if !strings.Contains(frame, "hello world") {
+	if !strings.Contains(ansi.Strip(frame), "hello world") {
 		t.Fatalf("frame missing transcript:\n%s", frame)
 	}
 	if submitted != 0 {

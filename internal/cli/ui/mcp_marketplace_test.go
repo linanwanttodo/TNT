@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/mcp"
 )
@@ -38,16 +38,16 @@ func TestTNT250MCPMarketplace(t *testing.T) {
 		t.Setenv("TNT_GLOBAL_DIR", home)
 		cancelCalls := 0
 		model := NewMCPMarketplaceModel(MCPMarketplaceOptions{OnCancel: func() { cancelCalls++ }})
-		if !strings.Contains(model.View(), "MCP marketplace") {
-			t.Fatalf("frame:\n%s", model.View())
+		if !strings.Contains(model.View().Content, "MCP marketplace") {
+			t.Fatalf("frame:\n%s", model.View().Content)
 		}
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		servers := tnt250MarketServers(t)
 		filesystem := servers["filesystem"]
 		if filesystem["command"] != "npx" {
 			t.Fatalf("filesystem.command = %v, want npx", filesystem["command"])
 		}
-		frame := model.View()
+		frame := model.View().Content
 		if !strings.Contains(frame, "Added Filesystem") || !strings.Contains(frame, "installed") {
 			t.Fatalf("frame:\n%s", frame)
 		}
@@ -57,16 +57,16 @@ func TestTNT250MCPMarketplace(t *testing.T) {
 		home := t.TempDir()
 		t.Setenv("TNT_GLOBAL_DIR", home)
 		model := NewMCPMarketplaceModel(MCPMarketplaceOptions{OnCancel: func() {}})
-		model.Update(tea.KeyMsg{Type: tea.KeyDown})
-		model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		servers := tnt250MarketServers(t)
 		github := servers["github"]
 		env, _ := github["env"].(map[string]any)
 		if _, ok := env["GITHUB_PERSONAL_ACCESS_TOKEN"]; !ok {
 			t.Fatalf("github env = %v", github["env"])
 		}
-		if !strings.Contains(model.View(), "GITHUB_PERSONAL_ACCESS_TOKEN") {
-			t.Fatalf("frame:\n%s", model.View())
+		if !strings.Contains(model.View().Content, "GITHUB_PERSONAL_ACCESS_TOKEN") {
+			t.Fatalf("frame:\n%s", model.View().Content)
 		}
 	})
 
@@ -75,7 +75,7 @@ func TestTNT250MCPMarketplace(t *testing.T) {
 		t.Setenv("TNT_GLOBAL_DIR", home)
 		cancelCalls := 0
 		model := NewMCPMarketplaceModel(MCPMarketplaceOptions{OnCancel: func() { cancelCalls++ }})
-		model.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		model.Update(tea.KeyPressMsg{Code: tea.KeyEsc})
 		if cancelCalls != 1 {
 			t.Fatalf("onCancel calls = %d, want 1", cancelCalls)
 		}

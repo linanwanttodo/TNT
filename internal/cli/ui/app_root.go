@@ -6,7 +6,7 @@
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // AppRootProps 是启动 TUI 的参数（与 TS AppRootProps 对齐）。
@@ -74,9 +74,9 @@ func (m *AppRootModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-func (m *AppRootModel) View() string {
+func (m *AppRootModel) View() tea.View {
 	if m.chat == nil {
-		return ""
+		return tea.View{}
 	}
 	return m.chat.View()
 }

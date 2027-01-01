@@ -7,7 +7,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
@@ -29,7 +29,7 @@ func (m *pluginsNavModel) HandleKey(input string, key lo18Key) {
 }
 
 func newPluginsNavModel(props screens.ScreenProps) navScreenModel {
-	return &pluginsNavModel{browser: NewPluginsBrowser(PluginsBrowserProps{OnCancel: props.CloseCurrentScreen})}
+	return &pluginsNavModel{browser: NewPluginsBrowser(PluginsBrowserProps{OnCancel: props.CloseCurrentScreen, Columns: props.Columns})}
 }
 
 // ---- /skills ----
@@ -125,7 +125,7 @@ type paletteNavModel struct {
 	model *CommandPaletteModel
 }
 
-func (m *paletteNavModel) Render() string { return m.model.View() }
+func (m *paletteNavModel) Render() string { return m.model.render() }
 
 func (m *paletteNavModel) HandleKey(input string, key lo18Key) {
 	_, _ = m.model.Update(navKeyToTeaMsg(input, key))
@@ -199,7 +199,7 @@ type jobsNavModel struct {
 	model *JobsSelectorModel
 }
 
-func (m *jobsNavModel) Render() string { return m.model.View() }
+func (m *jobsNavModel) Render() string { return m.model.render() }
 
 func (m *jobsNavModel) HandleKey(input string, key lo18Key) {
 	_, _ = m.model.Update(navKeyToTeaMsg(input, key))
@@ -247,7 +247,7 @@ type diffNavModel struct {
 	model *DiffViewerModel
 }
 
-func (m *diffNavModel) Render() string { return m.model.View() }
+func (m *diffNavModel) Render() string { return m.model.render() }
 
 func (m *diffNavModel) HandleKey(input string, key lo18Key) {
 	_, _ = m.model.Update(navKeyToTeaMsg(input, key))
@@ -267,7 +267,7 @@ type editNavModel struct {
 	model *EditMessageSelectorModel
 }
 
-func (m *editNavModel) Render() string { return m.model.View() }
+func (m *editNavModel) Render() string { return m.model.render() }
 
 func (m *editNavModel) HandleKey(input string, key lo18Key) {
 	_, _ = m.model.Update(navKeyToTeaMsg(input, key))

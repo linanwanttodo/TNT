@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -40,6 +40,8 @@ type ModelSelectorOptions struct {
 	OnAdd    func()
 	OnCancel func()
 	Provider ModelProvider
+	// Columns 是终端列宽，全屏边框按它铺满。
+	Columns int
 }
 
 // ModelSelectorModel 是模型选择器的 Bubble Tea 模型。
@@ -154,11 +156,10 @@ func (m *ModelSelectorModel) Init() tea.Cmd { return nil }
 
 // Update 处理导航、选择与取消。
 func (m *ModelSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.escape || (key.ctrl && key.input == "c") {
 		if m.opts.OnCancel != nil {
 			m.opts.OnCancel()
@@ -193,7 +194,9 @@ func (m *ModelSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View 渲染标题、提示与选项列表。
-func (m *ModelSelectorModel) View() string {
+func (m *ModelSelectorModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *ModelSelectorModel) render() string {
 	theme := uiDefaultTheme
 	lines := []string{uiStyle(i18n.T("models.title", nil), theme.Accent, "", true, false, false, false, false)}
 	if m.loading {
@@ -211,11 +214,15 @@ func (m *ModelSelectorModel) View() string {
 			prefix := "  "
 			color := theme.TextPrimary
 			if isSelected {
-				prefix = "➤ "
+				prefix = "> "
 				color = theme.Accent
 			}
 			lines = append(lines, uiStyle(prefix+option.Name+option.DisplaySuffix, color, "", isSelected, false, false, false, false))
 		}
 	}
-	return strings.Join(lines, "\n")
+	columns := m.opts.Columns
+	if columns <= 0 {
+		columns = CurrentTerminalSize().Columns
+	}
+	return strings.Join(RenderScreenFrame(lines, nil, columns), "\n")
 }

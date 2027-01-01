@@ -4,7 +4,7 @@ package ui
 import (
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 func newTestChatModel(t *testing.T, bridge *ChatBridge) *chatTUIModel {
@@ -59,7 +59,7 @@ func TestChatProgramPushesUpdatesAndKeepsTickFallback(t *testing.T) {
 
 	// 弹窗按键经 Bubble Tea Update 走 ChatBridge 回调。
 	model.chat.SetActiveModals(&PermissionRequestView{ToolName: "Bash", RequestID: "perm-9"}, nil, nil)
-	model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if permissionRequest != "perm-9" {
 		t.Fatalf("权限回应未回传，got %q", permissionRequest)
 	}
@@ -71,13 +71,13 @@ func TestChatProgramKeyInputReachesComposer(t *testing.T) {
 	model.chat.Props.Columns = 80
 	model.chat.Props.Rows = 24
 
-	model.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("hi")})
+	model.Update(tea.KeyPressMsg{Text: "hi"})
 	if model.chat.InputBuffer != "hi" {
 		t.Fatalf("输入框 = %q, want hi", model.chat.InputBuffer)
 	}
 	var submitted string
 	model.chat.OnSubmit = func(text string) { submitted = text }
-	model.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	model.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if submitted != "hi" {
 		t.Fatalf("提交内容 = %q, want hi", submitted)
 	}
@@ -91,4 +91,31 @@ func TestChatProgramIgnoresNilUpdateChannel(t *testing.T) {
 	if cmd := model.Init(); cmd == nil {
 		t.Fatalf("Init 应返回兜底 tick")
 	}
+}
+
+func TestChatProgramShiftEnterInsertsNewline(t *testing.T) {
+	model := newTestChatModel(t, &ChatBridge{})
+	model.chat.Props.Columns = 80
+	model.chat.Props.Rows = 24
+	var submitted string
+	model.chat.OnSubmit = func(text string) { submitted = text }
+
+	model.Update(tea.KeyPressMsg{Text: "hi"})
+	model.Update(tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift})
+	model.Update(tea.KeyPressMsg{Text: "there"})
+	if model.chat.InputBuffer != "hi\nthere" || submitted != "" {
+		t.Fatalf("shift+enter 应换行而不提交：buffer=%q submitted=%q", model.chat.InputBuffer, submitted)
+	}
+}
+
+func TestChatProgramPasteAndMouseStillWork(t *testing.T) {
+	model := newTestChatModel(t, &ChatBridge{})
+	model.chat.Props.Columns = 80
+	model.chat.Props.Rows = 24
+	model.Update(tea.PasteMsg{Content: "pasted"})
+	if model.chat.InputBuffer != "pasted" {
+		t.Fatalf("粘贴内容未进入输入框：%q", model.chat.InputBuffer)
+	}
+	model.Update(tea.MouseClickMsg{X: 1, Y: 1, Button: tea.MouseLeft})
+	model.Update(tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelUp})
 }

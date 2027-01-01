@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
@@ -192,11 +192,10 @@ func (m *MCPSelectorModel) handleBack() {
 
 // Update 处理菜单浏览与选择操作。
 func (m *MCPSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.escape || (key.ctrl && key.input == "c") {
 		m.handleBack()
 		return m, nil
@@ -342,7 +341,9 @@ func (m *MCPSelectorModel) serverConfigText(conn coreservices.MCPConnectionInfo)
 }
 
 // View 渲染标题、状态、消息、详情与菜单项。
-func (m *MCPSelectorModel) View() string {
+func (m *MCPSelectorModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *MCPSelectorModel) render() string {
 	theme := uiDefaultTheme
 	connections := m.connections()
 	lines := make([]string, 0, 32)
@@ -390,7 +391,7 @@ func (m *MCPSelectorModel) View() string {
 		color := theme.TextPrimary
 		prefix := "  "
 		if isSelected {
-			prefix = "➤ "
+			prefix = "> "
 			color = theme.Accent
 		}
 		lines = append(lines, uiStyle(prefix+item.label, color, "", isSelected, false, false, false, false))

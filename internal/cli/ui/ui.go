@@ -15,7 +15,7 @@ import (
 	"io"
 	"os"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	"github.com/muesli/cancelreader"
 	"golang.org/x/term"
 
@@ -147,10 +147,7 @@ var (
 	renderGuardedTUIFn = func(node any, options TUIRenderOptions) (*TUIView, error) {
 		props, _ := node.(TUIRootProps)
 		model := newChatTUIModel(props)
-		programOptions := []tea.ProgramOption{tea.WithMouseCellMotion()}
-		if alternateScreenEnabledFn() {
-			programOptions = append(programOptions, tea.WithAltScreen())
-		}
+		var programOptions []tea.ProgramOption
 		if options.Stdin != nil {
 			programOptions = append(programOptions, tea.WithInput(options.Stdin))
 		}

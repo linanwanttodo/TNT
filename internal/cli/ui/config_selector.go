@@ -9,7 +9,7 @@ import (
 	"os"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -133,11 +133,10 @@ func (m *ConfigSelectorModel) Init() tea.Cmd { return nil }
 
 // Update 处理导航、切换与取消。
 func (m *ConfigSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.escape || (key.ctrl && key.input == "c") {
 		if m.opts.OnCancel != nil {
 			m.opts.OnCancel()
@@ -180,7 +179,9 @@ func (m *ConfigSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View 渲染设置列表与最近一次操作提示。
-func (m *ConfigSelectorModel) View() string {
+func (m *ConfigSelectorModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *ConfigSelectorModel) render() string {
 	theme := uiDefaultTheme
 	lines := []string{uiStyle(i18n.T("config.selector.title", nil), theme.Accent, "", true, false, false, false, false)}
 	for index, option := range m.options {
@@ -188,7 +189,7 @@ func (m *ConfigSelectorModel) View() string {
 		prefix := "  "
 		color := theme.TextPrimary
 		if isSelected {
-			prefix = "➤ "
+			prefix = "> "
 			color = theme.Accent
 		}
 		lines = append(lines, uiStyle(prefix+option.name, color, "", isSelected, false, false, false, false))

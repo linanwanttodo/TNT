@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -167,9 +167,9 @@ type wizardKey struct {
 	alt        bool
 }
 
-func keyFromTea(msg tea.KeyMsg) (wizardKey, bool) {
+func keyFromTea(msg tea.KeyPressMsg) (wizardKey, bool) {
 	raw := msg.String()
-	switch msg.Type {
+	switch msg.Code {
 	case tea.KeyEnter:
 		return wizardKey{name: "enter"}, true
 	case tea.KeyEsc:
@@ -182,10 +182,11 @@ func keyFromTea(msg tea.KeyMsg) (wizardKey, bool) {
 		return wizardKey{name: "backspace"}, true
 	case tea.KeyDelete:
 		return wizardKey{name: "delete"}, true
-	case tea.KeyRunes:
-		return wizardKey{name: "rune", sequence: string(msg.Runes), insertable: true, alt: msg.Alt}, true
 	case tea.KeySpace:
 		return wizardKey{name: "space", sequence: " ", insertable: true}, true
+	}
+	if msg.Text != "" {
+		return wizardKey{name: "rune", sequence: msg.Text, insertable: true, alt: msg.Mod.Contains(tea.ModAlt)}, true
 	}
 	if strings.HasPrefix(raw, "ctrl+") {
 		return wizardKey{name: strings.TrimPrefix(raw, "ctrl+"), ctrl: true}, true
@@ -203,7 +204,7 @@ func (s *ProviderSetupScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		s.width = m.Width
 		s.height = m.Height
 		return s, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		key, ok := keyFromTea(m)
 		if !ok {
 			return s, nil
@@ -759,7 +760,7 @@ func (s *ProviderSetupScreen) placeholder() string {
 }
 
 // View 渲染向导界面，使用圆角边框与强调色对齐 TS 的 Ink 版式。
-func (s *ProviderSetupScreen) View() string {
+func (s *ProviderSetupScreen) View() tea.View {
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(setupAccent))
 	grayText := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 	formatLine := -1
@@ -999,7 +1000,7 @@ func (s *ProviderSetupScreen) View() string {
 	if s.width > 0 && s.height > 0 {
 		box = box.Width(max(0, s.width-2)).Height(max(0, s.height-2))
 	}
-	return box.Render(content)
+	return tea.NewView(box.Render(content))
 }
 
 // RunProviderSetupScreen 启动独立 Bubble Tea 程序运行向导，返回用户确认的配置或 nil（取消/失败）。

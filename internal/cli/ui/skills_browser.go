@@ -177,7 +177,7 @@ func (b *SkillsBrowser) View() string {
 		isSelected := windowStart+index == b.selected
 		prefix := "  "
 		if isSelected {
-			prefix = "› "
+			prefix = "> "
 		}
 		mark := " "
 		if row.Enabled {

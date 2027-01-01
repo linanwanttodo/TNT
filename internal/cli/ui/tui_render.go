@@ -12,7 +12,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
@@ -90,14 +90,24 @@ func tuiTheme() theme.Theme {
 	if active == "" {
 		active = configured
 	}
-	choice := theme.NormalizeThemeChoice(active)
-	if choice == "auto" {
-		choice = theme.ResolveThemeName("auto")
-	}
-	tuiThemeCached = theme.GetTheme(choice)
+	tuiThemeCached = resolveTUITheme(active)
 	tuiThemeKey = key
 	tuiThemeReady = true
 	return tuiThemeCached
+}
+
+// tuiBaseTheme 读取忽略实时预览的已生效主题；选择器自身用它着色，
+// 避免预览浅色主题时整套文字在深色终端上变成不可读的深色。
+func tuiBaseTheme() theme.Theme {
+	return resolveTUITheme(tuiThemeConfigured())
+}
+
+func resolveTUITheme(name string) theme.Theme {
+	choice := theme.NormalizeThemeChoice(name)
+	if choice == "auto" {
+		choice = theme.ResolveThemeName("auto")
+	}
+	return theme.GetTheme(choice)
 }
 
 // markdownSyntaxTheme 把主题里的语法配色转成 Markdown 渲染器使用的结构。
@@ -121,8 +131,8 @@ func tuiStyle(text, color string, bold, italic, dim bool) string {
 
 // tuiReverse 渲染终端光标格（反显）。
 func tuiReverse(text string) string {
-	if text == "" {
-		return ""
+	if text == "" || !uiColorsEnabled {
+		return text
 	}
 	return lipgloss.NewStyle().Reverse(true).Render(text)
 }
@@ -193,6 +203,10 @@ func tuiInputLineStyled(th theme.Theme, text string, cursor int, showCursor bool
 		chunk := string(r)
 		switch {
 		case showCursor && index == cursor:
+			if !uiColorsEnabled {
+				out.WriteString(chunk)
+				break
+			}
 			style := lipgloss.NewStyle().Reverse(true)
 			if selected {
 				style = style.Foreground(lipgloss.Color(colors.Foreground)).Background(lipgloss.Color(colors.Background))

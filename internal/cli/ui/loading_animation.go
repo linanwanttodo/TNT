@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // SpinnerFrames 是默认 unicode 预设下的 braille 点阵帧。
@@ -116,7 +116,9 @@ func (m *LoadingAnimationModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View 返回当前帧（隐藏时为空串）。
-func (m *LoadingAnimationModel) View() string {
+func (m *LoadingAnimationModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *LoadingAnimationModel) render() string {
 	if !m.visible || len(m.frames) == 0 {
 		return ""
 	}

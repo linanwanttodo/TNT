@@ -278,7 +278,7 @@ func (s *Selector) View() string {
 		}
 		prefix := "  "
 		if isSelected {
-			prefix = "➤ "
+			prefix = "> "
 		}
 		line := prefix + option.Name + option.DisplaySuffix
 		if isCurrent {

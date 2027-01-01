@@ -8,7 +8,7 @@ import (
 	"math"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -144,11 +144,10 @@ func (m *DiffViewerModel) height() int {
 
 // Update 处理滚动、翻页、hunk 跳转与关闭。
 func (m *DiffViewerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	if key.escape {
 		if m.onClose != nil {
 			m.onClose()
@@ -191,7 +190,9 @@ func (m *DiffViewerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 // View 渲染页眉、差异视窗与页脚。
-func (m *DiffViewerModel) View() string {
+func (m *DiffViewerModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *DiffViewerModel) render() string {
 	theme := uiDefaultTheme
 	lines := m.lines()
 	displayable := m.displayable(lines)

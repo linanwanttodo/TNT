@@ -311,7 +311,7 @@ func (c *TUIChat) spinnerFrame() string {
 	if c.spinner == nil {
 		c.spinner = NewLoadingAnimationModel(LoadingAnimationOptions{Color: tuiTheme().Claude})
 	}
-	frame := c.spinner.View()
+	frame := c.spinner.render()
 	if frame == "" {
 		return SpinnerFrames[0]
 	}
@@ -344,7 +344,6 @@ func (c *TUIChat) cycleMode() {
 // 用户消息只显示用户原文，harness 注入的 <system-reminder> 块不会进入界面。
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 	th := tuiTheme()
-	dotGlyph := CurrentSymbols().Bullet
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
 	// 块间空行：每个消息块底部留一行（对应组件层的 marginBottom={1}）。
 	addBlank := func() {
@@ -392,7 +391,7 @@ func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
 			}
 			for _, part := range strings.Split(content, "\n") {
 				lines = append(lines, tuiTranscriptLine{
-					text: tuiStyle(dotGlyph+" ", th.Text.Secondary, false, false, false) + tuiStyle(part, th.Text.Primary, false, false, false),
+					text: tuiStyle(part, th.Text.Primary, false, false, false),
 				})
 			}
 			addBlank()
@@ -1066,7 +1065,7 @@ func (c *TUIChat) fileSuggestionLines() []string {
 	for index := start; index < end; index++ {
 		pointer := "  "
 		if index == selected {
-			pointer = "❯ "
+			pointer = "> "
 		}
 		row := pointer + suggestionDisplay(items[index])
 		if items[index].Description != "" {
@@ -1204,7 +1203,7 @@ func (c *TUIChat) slashPaletteLines() []string {
 		isSelected := index == selected
 		pointer := "  "
 		if isSelected {
-			pointer = "› "
+			pointer = "> "
 		}
 		description := truncateDescription(filtered[index].Description)
 		label := lo18PadRight("/"+filtered[index].Name, nameWidth)

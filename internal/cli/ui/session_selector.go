@@ -195,7 +195,7 @@ func (s *SessionSelector) View() string {
 		globalIndex := index + scrollOffset
 		indicator := "  "
 		if globalIndex == s.selectedIndex {
-			indicator = "➤ "
+			indicator = "> "
 		}
 		lines = append(lines, indicator+formatSessionMessage(item.Title))
 		dateText := ""

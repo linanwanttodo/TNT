@@ -7,7 +7,7 @@ package ui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -88,11 +88,10 @@ func (m *CommandPaletteModel) Init() tea.Cmd { return nil }
 
 // Update 处理过滤输入、导航、回车与取消。
 func (m *CommandPaletteModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	keyMsg, ok := msg.(tea.KeyMsg)
+	key, ok := uiKeyFromMessage(msg)
 	if !ok {
 		return m, nil
 	}
-	key := uiKeyFromMsg(keyMsg)
 	matches := m.matches()
 	index := m.selected
 	if index > len(matches)-1 {
@@ -162,7 +161,9 @@ func uiIsPrintable(input string) bool {
 }
 
 // View 渲染标题、过滤输入、匹配列表（最多 8 条）与底部提示。
-func (m *CommandPaletteModel) View() string {
+func (m *CommandPaletteModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *CommandPaletteModel) render() string {
 	theme := uiDefaultTheme
 	matches := m.matches()
 	index := m.selected

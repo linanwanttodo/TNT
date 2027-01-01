@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -246,7 +246,8 @@ func (s *ThemeSelector) commitCustom() {
 	}()
 }
 
-// View 渲染主题选择器文本行：整屏圆角边框，配色取当前（预览中）主题。
+// View 渲染主题选择器文本行：整屏圆角边框；选择器外壳取已生效主题保证可读，
+// 下方预览块按当前高亮项的主题着色。
 func (s *ThemeSelector) View() []string {
 	columns := s.Props.Columns
 	if columns <= 0 {
@@ -255,7 +256,7 @@ func (s *ThemeSelector) View() []string {
 	if columns <= 0 {
 		columns = c192DefaultColumns
 	}
-	th := tuiTheme()
+	th := tuiBaseTheme()
 	options := c192ThemeOptions()
 	selectedMark, checkMark := c192ThemeSymbols()
 	boxWidth := columns - 2
@@ -299,7 +300,7 @@ func (s *ThemeSelector) View() []string {
 	if columns/2 < half {
 		half = c192MaxInt(20, columns/2)
 	}
-	divider := tuiStyle(strings.Repeat("─", c192MaxInt(20, half)), th.Text.Secondary, false, false, true)
+	divider := tuiStyle(strings.Repeat("─", c192MaxInt(20, half)), "", false, false, true)
 	content = append(content, divider)
 	diffLines := RenderToolDiffView(ToolDiffViewProps{
 		DiffContent: c192SampleDiff,

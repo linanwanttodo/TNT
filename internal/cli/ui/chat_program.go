@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/charmbracelet/bubbletea"
+	"charm.land/bubbletea/v2"
 
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
@@ -223,8 +223,8 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.chat.Props.Columns = msg.Width
 		m.chat.Props.Rows = msg.Height
-	case tea.KeyMsg:
-		if msg.Type == tea.KeyCtrlC {
+	case tea.KeyPressMsg:
+		if msg.String() == "ctrl+c" {
 			if m.chat.IsWaitingForResponse || m.chat.IsCompacting {
 				m.chat.OnInterrupt()
 				return m, nil
@@ -251,6 +251,8 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		}
+	case tea.PasteMsg:
+		m.chat.HandleKey(msg.Content, lo18Key{Input: msg.Content})
 	case tea.MouseMsg:
 		m.handleMouse(msg)
 	case chatUpdateMsg:
@@ -268,53 +270,55 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
-	switch msg.Button {
-	case tea.MouseButtonWheelUp:
+	mouse := msg.Mouse()
+	switch mouse.Button {
+	case tea.MouseWheelUp:
 		m.chat.HandleKey("", lo18Key{WheelUp: true})
-	case tea.MouseButtonWheelDown:
+	case tea.MouseWheelDown:
 		m.chat.HandleKey("", lo18Key{WheelDown: true})
-	case tea.MouseButtonLeft:
-		switch msg.Action {
-		case tea.MouseActionPress:
-			if m.chat.HandleComposerMouse(msg.Y, msg.X, "press") {
+	case tea.MouseLeft:
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			if m.chat.HandleComposerMouse(mouse.Y, mouse.X, "press") {
 				return
 			}
-			m.chat.ClickRow(msg.Y + 1)
-		case tea.MouseActionMotion:
-			m.chat.HandleComposerMouse(msg.Y, msg.X, "drag")
-		case tea.MouseActionRelease:
-			m.chat.HandleComposerMouse(msg.Y, msg.X, "release")
+			m.chat.ClickRow(mouse.Y + 1)
+		case tea.MouseMotionMsg:
+			m.chat.HandleComposerMouse(mouse.Y, mouse.X, "drag")
+		case tea.MouseReleaseMsg:
+			m.chat.HandleComposerMouse(mouse.Y, mouse.X, "release")
 		}
 	}
 }
 
-func (m *chatTUIModel) View() string {
-	return m.chat.View()
+func (m *chatTUIModel) View() tea.View {
+	v := tea.NewView(m.chat.View())
+	v.AltScreen = alternateScreenEnabledFn()
+	v.MouseMode = tea.MouseModeCellMotion
+	return v
 }
 
 // keyMsgToLo18 把 Bubble Tea 按键翻译成 TUIChat 使用的 lo18Key：修饰键、
 // 方向键（含 Shift/Ctrl）与控制键全部保留，交给 KeyMatchers 判断命令。
-func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
-	if msg.Type == tea.KeyRunes {
-		text := string(msg.Runes)
-		return text, lo18Key{Input: text, Meta: msg.Alt, Shift: msg.Alt && false}
+func keyMsgToLo18(msg tea.KeyPressMsg) (string, lo18Key) {
+	mod := msg.Mod
+	alt := mod.Contains(tea.ModAlt)
+	ctrl := mod.Contains(tea.ModCtrl)
+	shift := mod.Contains(tea.ModShift)
+	if msg.Code == tea.KeySpace && !ctrl && !alt {
+		return " ", lo18Key{Input: " ", Shift: shift}
 	}
-	if msg.Type == tea.KeySpace {
-		return " ", lo18Key{Input: " ", Meta: msg.Alt}
+	if msg.Text != "" && !ctrl {
+		text := msg.Text
+		return text, lo18Key{Input: text, Meta: alt}
 	}
-	key := lo18Key{Meta: msg.Alt}
-	if msg.Alt && msg.Type >= tea.KeyCtrlA && msg.Type <= tea.KeyCtrlZ {
-		key.Ctrl = true
-	}
-	switch msg.Type {
+	key := lo18Key{Meta: alt, Ctrl: ctrl, Shift: shift}
+	switch msg.Code {
 	case tea.KeyEnter:
 		key.Return = true
-		if msg.String() == "shift+enter" {
-			key.Shift = true
-		}
 	case tea.KeyEsc:
 		key.Escape = true
-	case tea.KeyBackspace, tea.KeyCtrlH:
+	case tea.KeyBackspace:
 		key.Backspace = true
 	case tea.KeyDelete:
 		key.Delete = true
@@ -326,114 +330,46 @@ func keyMsgToLo18(msg tea.KeyMsg) (string, lo18Key) {
 		key.LeftArrow = true
 	case tea.KeyRight:
 		key.RightArrow = true
-	case tea.KeyShiftUp:
-		key.UpArrow = true
-		key.Shift = true
-	case tea.KeyShiftDown:
-		key.DownArrow = true
-		key.Shift = true
-	case tea.KeyShiftLeft:
-		key.LeftArrow = true
-		key.Shift = true
-	case tea.KeyShiftRight:
-		key.RightArrow = true
-		key.Shift = true
-	case tea.KeyCtrlLeft, tea.KeyCtrlShiftLeft:
-		key.LeftArrow = true
-		key.Ctrl = true
-		key.Shift = msg.Type == tea.KeyCtrlShiftLeft
-	case tea.KeyCtrlRight, tea.KeyCtrlShiftRight:
-		key.RightArrow = true
-		key.Ctrl = true
-		key.Shift = msg.Type == tea.KeyCtrlShiftRight
 	case tea.KeyHome:
 		key.Home = true
 	case tea.KeyEnd:
 		key.End = true
-	case tea.KeyShiftHome, tea.KeyCtrlShiftHome:
-		key.Home = true
-		key.Shift = true
-		key.Ctrl = msg.Type == tea.KeyCtrlShiftHome
-	case tea.KeyShiftEnd:
-		key.End = true
-		key.Shift = true
+		if ctrl && !shift {
+			key.CtrlEnd = true
+		}
 	case tea.KeyTab:
 		key.Tab = true
-	case tea.KeyShiftTab:
-		key.Tab = true
-		key.ShiftTab = true
-		key.Shift = true
+		if shift {
+			key.ShiftTab = true
+		}
 	case tea.KeyPgUp:
 		key.PageUp = true
 	case tea.KeyPgDown:
 		key.PageDown = true
-	case tea.KeyCtrlEnd:
-		key.CtrlEnd = true
-		key.End = true
-		key.Ctrl = true
-	case tea.KeyCtrlHome:
-		key.Home = true
-		key.Ctrl = true
 	default:
-		if letter, ok := ctrlLetterFor(msg.Type); ok {
-			return letter, lo18Key{Input: letter, Ctrl: true, Meta: msg.Alt}
+		if ctrl {
+			if letter, ok := ctrlLetterFor(msg.Code); ok {
+				if letter == "h" {
+					key.Backspace = true
+					return "", key
+				}
+				return letter, lo18Key{Input: letter, Ctrl: true, Meta: alt, Shift: shift}
+			}
 		}
-		if msg.Alt {
+		if alt {
 			return "", lo18Key{Meta: true}
 		}
 	}
 	return "", key
 }
 
-// ctrlLetterFor 把 Ctrl+字母的 KeyType 映射回小写字母。
-func ctrlLetterFor(keyType tea.KeyType) (string, bool) {
-	switch keyType {
-	case tea.KeyCtrlA:
-		return "a", true
-	case tea.KeyCtrlB:
-		return "b", true
-	case tea.KeyCtrlC:
-		return "c", true
-	case tea.KeyCtrlD:
-		return "d", true
-	case tea.KeyCtrlE:
-		return "e", true
-	case tea.KeyCtrlF:
-		return "f", true
-	case tea.KeyCtrlG:
-		return "g", true
-	case tea.KeyCtrlJ:
-		return "j", true
-	case tea.KeyCtrlK:
-		return "k", true
-	case tea.KeyCtrlL:
-		return "l", true
-	case tea.KeyCtrlN:
-		return "n", true
-	case tea.KeyCtrlO:
-		return "o", true
-	case tea.KeyCtrlP:
-		return "p", true
-	case tea.KeyCtrlQ:
-		return "q", true
-	case tea.KeyCtrlR:
-		return "r", true
-	case tea.KeyCtrlS:
-		return "s", true
-	case tea.KeyCtrlT:
-		return "t", true
-	case tea.KeyCtrlU:
-		return "u", true
-	case tea.KeyCtrlV:
-		return "v", true
-	case tea.KeyCtrlW:
-		return "w", true
-	case tea.KeyCtrlX:
-		return "x", true
-	case tea.KeyCtrlY:
-		return "y", true
-	case tea.KeyCtrlZ:
-		return "z", true
+// ctrlLetterFor 把 Ctrl+字母的按键码映射回小写字母。
+func ctrlLetterFor(code rune) (string, bool) {
+	if code >= 'a' && code <= 'z' {
+		return string(code), true
+	}
+	if code >= 'A' && code <= 'Z' {
+		return string(code + ('a' - 'A')), true
 	}
 	return "", false
 }
@@ -448,11 +384,16 @@ type selectorModel struct {
 func (m *selectorModel) Init() tea.Cmd { return nil }
 
 func (m *selectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	key, ok := msg.(tea.KeyMsg)
-	if !ok {
+	var key tea.KeyPressMsg
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		key = msg
+	case tea.PasteMsg:
+		key = tea.KeyPressMsg{Text: msg.Content}
+	default:
 		return m, nil
 	}
-	if key.Type == tea.KeyCtrlC {
+	if key.String() == "ctrl+c" {
 		return m, tea.Quit
 	}
 	input, lkey := keyMsgToLo18(key)
@@ -463,7 +404,7 @@ func (m *selectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *selectorModel) View() string { return m.selector.View() }
+func (m *selectorModel) View() tea.View { return tea.NewView(m.selector.View()) }
 
 // RunSessionSelector 运行交互式会话选择器；返回选中的会话 id 与是否选中。
 func RunSessionSelector(sessions []session.ExtendedSessionMetadata) (string, bool) {
