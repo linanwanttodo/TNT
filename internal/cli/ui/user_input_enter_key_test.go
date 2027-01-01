@@ -6,12 +6,33 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/linanwanttodo/TNT/internal/cli/utils"
 )
 
-// splitTrailingEnter 位于 extensions/cli/src/utils/coalescedEnter.ts（批次 19 的 utils 包），
-// 该文件尚未落盘，因此这两条工具函数测试暂时跳过。
+// SplitTrailingEnter 位于 internal/cli/utils（对应 extensions/cli/src/utils/coalescedEnter.ts）。
 func TestSplitTrailingEnter(t *testing.T) {
-	t.Skip("splitTrailingEnter 对应 extensions/cli/src/utils/coalescedEnter.ts（批次 19，未落盘）")
+	t.Run("separates typed text from the return that ends it", func(t *testing.T) {
+		for input, want := range map[string]string{
+			"hello\r":   "hello",
+			"hello\n":   "hello",
+			"hello\r\n": "hello",
+			"你好\r":      "你好",
+		} {
+			got := utils.SplitTrailingEnter(input)
+			if got == nil || got.Body != want {
+				t.Fatalf("splitTrailingEnter(%q) = %+v, want %q", input, got, want)
+			}
+		}
+	})
+
+	t.Run("keeps pasted line breaks in the text", func(t *testing.T) {
+		for _, input := range []string{"line1\nline2", "line1\nline2\n", "hello"} {
+			if got := utils.SplitTrailingEnter(input); got != nil {
+				t.Fatalf("splitTrailingEnter(%q) = %+v, want nil", input, got)
+			}
+		}
+	})
 }
 
 func TestComposerEnterKey(t *testing.T) {

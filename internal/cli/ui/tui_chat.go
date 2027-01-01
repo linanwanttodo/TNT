@@ -18,6 +18,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	clisession "github.com/linanwanttodo/TNT/internal/cli/session"
+	"github.com/linanwanttodo/TNT/internal/cli/stream"
 	keypkg "github.com/linanwanttodo/TNT/internal/cli/ui/key"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/selection"
@@ -168,12 +169,14 @@ type TUIChat struct {
 	transcriptWindowTop int
 	transcriptWindowLen int
 
-	// transcriptCache 缓存对话区的展开结果；输入/历史/主题/折叠状态不变时直接复用。
-	transcriptCache       []tuiTranscriptLine
+	// transcriptCache 缓存对话区的虚拟条目；输入/历史/主题/折叠状态不变时直接复用。
+	transcriptItems       []VirtualItem
 	transcriptCacheHash   uint64
 	transcriptCacheTheme  theme.Theme
 	transcriptCacheLocale i18n.Locale
-	transcriptCacheValid  bool
+	transcriptItemsValid  bool
+	// virtual 是 VirtualTranscript 的测量与高度缓存状态（跨帧复用）。
+	virtual *VirtualTranscriptState
 
 	// composer 选区与鼠标状态（点击定位光标、拖选、双击选词）。
 	composerSelection      *selection.ComposerSelectionRange
@@ -189,6 +192,29 @@ type TUIChat struct {
 	footerRow        int
 	footerThinkStart int
 	footerThinkEnd   int
+
+	// 右键上下文菜单（ContextMenu 组件）与建议面板的行命中信息。
+	contextMenu       *tuiContextMenuState
+	paletteRowTop     int
+	paletteRowCount   int
+	paletteItemCount  int
+	paletteTarget     string // "slash" | "file"
+	paletteRowItems   []int  // 建议面板每行对应的候选下标（-1 表示非候选行）
+	lastClickTime     time.Time
+	lastClickPoint    selection.VisualPoint
+	wheelLastAt       time.Time
+	wheelLastDir      int
+	wheelAverageGapMs float64
+	wheelCarry        float64
+}
+
+// tuiContextMenuState 是一次打开的右键菜单。
+type tuiContextMenuState struct {
+	Row           int
+	Col           int
+	Target        selection.ContextMenuTarget
+	SelectedIndex int
+	Menu          *ContextMenu
 }
 
 // NewTUIChat 创建聊天模型，默认从 auto 模式与欢迎语开始。
@@ -500,139 +526,90 @@ func (c *TUIChat) transcriptHash() uint64 {
 	return h.Sum64()
 }
 
+// virtualItemFor 把带点击键的行包成一个虚拟条目（高度就是行数）。
+func virtualItemFor(key string, lines []tuiTranscriptLine) VirtualItem {
+	texts := make([]string, len(lines))
+	keys := make([]string, len(lines))
+	for index, line := range lines {
+		texts[index] = line.text
+		keys[index] = line.clickKey
+	}
+	estimate := len(lines)
+	return VirtualItem{Key: key, Node: strings.Join(texts, "\n"), ClickKeys: keys, Estimate: &estimate}
+}
+
+// visibleHistoryLines 返回历史区（不含横幅与欢迎语）的扁平行。
 func (c *TUIChat) visibleHistoryLines() []tuiTranscriptLine {
+	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
+	for _, item := range c.historyItems() {
+		for index, part := range strings.Split(item.Node, "\n") {
+			key := ""
+			if index < len(item.ClickKeys) {
+				key = item.ClickKeys[index]
+			}
+			lines = append(lines, tuiTranscriptLine{text: part, clickKey: key})
+		}
+	}
+	return lines
+}
+
+// historyItems 把历史消息、流式尾部与编辑提示拆成虚拟转录的条目。
+// 每条消息由 MemoizedMessage 渲染；折叠覆盖按消息索引与工具分组键传入。
+func (c *TUIChat) historyItems() []VirtualItem {
 	th := tuiTheme()
 	locale := i18n.GetLocale()
 	hash := c.transcriptHash()
-	if c.transcriptCacheValid && c.transcriptCacheHash == hash && c.transcriptCacheTheme == th && c.transcriptCacheLocale == locale {
-		return c.transcriptCache
+	if c.transcriptItemsValid && c.transcriptCacheHash == hash && c.transcriptCacheTheme == th && c.transcriptCacheLocale == locale {
+		return c.transcriptItems
 	}
-	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
-	// 块间空行：每个消息块底部留一行（对应组件层的 marginBottom={1}）。
-	addBlank := func() {
-		lines = append(lines, tuiTranscriptLine{text: ""})
-	}
+	items := make([]VirtualItem, 0, len(c.ChatHistory)+3)
 	for index, item := range c.ChatHistory {
 		if item.Hidden {
 			continue
 		}
-		role := item.Message.Role
-		content := messageContentString(item.Message.Content)
-		reasoning := ""
-		reasoningStreaming := false
-		if item.Reasoning != nil {
-			reasoning = item.Reasoning.Text
-			reasoningStreaming = item.Reasoning.Active
-		}
-		if role == "user" {
-			if item.UserText != "" {
-				content = item.UserText
-			} else {
-				content, _ = coreutils.SplitServedPrompt(content)
-			}
-			content = strings.TrimSpace(tuiStripReminders(content))
-			if content == "" {
-				continue
-			}
-			userLines := strings.Split(content, "\n")
-			for partIndex, part := range userLines {
-				text := tuiStyle(part, th.Text.Primary, false, false, false)
-				if partIndex == 0 {
-					text = tuiStyle("  > ", th.Text.Subtle, false, false, false) + text
-				} else {
-					text = "    " + text
-				}
-				lines = append(lines, tuiTranscriptLine{text: text})
-			}
-			addBlank()
-			continue
-		}
-		if role == "system" {
-			content = strings.TrimSpace(tuiStripReminders(content))
-			if content == "" {
-				continue
-			}
-			for _, part := range strings.Split(content, "\n") {
-				lines = append(lines, tuiTranscriptLine{
-					text: tuiStyle(part, th.Text.Primary, false, false, false),
-				})
-			}
-			addBlank()
-			continue
-		}
-		if role == "assistant" && content != "" {
-			extracted := cliutils.ExtractThinkingContent(content)
-			if extracted.Thinking != "" && reasoning == "" {
-				reasoning = extracted.Thinking
-			}
-			content = strings.TrimSpace(tuiStripReminders(extracted.CleanedText))
-		}
-		reasoning = tuiStripReminders(reasoning)
-		if reasoning != "" {
-			lines = append(lines, c.reasoningLines(itoa(index), reasoning, reasoningStreaming)...)
-			// 思考块与下方正文/工具之间恰好一行（组件的 marginBottom）。
-			if content != "" || len(item.ToolCallStates) > 0 {
-				addBlank()
-			}
+		props := MemoizedMessageProps{Item: item, Index: index}
+		if expanded, ok := c.ExpandedReasoning[itoa(index)]; ok {
+			props.ReasoningExpanded = &expanded
 		}
 		if len(item.ToolCallStates) > 0 {
-			for toolIndex, state := range item.ToolCallStates {
-				key := itoa(index) + ":" + itoa(toolIndex) + ":" + state.ToolCallID
-				display := NewToolItemDisplay(ToolItemDisplayProps{
-					ToolState: state,
-					IsFirst:   toolIndex == 0,
-				})
-				expanded := c.toolExpanded(key)
-				display.Override = &expanded
-				for _, line := range display.Render() {
-					lines = append(lines, tuiTranscriptLine{text: line, clickKey: key})
-				}
-			}
-			// 只有工具调用、没有正文与思考的步骤紧贴下一块，其余仍留一行。
-			if content != "" || reasoning != "" {
-				addBlank()
-			}
+			expanded := c.toolExpanded(memToolGroupKey(index, item.ToolCallStates))
+			props.ToolsExpanded = &expanded
+		}
+		lines := props.RenderLines()
+		if len(lines) == 0 {
 			continue
 		}
-		if content == "" {
-			if reasoning != "" {
-				addBlank()
-			}
-			continue
-		}
-		rendered := content
-		if role == "assistant" {
-			rendered = RenderMarkdownString(content, markdownSyntaxTheme(th))
-		}
-		for _, part := range strings.Split(rendered, "\n") {
-			text := part
-			if role == "assistant" {
-				// 助手正文整体左缩进一列（组件的 paddingLeft）。
-				text = " " + part
-			}
-			lines = append(lines, tuiTranscriptLine{text: text})
-		}
-		addBlank()
+		items = append(items, virtualItemFor("h:"+itoa(index), lines))
 	}
 	if c.StreamingReasoning != "" {
-		lines = append(lines, c.reasoningLines("streaming", c.StreamingReasoning, true)...)
+		if lines := c.reasoningLines("streaming", c.StreamingReasoning, true); len(lines) > 0 {
+			items = append(items, virtualItemFor("streaming-reasoning", lines))
+		}
 	}
 	if c.StreamingText != "" {
-		streamed := RenderStreamingMarkdown(tuiStripReminders(c.StreamingText), markdownSyntaxTheme(th), "")
-		for _, line := range strings.Split(streamed, "\n") {
-			lines = append(lines, tuiTranscriptLine{text: " " + line})
+		live := core.ChatHistoryItem{
+			Message: core.ChatMessage{
+				Role:     "assistant",
+				Content:  c.StreamingText,
+				Metadata: map[string]any{"isStreaming": true},
+			},
 		}
-		addBlank()
+		streamProps := MemoizedMessageProps{Item: live, Index: len(c.ChatHistory)}
+		if lines := streamProps.RenderLines(); len(lines) > 0 {
+			items = append(items, virtualItemFor("streaming", lines))
+		}
 	}
 	if c.EditSelectorOpen {
-		lines = append(lines, tuiTranscriptLine{text: tuiStyle(i18n.T("edit.none", nil), th.Text.Secondary, false, true, false)})
+		items = append(items, virtualItemFor("edit-selector", []tuiTranscriptLine{{
+			text: tuiStyle(i18n.T("edit.none", nil), th.Text.Secondary, false, true, false),
+		}}))
 	}
-	c.transcriptCache = lines
+	c.transcriptItems = items
 	c.transcriptCacheHash = hash
 	c.transcriptCacheTheme = th
 	c.transcriptCacheLocale = locale
-	c.transcriptCacheValid = true
-	return lines
+	c.transcriptItemsValid = true
+	return items
 }
 
 // reasoningLines 用思考块组件渲染思考文本：流式展开、已结束按偏好折叠，点击切换。
@@ -776,7 +753,7 @@ func (c *TUIChat) bannerLines() []string {
 
 // transcriptContentLines 构建可滚动内容：启动横幅与欢迎语在最前，随后是对话历史，
 // 因此消息变多后横幅会随内容一起滚出屏幕，而不是固定在顶部。
-func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
+func (c *TUIChat) transcriptContentItems() []VirtualItem {
 	banner, logoRows := c.bannerParts()
 	intro := c.introLines()
 	if c.Props.Rows > 0 {
@@ -790,14 +767,34 @@ func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
 			logoRows = 0
 		}
 	}
-	lines := make([]tuiTranscriptLine, 0, len(banner)+len(intro)+len(c.ChatHistory)*3)
-	for _, line := range banner {
-		lines = append(lines, tuiTranscriptLine{text: line})
+	history := c.historyItems()
+	items := make([]VirtualItem, 0, len(history)+1)
+	if len(banner)+len(intro) > 0 {
+		lines := make([]tuiTranscriptLine, 0, len(banner)+len(intro))
+		for _, line := range banner {
+			lines = append(lines, tuiTranscriptLine{text: line})
+		}
+		for _, line := range intro {
+			lines = append(lines, tuiTranscriptLine{text: line})
+		}
+		items = append(items, virtualItemFor("chrome", lines))
 	}
-	for _, line := range intro {
-		lines = append(lines, tuiTranscriptLine{text: line})
+	items = append(items, history...)
+	return items
+}
+
+func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
+	items := c.transcriptContentItems()
+	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
+	for _, item := range items {
+		for index, part := range strings.Split(item.Node, "\n") {
+			key := ""
+			if index < len(item.ClickKeys) {
+				key = item.ClickKeys[index]
+			}
+			lines = append(lines, tuiTranscriptLine{text: part, clickKey: key})
+		}
 	}
-	lines = append(lines, c.visibleHistoryLines()...)
 	return lines
 }
 
@@ -819,7 +816,7 @@ func (c *TUIChat) statusLines() []string {
 			start = nowMs
 		}
 		status := RenderActionStatus(ActionStatusProps{
-			Message:      "",
+			Message:      i18n.T("action.thinking", nil),
 			Visible:      true,
 			ShowSpinner:  true,
 			SpinnerFrame: c.spinnerFrame(),
@@ -908,9 +905,12 @@ func (c *TUIChat) composerLines() []string {
 		}
 	}
 	if len(c.QueuedMessages) > 0 {
-		label := i18n.T("composer.queuedLabel", nil)
-		for _, message := range c.QueuedMessages {
-			lines = append(lines, tuiStyle("  "+label+" "+message, th.Text.Secondary, false, false, true))
+		queued := make([]stream.QueuedMessage, 0, len(c.QueuedMessages))
+		for index, message := range c.QueuedMessages {
+			queued = append(queued, stream.QueuedMessage{ID: itoa(index), Message: message})
+		}
+		for _, line := range strings.Split(RenderQueuedMessages(QueuedMessagesProps{Messages: queued}), "\n") {
+			lines = append(lines, line)
 		}
 	}
 	if readout := c.contextReadoutLine(th); readout != "" {
@@ -1105,6 +1105,13 @@ func (c *TUIChat) handleVimKey(input string, key lo18Key) bool {
 	}
 	// 终端可能把连续按键合并成一段文本送达；普通模式下逐个字符过状态机。
 	if c.vimState.Mode == vim.VimModeNormal && !key.Ctrl && !key.Meta && len([]rune(input)) > 1 {
+		if strings.ContainsAny(input, "\n\r") {
+			// 带换行的块是粘贴：转回插入模式整段写入，不把字符当命令执行。
+			run(vim.VimKey{Name: "i", Sequence: "i", Insertable: true})
+			c.inputBuffer().InsertText(input)
+			c.syncInput()
+			return true
+		}
 		runes := []rune(input)
 		for index := 0; index < len(runes); index++ {
 			if c.vimState.Mode != vim.VimModeNormal {
@@ -1264,6 +1271,7 @@ func (c *TUIChat) fileSuggestionLines() []string {
 	start := maxInt(0, minInt(selected-maxVisibleSuggestions/2, len(items)-maxVisibleSuggestions))
 	end := minInt(len(items), start+maxVisibleSuggestions)
 	lines := make([]string, 0, end-start+1)
+	rowItems := make([]int, 0, end-start+2)
 	for index := start; index < end; index++ {
 		pointer := "  "
 		if index == selected {
@@ -1274,8 +1282,11 @@ func (c *TUIChat) fileSuggestionLines() []string {
 			row += "  " + items[index].Description
 		}
 		lines = append(lines, tuiStyle(row, th.Text.Primary, index == selected, false, false))
+		rowItems = append(rowItems, index)
 	}
-	lines = append(lines, tuiStyle("("+itoa(selected+1)+"/"+itoa(len(items))+")  ↑/↓ to navigate · Tab/Enter to accept · Esc to close", th.Text.Secondary, false, false, false))
+	lines = append(lines, tuiStyle("("+itoa(selected+1)+"/"+itoa(len(items))+")", th.Text.Secondary, false, false, false))
+	rowItems = append(rowItems, -1)
+	c.paletteRowItems = rowItems
 	return lines
 }
 
@@ -1398,8 +1409,10 @@ func (c *TUIChat) slashPaletteLines() []string {
 	}
 	nameWidth := minInt(maxNameLen+6, maxInt(10, c.Props.Columns*45/100))
 	lines := make([]string, 0, end-first+3)
+	rowItems := make([]int, 0, end-first+3)
 	if len(parsed.path) > 0 {
 		lines = append(lines, tuiStyle("-- /"+strings.Join(parsed.path, " ")+" --", th.Text.Secondary, false, false, false))
+		rowItems = append(rowItems, -1)
 	}
 	for index := first; index < end; index++ {
 		isSelected := index == selected
@@ -1418,9 +1431,12 @@ func (c *TUIChat) slashPaletteLines() []string {
 		lines = append(lines, tuiStyle(pointer, th.Accent, false, false, false)+
 			tuiStyle(label, nameColor, isSelected, false, false)+"  "+
 			tuiStyle(description, descColor, false, false, false))
+		rowItems = append(rowItems, index)
 	}
-	hint := "(" + itoa(selected+1) + "/" + itoa(len(filtered)) + ")  ↑/↓ to navigate · Tab to complete · Esc to close"
+	hint := "(" + itoa(selected+1) + "/" + itoa(len(filtered)) + ")"
 	lines = append(lines, tuiStyle(hint, th.Text.Secondary, false, false, false))
+	rowItems = append(rowItems, -1)
+	c.paletteRowItems = rowItems
 	return lines
 }
 
@@ -1474,6 +1490,9 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 			return
 		}
 		c.navModel.HandleKey(input, key)
+		return
+	}
+	if c.handleContextMenuKey(input, key) {
 		return
 	}
 	if c.historySearchActive {
@@ -1849,12 +1868,39 @@ func (c *TUIChat) pageDown() {
 	c.scrollBy(maxInt(1, c.transcriptCapacity()-1))
 }
 
+// wheelLines 把滚轮事件换算成行数：孤立一格走一行，快速连续滚动按间隔加速
+// （最多 6 行），同一格内连发的细粒度事件仍按一行计。
+func (c *TUIChat) wheelLines(direction int) int {
+	now := c.now()
+	gap := now.Sub(c.wheelLastAt).Milliseconds()
+	same := direction == c.wheelLastDir && gap <= 200
+	c.wheelLastAt = now
+	c.wheelLastDir = direction
+	if !same {
+		c.wheelAverageGapMs = 0
+		c.wheelCarry = 0
+		return 1
+	}
+	if gap < 5 {
+		return 1
+	}
+	if c.wheelAverageGapMs == 0 {
+		c.wheelAverageGapMs = float64(gap)
+	} else {
+		c.wheelAverageGapMs = (c.wheelAverageGapMs + float64(gap)) / 2
+	}
+	lines := math.Min(6, math.Max(1, 100/c.wheelAverageGapMs)) + c.wheelCarry
+	whole := math.Floor(lines)
+	c.wheelCarry = lines - whole
+	return int(whole)
+}
+
 func (c *TUIChat) wheelUp() {
-	c.scrollBy(-1)
+	c.scrollBy(-c.wheelLines(-1))
 }
 
 func (c *TUIChat) wheelDown() {
-	c.scrollBy(1)
+	c.scrollBy(c.wheelLines(1))
 }
 
 func (c *TUIChat) effectiveStart(lineCount, capacity int) int {
@@ -2255,12 +2301,258 @@ func (c *TUIChat) ClickRow(row int) {
 		c.jumpToLatest()
 		return
 	}
+	if strings.HasPrefix(key, "suggest:") {
+		index := 0
+		for _, r := range strings.TrimPrefix(key, "suggest:") {
+			if r >= '0' && r <= '9' {
+				index = index*10 + int(r-'0')
+			}
+		}
+		if c.showFileSearch {
+			items := c.atSuggestions()
+			if index >= 0 && index < len(items) {
+				c.selectedFileIndex = index
+				c.acceptAtSuggestion(items[index])
+			}
+			return
+		}
+		matches := c.slashPaletteMatches()
+		if index >= 0 && index < len(matches) {
+			c.SlashSelected = index
+			c.slashPaletteAccept(true)
+		}
+		return
+	}
 	if strings.HasPrefix(key, "reasoning:") {
 		base := strings.TrimPrefix(key, "reasoning:")
 		c.ExpandedReasoning[base] = !c.reasoningExpanded(base, base == "streaming")
 		return
 	}
 	c.ExpandedTools[key] = !c.toolExpanded(key)
+}
+
+// ---- 右键上下文菜单（ContextMenu 组件接线） ----
+
+// contextMenuItemsFor 按目标表面计算菜单项。
+func (c *TUIChat) contextMenuItemsFor(target selection.ContextMenuTarget) []ContextMenuItem {
+	if target == selection.ContextMenuTargetComposer {
+		return ContextMenuItems(c.hasComposerSelection(), c.InputBuffer != "")
+	}
+	return ContextMenuItems(c.hasTranscriptSelection(), len(c.transcriptPlain) > 0)
+}
+
+// OpenContextMenu 在 (row,col)（0 起终端格）为目标表面打开右键菜单。
+func (c *TUIChat) OpenContextMenu(target selection.ContextMenuTarget, row, col int) {
+	items := c.contextMenuItemsFor(target)
+	selected := selection.FirstEnabledIndex(items)
+	view := &ContextMenuView{Row: row + 1, Col: col + 1, Items: items, SelectedIndex: selected}
+	menu := &ContextMenu{Menu: view, Rows: c.Props.Rows, Columns: c.Props.Columns}
+	menu.OnAction = func(action ContextMenuAction) { c.runContextMenuAction(action) }
+	c.contextMenu = &tuiContextMenuState{Row: row, Col: col, Target: target, SelectedIndex: selected, Menu: menu}
+}
+
+// CloseContextMenu 关闭右键菜单。
+func (c *TUIChat) CloseContextMenu() {
+	c.contextMenu = nil
+}
+
+// runContextMenuAction 把菜单动作路由到打开菜单的表面并关闭菜单。
+func (c *TUIChat) runContextMenuAction(action ContextMenuAction) {
+	target := selection.ContextMenuTargetTranscript
+	if c.contextMenu != nil {
+		target = c.contextMenu.Target
+	}
+	selection.PerformContextMenuAction(action, target, selection.ContextMenuActionHandlers{
+		Copy: func(surface selection.ContextMenuTarget) {
+			if surface == selection.ContextMenuTargetComposer {
+				c.copyComposerSelection()
+				return
+			}
+			c.copyTranscriptSelection()
+		},
+		Paste: func() { c.handlePasteClipboard() },
+		SelectAll: func(surface selection.ContextMenuTarget) {
+			if surface == selection.ContextMenuTargetComposer {
+				c.selectAllComposer()
+				return
+			}
+			c.selectAllTranscript()
+		},
+	})
+	c.CloseContextMenu()
+}
+
+// HandleRightClick 处理右键按下：菜单开启时打开 ContextMenu，关闭时保持复制/粘贴。
+func (c *TUIChat) HandleRightClick(row, col int) bool {
+	_, _, onComposer := c.composerPointAt(row, col)
+	if ContextMenuEnabled(nil) {
+		target := selection.ContextMenuTargetTranscript
+		if onComposer {
+			target = selection.ContextMenuTargetComposer
+		}
+		c.OpenContextMenu(target, row, col)
+		return true
+	}
+	if onComposer && c.hasComposerSelection() {
+		c.copyComposerSelection()
+	} else if !onComposer && c.hasTranscriptSelection() {
+		c.copyTranscriptSelection()
+	} else {
+		c.handlePasteClipboard()
+	}
+	return true
+}
+
+// handleContextMenuKey 在菜单打开时接管按键：Esc 关闭、上下移动、Enter 执行。
+func (c *TUIChat) handleContextMenuKey(input string, key lo18Key) bool {
+	if c.contextMenu == nil {
+		return false
+	}
+	menu := c.contextMenu
+	if key.Escape {
+		c.CloseContextMenu()
+		return true
+	}
+	items := menu.Menu.Menu.Items
+	switch {
+	case key.UpArrow:
+		menu.SelectedIndex = selection.MoveMenuIndex(menu.SelectedIndex, -1, items)
+		menu.Menu.Menu.SelectedIndex = menu.SelectedIndex
+		return true
+	case key.DownArrow:
+		menu.SelectedIndex = selection.MoveMenuIndex(menu.SelectedIndex, 1, items)
+		menu.Menu.Menu.SelectedIndex = menu.SelectedIndex
+		return true
+	case key.Return:
+		if menu.SelectedIndex >= 0 && menu.SelectedIndex < len(items) && items[menu.SelectedIndex].Enabled {
+			c.runContextMenuAction(items[menu.SelectedIndex].ID)
+			return true
+		}
+		c.CloseContextMenu()
+		return false
+	}
+	c.CloseContextMenu()
+	return false
+}
+
+// HandleContextMenuMouse 处理菜单上的鼠标移动（悬停高亮）与点击；
+// 坐标是 0 起终端格。
+func (c *TUIChat) HandleContextMenuMouse(row, col int, kind string) bool {
+	if c.contextMenu == nil || c.contextMenu.Menu == nil {
+		return false
+	}
+	menu := c.contextMenu.Menu
+	itemIndex := row - (menu.MenuTop() + 1)
+	if itemIndex < 0 || itemIndex >= len(menu.Menu.Items) {
+		if kind == "press" {
+			c.CloseContextMenu()
+			return true
+		}
+		return false
+	}
+	switch kind {
+	case "move":
+		if menu.Menu.Items[itemIndex].Enabled && itemIndex != c.contextMenu.SelectedIndex {
+			c.contextMenu.SelectedIndex = itemIndex
+			menu.Menu.SelectedIndex = itemIndex
+		}
+		return true
+	case "press":
+		return menu.HandleClick(row+1, col+1)
+	}
+	return false
+}
+
+// tuiPrefixVisibleWidth 截取一段可能带 ANSI 样式的文本到给定可见宽度，
+// 用于把菜单覆盖在屏幕行上。
+func tuiPrefixVisibleWidth(text string, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	var out strings.Builder
+	used := 0
+	inEscape := false
+	for _, r := range text {
+		if r == 0x1b {
+			inEscape = true
+			out.WriteRune(r)
+			continue
+		}
+		if inEscape {
+			out.WriteRune(r)
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEscape = false
+			}
+			continue
+		}
+		w := compRunewidth(string(r))
+		if used+w > width {
+			break
+		}
+		out.WriteRune(r)
+		used += w
+	}
+	if used < width {
+		out.WriteString(strings.Repeat(" ", width-used))
+	}
+	return out.String()
+}
+
+// contextMenuOverlay 把菜单覆盖在屏幕行上（修改并返回 lines）。
+func (c *TUIChat) contextMenuOverlay(lines []string) []string {
+	if c.contextMenu == nil || c.contextMenu.Menu == nil {
+		return lines
+	}
+	menu := c.contextMenu.Menu
+	top := menu.MenuTop()
+	left := menu.MenuLeft()
+	rendered := strings.Split(menu.Render(), "\n")
+	for index, menuLine := range rendered {
+		row := top + index
+		if row < 0 || row >= len(lines) {
+			continue
+		}
+		lines[row] = tuiPrefixVisibleWidth(lines[row], left) + menuLine
+	}
+	return lines
+}
+
+// HandleSuggestionHover 处理鼠标停在建议面板候选行上：只移动高亮，不提交。
+// row 是 0 起屏幕行。
+func (c *TUIChat) HandleSuggestionHover(row int) bool {
+	if row < 0 || row >= len(c.lastRowMeta) {
+		return false
+	}
+	key := c.lastRowMeta[row]
+	if !strings.HasPrefix(key, "suggest:") {
+		return false
+	}
+	index := 0
+	for _, r := range strings.TrimPrefix(key, "suggest:") {
+		if r >= '0' && r <= '9' {
+			index = index*10 + int(r-'0')
+		}
+	}
+	if c.showFileSearch {
+		items := c.atSuggestions()
+		if index < 0 || index >= len(items) {
+			return false
+		}
+		if c.selectedFileIndex != index {
+			c.selectedFileIndex = index
+			return true
+		}
+		return false
+	}
+	matches := c.slashPaletteMatches()
+	if index < 0 || index >= len(matches) {
+		return false
+	}
+	if c.SlashSelected != index {
+		c.SlashSelected = index
+		return true
+	}
+	return false
 }
 
 // View 渲染整个界面文本，并记录每行可点击区域。
@@ -2289,8 +2581,6 @@ func (c *TUIChat) View() string {
 		capacity = maxInt(capacity, len(transcript))
 	}
 	start := c.effectiveStart(len(transcript), capacity)
-	end := minInt(len(transcript), start+capacity)
-	window := transcript[start:end]
 	showJumpHint := !c.following && len(transcript) > capacity
 
 	plain := make([]string, len(transcript))
@@ -2298,6 +2588,33 @@ func (c *TUIChat) View() string {
 		plain[index] = stripANSIForWidth(line.text)
 	}
 	c.transcriptPlain = plain
+
+	// VirtualTranscript 只挂载视口附近的条目，并复用上一帧量到的高度。
+	if c.virtual == nil {
+		c.virtual = NewVirtualTranscriptState()
+	}
+	var selectionRows *SelectionRows
+	if c.transcriptSelection != nil {
+		firstRow := minInt(c.transcriptSelection.Anchor.Row, c.transcriptSelection.Focus.Row)
+		lastRow := maxInt(c.transcriptSelection.Anchor.Row, c.transcriptSelection.Focus.Row)
+		selectionRows = &SelectionRows{Start: firstRow, End: lastRow}
+	}
+	mounted := c.virtual.Render(c.transcriptContentItems(), start, capacity, selectionRows, c.Props.Columns)
+	window := mounted.Lines
+	windowKeys := mounted.LineKeys
+	if len(window) == 0 && len(transcript) > 0 && start < len(transcript) {
+		window = nil
+		for _, line := range transcript[start:minInt(len(transcript), start+capacity)] {
+			window = append(window, line.text)
+			windowKeys = append(windowKeys, line.clickKey)
+		}
+	}
+	bar := ""
+	if len(transcript) > capacity {
+		geometry := ScrollbarGeometryFor(start, capacity, len(transcript))
+		bar = RenderScrollBarColumn(&geometry)
+	}
+	barGlyphs := splitLines(bar)
 
 	lines := make([]string, 0, len(window)+len(status)+len(palette)+len(composer)+1)
 	meta := make([]string, 0, cap(lines))
@@ -2307,15 +2624,24 @@ func (c *TUIChat) View() string {
 		meta = append(meta, clickKey)
 	}
 	c.transcriptWindowTop = len(lines)
-	for offset, line := range window {
-		text := line.text
+	for offset := range window {
+		text := window[offset]
 		if c.transcriptSelection != nil {
 			row := start + offset
-			if sel := selection.SelectionOnVisualLine(c.transcriptSelection, row, plain[row]); sel != nil {
-				text = tuiHighlightTranscriptLine(text, sel)
+			if row < len(plain) {
+				if sel := selection.SelectionOnVisualLine(c.transcriptSelection, row, plain[row]); sel != nil {
+					text = tuiHighlightTranscriptLine(text, sel)
+				}
 			}
 		}
-		addLine(text, line.clickKey)
+		if offset < len(barGlyphs) {
+			text += barGlyphs[offset]
+		}
+		clickKey := ""
+		if offset < len(windowKeys) {
+			clickKey = windowKeys[offset]
+		}
+		addLine(text, clickKey)
 	}
 	c.transcriptStart = start
 	c.transcriptWindowLen = len(window)
@@ -2328,8 +2654,14 @@ func (c *TUIChat) View() string {
 	for _, line := range status {
 		addLine(line, "")
 	}
-	for _, line := range palette {
-		addLine(line, "")
+	c.paletteRowTop = len(lines)
+	c.paletteRowCount = len(palette)
+	for index, line := range palette {
+		clickKey := ""
+		if index < len(c.paletteRowItems) && c.paletteRowItems[index] >= 0 {
+			clickKey = "suggest:" + itoa(c.paletteRowItems[index])
+		}
+		addLine(line, clickKey)
 	}
 	composerTop := len(lines)
 	for index, line := range composer {
@@ -2343,6 +2675,7 @@ func (c *TUIChat) View() string {
 		addLine(line, clickKey)
 	}
 	c.composerInputTopRow = composerTop + c.composerInputOffset
+	lines = c.contextMenuOverlay(lines)
 	c.lastRowMeta = meta
 	c.lastRendered = true
 	return strings.Join(lines, "\n")

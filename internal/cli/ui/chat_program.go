@@ -276,11 +276,32 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 	mouse := msg.Mouse()
+	// 菜单打开时鼠标只服务于菜单：移动高亮、点击执行、滚轮忽略（与上下文菜单的模态一致）。
+	if m.chat.contextMenu != nil {
+		switch msg.(type) {
+		case tea.MouseClickMsg:
+			if mouse.Button == tea.MouseRight {
+				m.chat.CloseContextMenu()
+				return
+			}
+			if mouse.Button == tea.MouseLeft {
+				m.chat.HandleContextMenuMouse(mouse.Y, mouse.X, "press")
+				return
+			}
+		case tea.MouseMotionMsg:
+			m.chat.HandleContextMenuMouse(mouse.Y, mouse.X, "move")
+			return
+		}
+	}
 	switch mouse.Button {
 	case tea.MouseWheelUp:
 		m.chat.HandleKey("", lo18Key{WheelUp: true})
 	case tea.MouseWheelDown:
 		m.chat.HandleKey("", lo18Key{WheelDown: true})
+	case tea.MouseRight:
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			m.chat.HandleRightClick(mouse.Y, mouse.X)
+		}
 	case tea.MouseLeft:
 		switch msg.(type) {
 		case tea.MouseClickMsg:
@@ -307,6 +328,11 @@ func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 			if !m.chat.HandleComposerMouse(mouse.Y, mouse.X, "release") {
 				m.chat.HandleTranscriptMouse(mouse.Y, mouse.X, "release")
 			}
+		}
+	case tea.MouseNone:
+		// 没有按键的移动就是悬停：高亮建议面板候选行。
+		if _, ok := msg.(tea.MouseMotionMsg); ok {
+			m.chat.HandleSuggestionHover(mouse.Y)
 		}
 	}
 }

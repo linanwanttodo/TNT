@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
@@ -71,8 +72,15 @@ func TestTUIChatTranscript(t *testing.T) {
 		if !strings.Contains(lines[composerIndex+2], "Auto") {
 			t.Fatalf("footer missing Auto: %q", lines[composerIndex+2])
 		}
-		if strings.Contains(chat.View(), "│") {
-			t.Fatalf("frame should not contain box rails")
+		// 内容超出视口时对话区右侧画出滚动条列（ScrollBarColumn），
+		// 输入区仍无侧栏：竖线只允许出现在对话区窗口内。
+		composerRule := composerIndex - 1
+		transcriptText := strings.Join(lines[:composerRule], "\n")
+		if !strings.Contains(transcriptText, "█") && !strings.Contains(transcriptText, "│") {
+			t.Fatalf("scrollable transcript should carry the scrollbar column")
+		}
+		if strings.Contains(strings.Join(lines[composerRule:], "\n"), "│") {
+			t.Fatalf("composer area should not contain box rails")
 		}
 		if len(lines) > 12 {
 			t.Fatalf("frame exceeded 12 rows: %d", len(lines))
@@ -271,16 +279,27 @@ func TestTUIChatTranscript(t *testing.T) {
 		}
 	})
 
-	t.Run("keeps the working spinner out of the transcript", func(t *testing.T) {
+	t.Run("renders the working spinner directly below the newest message", func(t *testing.T) {
 		chat := t18TranscriptChat()
 		chat.ChatHistory = t18Conversation(1)
 		chat.IsWaitingForResponse = true
+		chat.ResponseStartTime = time.Now()
 		frame := chat.View()
-		if strings.Contains(frame, "Thinking") {
-			t.Fatalf("working indicator should live in the terminal title, not the transcript: %s", frame)
+		lines := strings.Split(frame, "\n")
+		messageIndex, spinnerIndex := -1, -1
+		for index, line := range lines {
+			if messageIndex < 0 && strings.Contains(line, "answer 1") {
+				messageIndex = index
+			}
+			if spinnerIndex < 0 && strings.Contains(line, "Thinking") {
+				spinnerIndex = index
+			}
 		}
-		if !strings.Contains(frame, "answer 1") {
-			t.Fatalf("message missing while waiting: %s", frame)
+		if messageIndex < 0 || spinnerIndex <= messageIndex {
+			t.Fatalf("spinner should follow the newest message: %s", frame)
+		}
+		if spinnerIndex-messageIndex > 2 {
+			t.Fatalf("spinner should sit directly below the newest message (delta=%d): %s", spinnerIndex-messageIndex, frame)
 		}
 		if !strings.Contains(frame, "esc to interrupt") {
 			t.Fatalf("footer missing interrupt hint: %s", frame)

@@ -43,10 +43,9 @@ func TestTUIChatToolDisplay(t *testing.T) {
 		if !strings.Contains(frame, "/") {
 			t.Fatalf("frame missing slash: %s", frame)
 		}
-		hasIndicator := strings.Contains(frame, "↑/↓ to navigate") ||
-			strings.Contains(frame, "/exit") ||
-			strings.Contains(frame, "◉ /") ||
-			strings.Contains(frame, "/ for slash commands")
+		// 建议面板只列候选与位置计数，键位说明不再画在每一帧上。
+		hasIndicator := strings.Contains(frame, "(1/") &&
+			(strings.Contains(frame, "/help") || strings.Contains(frame, "/exit") || strings.Contains(frame, "/clear"))
 		if !hasIndicator {
 			t.Fatalf("no slash command indicator in frame: %s", frame)
 		}

@@ -185,6 +185,10 @@ type MemoizedMessageProps struct {
 	Item       core.ChatHistoryItem
 	Index      int
 	HideBullet bool
+	// ReasoningExpanded 覆盖思考块的折叠状态；nil 时按全局偏好。
+	ReasoningExpanded *bool
+	// ToolsExpanded 覆盖工具分组的展开状态；nil 时按全局偏好。
+	ToolsExpanded *bool
 }
 
 // ToolThinking 是合并进工具聚合行的思考信息。
@@ -290,7 +294,7 @@ func BuildMessageDisplay(item core.ChatHistoryItem) MessageDisplay {
 	if reasoningText == "" {
 		reasoningText = extractedThought
 	}
-	reasoningText = compSanitizeTerminalText(reasoningText)
+	reasoningText = compSanitizeTerminalText(tuiStripReminders(reasoningText))
 
 	formattedContent := rawFormattedContent
 	if isAssistant {
@@ -327,15 +331,21 @@ func BuildMessageDisplay(item core.ChatHistoryItem) MessageDisplay {
 }
 
 func memRawFormattedContent(userText string, content any, isUser bool) string {
-	if isUser && userText != "" {
-		return compSanitizeTerminalText(userText)
+	if isUser {
+		if userText == "" {
+			userText, _ = utils.SplitServedPrompt(FormatMessageContentForDisplay(content))
+		}
+		return compSanitizeTerminalText(strings.TrimSpace(tuiStripReminders(userText)))
 	}
-	return compSanitizeTerminalText(FormatMessageContentForDisplay(content))
+	return compSanitizeTerminalText(tuiStripReminders(FormatMessageContentForDisplay(content)))
 }
 
 // renderThinkingMessage 渲染思考块（使用 ThinkingMessage 组件）。
-func renderThinkingMessage(thought string, isStreaming bool) string {
+func renderThinkingMessage(thought string, isStreaming bool, expanded *bool) string {
 	message := NewThinkingMessage(ThinkingMessageProps{Thought: thought, IsStreaming: isStreaming})
+	if expanded != nil {
+		message.Override = expanded
+	}
 	lines := message.Render()
 	if len(lines) == 0 {
 		return ""
@@ -353,7 +363,7 @@ func renderThinkingMessage(thought string, isStreaming bool) string {
 }
 
 // renderToolGroupDisplay 渲染工具分组（使用 ToolGroupDisplay 组件）。
-func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThinking) string {
+func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThinking, expanded *bool) string {
 	var groupThinking *ToolGroupThinking
 	if thinking != nil {
 		groupThinking = &ToolGroupThinking{
@@ -364,40 +374,81 @@ func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThink
 			ThinkingActive:  thinking.ThinkingActive,
 		}
 	}
-	lines := RenderToolGroupDisplay(ToolGroupDisplayProps{ToolStates: toolStates, Thinking: groupThinking})
-	return strings.Join(lines, "\n")
+	group := NewToolGroupDisplay(ToolGroupDisplayProps{ToolStates: toolStates, Thinking: groupThinking})
+	if expanded != nil {
+		group.Override = expanded
+	}
+	return strings.Join(group.Render(), "\n")
+}
+
+// memToolGroupKey 是一次工具分组的点击键（聊天主屏用它记录展开覆盖）。
+func memToolGroupKey(index int, states []core.ToolCallState) string {
+	id := ""
+	if len(states) > 0 {
+		id = states[0].ToolCallID
+	}
+	return itoa(index) + ":0:" + id
 }
 
 // Render 渲染单条历史消息。
 func (m MemoizedMessageProps) Render() string {
+	rendered := m.RenderLines()
+	texts := make([]string, 0, len(rendered))
+	for _, line := range rendered {
+		texts = append(texts, line.text)
+	}
+	return strings.Join(texts, "\n")
+}
+
+// RenderLines 渲染单条历史消息并标注每行的点击键：思考块行归到
+// "reasoning:<index>"，工具分组行归到分组的展开键。
+func (m MemoizedMessageProps) RenderLines() []tuiTranscriptLine {
 	item := m.Item
 	if item.Hidden {
-		return ""
+		return nil
 	}
 	theme := tuiTheme()
 	message := item.Message
+	lines := make([]tuiTranscriptLine, 0, 4)
 	if message.Role == "system" {
-		return compStyle(compSanitizeTerminalText(FormatMessageContentForDisplay(message.Content)), theme.Text.Primary, "", false, false, false, false, false)
+		content := strings.TrimSpace(tuiStripReminders(FormatMessageContentForDisplay(message.Content)))
+		if content == "" {
+			return nil
+		}
+		for _, part := range strings.Split(content, "\n") {
+			lines = append(lines, tuiTranscriptLine{text: compStyle(part, theme.Text.Primary, "", false, false, false, false, false)})
+		}
+		lines = append(lines, tuiTranscriptLine{})
+		return lines
 	}
 	if item.ConversationSummary != "" {
 		// 摘要只作为模型上下文；转录只显示边界线。
-		return RenderCompactionBoundary()
+		return []tuiTranscriptLine{{text: RenderCompactionBoundary()}}
 	}
 	view := BuildMessageDisplay(item)
-	lines := make([]string, 0, 4)
+	reasoningKey := "reasoning:" + itoa(m.Index)
 	if view.ReasoningText != "" && view.ToolThinking == nil {
-		thinking := renderThinkingMessage(view.ReasoningText, view.ThinkingStreaming)
+		thinking := renderThinkingMessage(view.ReasoningText, view.ThinkingStreaming, m.ReasoningExpanded)
 		if thinking != "" {
-			lines = append(lines, thinking)
+			for _, line := range strings.Split(thinking, "\n") {
+				lines = append(lines, tuiTranscriptLine{text: line, clickKey: reasoningKey})
+			}
 			if view.ThinkingMargin > 0 {
-				lines = append(lines, "")
+				lines = append(lines, tuiTranscriptLine{})
 			}
 		}
 	}
 	if view.HasContent || view.IsUser || view.IsStreaming {
 		if view.IsUser {
-			lines = append(lines, compStyle(" > ", theme.Text.Subtle, "", false, false, false, false, false)+
-				compStyle(view.FormattedContent, theme.Text.Primary, "", false, false, false, false, false))
+			for partIndex, part := range strings.Split(view.FormattedContent, "\n") {
+				text := compStyle(part, theme.Text.Primary, "", false, false, false, false, false)
+				if partIndex == 0 {
+					text = compStyle("  > ", theme.Text.Subtle, "", false, false, false, false, false) + text
+				} else {
+					text = "    " + text
+				}
+				lines = append(lines, tuiTranscriptLine{text: text})
+			}
 		} else {
 			var rendered string
 			if view.IsLiveStreaming {
@@ -410,17 +461,21 @@ func (m MemoizedMessageProps) Render() string {
 				rendered = RenderMarkdownString(view.FormattedContent, markdownSyntaxTheme(tuiTheme()))
 			}
 			for _, line := range strings.Split(rendered, "\n") {
-				lines = append(lines, " "+line)
+				lines = append(lines, tuiTranscriptLine{text: " " + line})
 			}
 		}
 	}
 	if view.HasTools {
-		lines = append(lines, renderToolGroupDisplay(item.ToolCallStates, view.ToolThinking))
+		toolKey := memToolGroupKey(m.Index, item.ToolCallStates)
+		rendered := renderToolGroupDisplay(item.ToolCallStates, view.ToolThinking, m.ToolsExpanded)
+		for _, line := range strings.Split(rendered, "\n") {
+			lines = append(lines, tuiTranscriptLine{text: line, clickKey: toolKey})
+		}
 	}
 	if view.BottomMargin > 0 {
-		lines = append(lines, "")
+		lines = append(lines, tuiTranscriptLine{})
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 // ClickUserTurn 处理用户回合点击：把原始输入交回编辑器（对应 ClickableUserTurn 的点击）。

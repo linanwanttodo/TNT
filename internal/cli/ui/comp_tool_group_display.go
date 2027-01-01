@@ -480,7 +480,11 @@ func (g *ToolGroupDisplay) Render() []string {
 	ticking := thinking != nil && thinking.ThinkingActive && hasThinkingStart
 	hasThinking := thinking != nil && (thinking.HasThinking || strings.TrimSpace(thinking.Text) != "" || ticking)
 	if len(g.Props.ToolStates) == 1 && !hasThinking {
-		return g.itemFor(g.Props.ToolStates[0], 0, false).Render()
+		item := g.itemFor(g.Props.ToolStates[0], 0, false)
+		if g.Override != nil {
+			item.Override = g.Override
+		}
+		return item.Render()
 	}
 	zh := i18n.GetLocale() == i18n.LocaleZhCN
 	aggregatable := make([]util.AggregatableToolCall, 0, len(g.Props.ToolStates))
