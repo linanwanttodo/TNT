@@ -699,6 +699,7 @@ func (c *ChatController) handleSlashCommandProcessing(message string) *string {
 		OnShowThinkingSelector:  c.Props.OnShowThinkingSelector,
 		OnShowUpdateSelector:    c.Props.OnShowUpdateSelector,
 		OnShowThemeSelector:     c.Props.OnShowThemeSelector,
+		OnShowLanguageSelector:  c.Props.OnShowLanguageSelector,
 		OnShowConfigSelector:    c.Props.OnShowConfigSelector,
 		OnShowMCPSelector:       c.Props.OnShowMCPSelector,
 		OnShowMcpMarketplace:    c.Props.OnShowMcpMarketplace,

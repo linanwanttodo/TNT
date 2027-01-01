@@ -35,6 +35,7 @@ const (
 	ScreenTeamTasks ScreenID = "teamTasks"
 	ScreenExport    ScreenID = "export"
 	ScreenTheme     ScreenID = "theme"
+	ScreenLanguage  ScreenID = "language"
 	ScreenConfig    ScreenID = "config"
 	ScreenPalette   ScreenID = "palette"
 	ScreenUsage     ScreenID = "usage"
@@ -80,7 +81,7 @@ var ScreenRenderers = map[ScreenID]func(props ScreenProps) any{}
 
 // screensOrder 是 SCREENS 的固定顺序（与 TS 相同）。
 var screensOrder = []ScreenID{
-	ScreenMCP, ScreenMCPMarket, ScreenPlugins, ScreenSkills, ScreenUpdate, ScreenTheme,
+	ScreenMCP, ScreenMCPMarket, ScreenPlugins, ScreenSkills, ScreenUpdate, ScreenTheme, ScreenLanguage,
 	ScreenConfig, ScreenUsage, ScreenPalette, ScreenModel, ScreenThinking, ScreenAddModel, ScreenSession,
 	ScreenExport, ScreenSubagents, ScreenTree, ScreenJobs, ScreenTaskBoard, ScreenTeamTasks,
 	ScreenDiff, ScreenEdit, ScreenChat,

@@ -94,18 +94,18 @@ func (m *updateNavModel) Render() string {
 	}
 	options := m.selector.Options()
 	symbol := CurrentSymbols().Selected
-	for index, option := range options {
-		pointer := "  "
-		color := th.Text.Primary
-		if index == m.selected {
-			pointer = symbol + " "
-			color = th.Accent
-		}
-		rows = append(rows, tuiStyle(pointer+option.Name, color, index == m.selected, false, false))
-	}
 	columns := m.columns
 	if columns <= 0 {
 		columns = CurrentTerminalSize().Columns
+	}
+	for index, option := range options {
+		pointer := "  "
+		if index == m.selected {
+			pointer = symbol + " "
+			rows = append(rows, ScreenBlock(pointer+option.Name, columns))
+			continue
+		}
+		rows = append(rows, tuiStyle(pointer+option.Name, th.Text.Primary, false, false, false))
 	}
 	return strings.Join(RenderScreenShell(ScreenShellProps{
 		Title:   m.selector.Title(),

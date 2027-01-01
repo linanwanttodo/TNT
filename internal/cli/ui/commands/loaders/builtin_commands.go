@@ -130,9 +130,10 @@ func builtinSlashCommandSpecs() []SlashCommand {
 // LoadCommands 返回内置命令；/plugins 与 /skills 直接运行，/skills 追加已安装技能名。
 func (BuiltinCommandLoader) LoadCommands(_ CommandLoadContext) ([]SlashCommand, error) {
 	commands := builtinSlashCommandSpecs()
-	// 两个面板都在裸命令上打开；子命令仍是合法路径，但精确命令名上回车不能下钻列表。
+	// 选择器/面板在裸命令上直接打开；子命令仍是合法路径，但精确命令名上回车不能下钻列表。
 	for i := range commands {
-		if commands[i].Name == "plugins" || commands[i].Name == "skills" {
+		switch commands[i].Name {
+		case "plugins", "skills", "effort", "language":
 			commands[i].RunsDirectly = true
 		}
 	}

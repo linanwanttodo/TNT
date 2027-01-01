@@ -60,7 +60,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	builtin("brief", "cmd.brief"),
 	builtin("vim", "cmd.vim", withSurfaces("cli")),
 	builtin("debug", "cmd.debug", withSurfaces("cli")),
-	builtin("think", "cmd.think", withSubcommands(
+	builtin("effort", "cmd.think", withSubcommands(
 		// 深度是固定词表，补全可直接提供：输入 `/think ` 即可切换。
 		sub("off", "thought.level.off"),
 		sub("low", "thought.level.low"),
@@ -86,16 +86,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	builtin("tree", "cmd.tree"),
 	builtin("title", "cmd.title"),
 	builtin("goal", "cmd.goal"),
-	builtin("plugins", "cmd.plugins", withSubcommands(
-		sub("list", "plugin.sub.list"),
-		sub("install", "plugin.sub.install"),
-		sub("uninstall", "plugin.sub.uninstall"),
-		sub("update", "plugin.sub.update"),
-		sub("search", "plugin.sub.search"),
-		sub("enable", "plugin.sub.enable"),
-		sub("disable", "plugin.sub.disable"),
-		sub("marketplace", "plugin.sub.marketplace"),
-	)),
+	builtin("plugins", "cmd.plugins"),
 	builtin("worktree", "cmd.worktree"),
 	builtin("output-style", "cmd.outputStyle"),
 	builtin("peer", "cmd.peer"),

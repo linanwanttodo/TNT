@@ -50,6 +50,7 @@ type ProcessSlashCommandResultOptions struct {
 	OnShowThinkingSelector  func()
 	OnShowUpdateSelector    func()
 	OnShowThemeSelector     func()
+	OnShowLanguageSelector  func()
 	OnShowConfigSelector    func()
 	OnShowMCPSelector       func()
 	OnShowMcpMarketplace    func()
@@ -121,6 +122,7 @@ func ProcessSlashCommandResult(options ProcessSlashCommandResultOptions) *string
 		{result.OpenSkillsBrowser, options.OnShowSkillsBrowser},
 		{result.OpenUpdateSelector, options.OnShowUpdateSelector},
 		{result.OpenThemeSelector, options.OnShowThemeSelector},
+		{result.OpenLanguageSelector, options.OnShowLanguageSelector},
 		{result.OpenConfigSelector, options.OnShowConfigSelector},
 		{result.OpenModelSelector, options.OnShowModelSelector},
 		{result.OpenThinkingSelector, options.OnShowThinkingSelector},

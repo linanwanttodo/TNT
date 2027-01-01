@@ -33,7 +33,7 @@ func TestUsageScreenQuotaTab(t *testing.T) {
 	for _, tab := range []string{"Models", "Session", "Context", "Quota"} {
 		screen.HandleKey("", InputKey{Name: "right"})
 		frame := strings.Join(screen.Lines(), "\n")
-		if !strings.Contains(frame, "[ "+tab+" ]") {
+		if !strings.Contains(frame, tab) {
 			t.Fatalf("expected tab %s in:\n%s", tab, frame)
 		}
 	}

@@ -12,51 +12,51 @@ import (
 func TestTUIChatSlashSecondLevel(t *testing.T) {
 	t18SetLocale(t, i18n.LocaleEn)
 
-	openLanguage := func() (*TUIChat, *[]string) {
+	openSSH := func() (*TUIChat, *[]string) {
 		chat := t18Chat("")
 		var submitted []string
 		chat.OnSubmit = func(text string) { submitted = append(submitted, text) }
-		t18Send(chat, "/language")
+		t18Send(chat, "/ssh")
 		t18Send(chat, "\r")
 		return chat, &submitted
 	}
 
 	t.Run("expands the second level instead of running the command", func(t *testing.T) {
-		chat, submitted := openLanguage()
+		chat, submitted := openSSH()
 		if len(*submitted) != 0 {
 			t.Fatalf("submits = %v", *submitted)
 		}
 		frame := chat.View()
-		for _, want := range []string{"-- /language --", "English", "简体中文"} {
+		for _, want := range []string{"-- /ssh --", "status", "disconnect"} {
 			if !strings.Contains(frame, want) {
 				t.Fatalf("frame missing %q:\n%s", want, frame)
 			}
 		}
 		t18Send(chat, "\r")
-		if len(*submitted) != 1 || (*submitted)[0] != "/language en" {
-			t.Fatalf("submits = %v, want [/language en]", *submitted)
+		if len(*submitted) != 1 || (*submitted)[0] != "/ssh status" {
+			t.Fatalf("submits = %v, want [/ssh status]", *submitted)
 		}
 	})
 
 	t.Run("selects the second option with the arrow keys", func(t *testing.T) {
-		chat, submitted := openLanguage()
+		chat, submitted := openSSH()
 		t18Send(chat, "\x1b[B")
 		t18Send(chat, "\r")
-		if len(*submitted) != 1 || (*submitted)[0] != "/language zh-CN" {
-			t.Fatalf("submits = %v, want [/language zh-CN]", *submitted)
+		if len(*submitted) != 1 || (*submitted)[0] != "/ssh disconnect" {
+			t.Fatalf("submits = %v, want [/ssh disconnect]", *submitted)
 		}
 	})
 
 	t.Run("esc returns to the parent level before closing", func(t *testing.T) {
-		chat, submitted := openLanguage()
+		chat, submitted := openSSH()
 		t18Send(chat, "\x1b")
 		if len(*submitted) != 0 {
 			t.Fatalf("submits = %v", *submitted)
 		}
-		if chat.InputBuffer != "/language" {
-			t.Fatalf("input = %q, want /language", chat.InputBuffer)
+		if chat.InputBuffer != "/ssh" {
+			t.Fatalf("input = %q, want /ssh", chat.InputBuffer)
 		}
-		if !strings.Contains(chat.View(), "/language") {
+		if !strings.Contains(chat.View(), "/ssh") {
 			t.Fatalf("frame missing first level:\n%s", chat.View())
 		}
 		t18Send(chat, "\x1b")

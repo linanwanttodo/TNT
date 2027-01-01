@@ -275,7 +275,7 @@ func (b *BottomStatusBar) Render() string {
 
 	thinkingText := ""
 	if modelName != "" && thinkingDepth != "" && !compact {
-		thinkingText = i18n.T("status.think", nil) + ":" + thinkingDepth
+		thinkingText = "effort:" + thinkingDepth
 	}
 	showThinking := thinkingText != "" && EstimateStatusRowWidth(StatusRowWidthInput{
 		WorkspaceName:  workspaceName,

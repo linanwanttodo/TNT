@@ -44,6 +44,7 @@ type SlashCommandResult struct {
 	OpenTaskBoard         bool   `json:"openTaskBoard,omitempty"`
 	OpenExportSelector    bool   `json:"openExportSelector,omitempty"`
 	OpenThemeSelector     bool   `json:"openThemeSelector,omitempty"`
+	OpenLanguageSelector  bool   `json:"openLanguageSelector,omitempty"`
 	OpenConfigSelector    bool   `json:"openConfigSelector,omitempty"`
 	Compact               bool   `json:"compact,omitempty"`
 	OpenReport            bool   `json:"openReport,omitempty"`
@@ -76,7 +77,7 @@ func CreateCommandHandlers() map[string]CommandHandler {
 		"brief": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleBrief(args)
 		},
-		"think": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
+		"effort": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleThink(args)
 		},
 		"vim": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {

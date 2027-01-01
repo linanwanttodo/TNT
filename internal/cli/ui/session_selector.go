@@ -198,15 +198,23 @@ func (s *SessionSelector) View() string {
 	}
 	lines := []string{}
 	now := s.now()
+	check := CurrentSymbols().Check
+	currentID := session.GetCurrentSessionID()
 	for index, item := range displaySessions {
 		globalIndex := index + scrollOffset
 		indicator := "  "
-		titleColor := th.TextPrimary
 		if globalIndex == s.selectedIndex {
 			indicator = "> "
-			titleColor = th.Accent
 		}
-		lines = append(lines, uiStyle(indicator+formatSessionMessage(item.Title), titleColor, "", globalIndex == s.selectedIndex, false, false, false, false))
+		titleLine := indicator + formatSessionMessage(item.Title)
+		if item.SessionID != "" && item.SessionID == currentID {
+			titleLine += "  " + check
+		}
+		if globalIndex == s.selectedIndex {
+			lines = append(lines, ScreenBlock(titleLine, columns))
+		} else {
+			lines = append(lines, uiStyle(titleLine, th.TextPrimary, "", false, false, false, false, false))
+		}
 		dateText := ""
 		if created, ok := parseSessionDate(item.DateCreated); ok {
 			dateText = formatTimestamp(created, now)

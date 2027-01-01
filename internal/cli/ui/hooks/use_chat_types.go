@@ -27,6 +27,7 @@ type UseChatProps struct {
 	OnShowSkillsBrowser     func()
 	OnShowUpdateSelector    func()
 	OnShowThemeSelector     func()
+	OnShowLanguageSelector  func()
 	OnShowConfigSelector    func()
 	OnShowModelSelector     func()
 	OnShowThinkingSelector  func()

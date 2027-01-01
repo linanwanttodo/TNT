@@ -273,27 +273,29 @@ func (s *ThemeSelector) View() []string {
 		isCurrent := s.CurrentID == option.ID
 		isCustom := option.ID == "__custom__"
 		marker := "  "
-		markerColor := th.Background.Composer
 		if isSelected {
 			marker = selectedMark + " "
-			markerColor = th.Text.Primary
 		}
 		check := "  "
-		checkColor := th.Background.Composer
 		if isCurrent {
 			check = checkMark + " "
-			if !isSelected {
-				checkColor = th.Status.Success
-			}
+		}
+		line := marker + check + option.Name
+		if isSelected {
+			content = append(content, ScreenBlock(line, columns))
+			continue
 		}
 		nameColor := th.Text.Primary
 		if isCustom {
 			nameColor = th.Text.Secondary
 		}
+		checkColor := th.Background.Composer
+		if isCurrent {
+			checkColor = th.Status.Success
+		}
 		content = append(content,
-			tuiStyle(marker, markerColor, isSelected, false, false)+
-				tuiStyle(check, checkColor, true, false, false)+
-				tuiStyle(option.Name, nameColor, isSelected && !isCustom, false, false))
+			tuiStyle(marker+check, checkColor, isCurrent, false, false)+
+				tuiStyle(option.Name, nameColor, false, false, false))
 	}
 	half := inner
 	if columns/2 < half {

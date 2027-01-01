@@ -196,11 +196,12 @@ func (b *SkillsBrowser) View() string {
 		if !row.Enabled {
 			line += " [" + i18n.T("plugin.stateDisabled", nil) + "]"
 		}
-		color := th.TextPrimary
 		if isSelected {
-			color = th.Accent
+			lines = append(lines, ScreenBlock(line, columns))
+		} else {
+			lines = append(lines, uiStyle(line, th.TextPrimary, "", false, false, false, false, false))
 		}
-		lines = append(lines, uiStyle(line, color, "", isSelected, false, false, false, false), uiStyle("      "+row.Path, th.TextSecondary, "", false, false, false, false, true))
+		lines = append(lines, uiStyle("      "+row.Path, th.TextSecondary, "", false, false, false, false, true))
 	}
 	lines = append(lines, "")
 	if b.status != nil {

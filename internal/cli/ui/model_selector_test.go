@@ -97,3 +97,64 @@ func TestTNT250ModelSelector(t *testing.T) {
 		}
 	})
 }
+
+func TestModelSelectorKimiLayoutAndActions(t *testing.T) {
+	previous := i18n.GetLocale()
+	i18n.SetLocale(i18n.LocaleEn)
+	t.Cleanup(func() { i18n.SetLocale(previous) })
+
+	provider := &tnt250FakeModelProvider{
+		models: []coreservices.ChatModelInfo{
+			{Provider: "openai", Name: "gpt-4.1", Index: 0},
+			{Provider: "anthropic", Name: "claude-sonnet-4-5", Index: 1},
+		},
+		current: 0,
+	}
+	var picked []ModelOption
+	var sessionPicked []ModelOption
+	model := NewModelSelectorModel(ModelSelectorOptions{
+		Provider: provider,
+		Columns:  90,
+		OnSelect: func(option ModelOption) { picked = append(picked, option) },
+		OnSelectSession: func(option ModelOption) {
+			sessionPicked = append(sessionPicked, option)
+		},
+		OnAdd:    func() {},
+		OnCancel: func() {},
+	})
+	frame := model.View().Content
+	for _, want := range []string{"Select a model", "(type to search)", "Tab toggle provider", "All", "openai", "anthropic", "←current"} {
+		if !strings.Contains(frame, want) {
+			t.Fatalf("model frame missing %q:\n%s", want, frame)
+		}
+	}
+	if strings.Contains(frame, "Thinking") {
+		t.Fatalf("model frame should not contain thinking row:\n%s", frame)
+	}
+	// Tab switches to provider filters.
+	model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if model.activeTab != 1 {
+		t.Fatalf("active tab = %d, want 1", model.activeTab)
+	}
+	model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if model.activeTab != 2 {
+		t.Fatalf("active tab = %d, want 2", model.activeTab)
+	}
+	if strings.Contains(model.View().Content, "> gpt-4.1") || !strings.Contains(model.View().Content, "claude-sonnet-4-5") {
+		t.Fatalf("provider tab should hide other providers:\n%s", model.View().Content)
+	}
+	model.Update(tea.KeyPressMsg{Code: tea.KeyTab})
+	if model.activeTab != 0 {
+		t.Fatalf("active tab = %d, want 0", model.activeTab)
+	}
+	// Typing filters the list.
+	model.Update(tea.KeyPressMsg{Code: 'c', Text: "c"})
+	if !strings.Contains(model.View().Content, "claude-sonnet-4-5") || strings.Contains(model.View().Content, "> gpt-4.1") {
+		t.Fatalf("search filter did not apply:\n%s", model.View().Content)
+	}
+	// Alt+S commits session-only without touching persistent selection.
+	model.Update(tea.KeyPressMsg{Code: 's', Text: "s", Mod: tea.ModAlt})
+	if len(sessionPicked) != 1 || sessionPicked[0].Index != 1 || len(picked) != 0 {
+		t.Fatalf("session-only select got session=%v persistent=%v", sessionPicked, picked)
+	}
+}

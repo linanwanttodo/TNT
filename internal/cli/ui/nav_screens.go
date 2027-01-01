@@ -82,48 +82,70 @@ func (m *modelNavModel) HandleKey(input string, key lo18Key) {
 	m.selector.Update(navKeyToTeaMsg(input, key))
 }
 
+func (m *modelNavModel) HandleMouse(row, col int, kind string) bool {
+	return m.selector.HandleMouse(row, col, kind)
+}
+
 // modelNavOptions 注入数据源与回调，测试可直接构造。
 type modelNavOptions struct {
-	Provider  ModelProvider
-	Switch    func(index int) (name string, notice string, err error)
-	OnAdd     func()
-	OnClose   func()
-	OnMessage func(string)
-	Columns   int
+	Provider   ModelProvider
+	Switch     func(index int) (name string, notice string, err error)
+	SwitchSess func(index int) (name string, notice string, err error)
+	OnAdd      func()
+	OnClose    func()
+	OnMessage  func(string)
+	Columns    int
+	Thinking   session.ReasoningDepth
 }
 
 func newModelNavModelWith(opts modelNavOptions) *modelNavModel {
-	selector := NewModelSelectorModel(ModelSelectorOptions{
-		Provider: opts.Provider,
-		OnCancel: opts.OnClose,
-		OnAdd:    opts.OnAdd,
-		OnSelect: func(option ModelOption) {
-			if opts.OnClose != nil {
-				opts.OnClose()
-			}
-			if opts.Switch == nil {
-				return
-			}
-			name, notice, err := opts.Switch(option.Index)
-			if err != nil {
-				if opts.OnMessage != nil {
-					opts.OnMessage(err.Error())
-				}
-				return
-			}
+	selectFn := func(option ModelOption, sessionOnly bool) {
+		if opts.OnClose != nil {
+			opts.OnClose()
+		}
+		switcher := opts.Switch
+		if sessionOnly && opts.SwitchSess != nil {
+			switcher = opts.SwitchSess
+		}
+		if switcher == nil {
+			return
+		}
+		name, notice, err := switcher(option.Index)
+		if err != nil {
 			if opts.OnMessage != nil {
-				if notice != "" {
-					opts.OnMessage(notice)
-				}
-				opts.OnMessage(i18n.T("models.switched", map[string]any{"model": name}))
+				opts.OnMessage(err.Error())
 			}
-		},
+			return
+		}
+		if opts.OnMessage != nil {
+			if notice != "" {
+				opts.OnMessage(notice)
+			}
+			opts.OnMessage(i18n.T("models.switched", map[string]any{"model": name}))
+		}
+	}
+	selector := NewModelSelectorModel(ModelSelectorOptions{
+		Provider:        opts.Provider,
+		OnCancel:        opts.OnClose,
+		OnAdd:           opts.OnAdd,
+		CurrentEffort:   opts.Thinking,
+		OnSelect:        func(option ModelOption) { selectFn(option, false) },
+		OnSelectSession: func(option ModelOption) { selectFn(option, true) },
 	})
 	return &modelNavModel{selector: selector}
 }
 
 // uiSwitchModel 切换运行时模型并持久化选择；错误按 TS 的两条文案分别返回。
 func uiSwitchModel(index int) (name string, notice string, err error) {
+	return uiSwitchModelWith(index, true)
+}
+
+// uiSwitchModelSession 只切换本次会话的模型，不写入配置。
+func uiSwitchModelSession(index int) (name string, notice string, err error) {
+	return uiSwitchModelWith(index, false)
+}
+
+func uiSwitchModelWith(index int, persist bool) (name string, notice string, err error) {
 	if _, err := services.Services.Model.SwitchModel(index); err != nil {
 		return "", "", errors.New(i18n.T("models.switchFailed", map[string]any{"reason": err.Error()}))
 	}
@@ -131,7 +153,7 @@ func uiSwitchModel(index int) (name string, notice string, err error) {
 	currentState := services.Services.Model.GetState()
 	services.ServiceContainer.Set(services.ServiceNames["MODEL"], currentState)
 
-	if modelInfo != nil && modelInfo.Name != "" {
+	if persist && modelInfo != nil && modelInfo.Name != "" {
 		name = modelInfo.Name
 		configState := services.Services.Config.GetState()
 		configPath := coreconfig.DefaultConfigPath()
@@ -154,8 +176,10 @@ func uiSwitchModel(index int) (name string, notice string, err error) {
 
 func newModelNavModel(props screens.ScreenProps) navScreenModel {
 	return newModelNavModelWith(modelNavOptions{
-		Provider: services.Services.Model,
-		Switch:   uiSwitchModel,
+		Provider:   services.Services.Model,
+		Switch:     uiSwitchModel,
+		SwitchSess: uiSwitchModelSession,
+		Thinking:   currentThinkingDepth(),
 		OnAdd: func() {
 			if props.OpenScreen != nil {
 				props.OpenScreen(string(screens.ScreenAddModel))

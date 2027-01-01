@@ -218,17 +218,17 @@ func TestBuiltinDescriptorsImmediateAndCliSurfaces(t *testing.T) {
 
 func TestBuiltinDescriptorsSubcommands(t *testing.T) {
 	m := byName()
-	if got := subNames(m["think"]); !reflect.DeepEqual(got, []string{"off", "low", "medium", "high", "xhigh", "max", "default"}) {
-		t.Fatalf("think subcommands = %v", got)
+	if got := subNames(m["effort"]); !reflect.DeepEqual(got, []string{"off", "low", "medium", "high", "xhigh", "max", "default"}) {
+		t.Fatalf("effort subcommands = %v", got)
 	}
-	if m["think"].Subcommands[3].DescriptionKey != "thought.level.high" {
-		t.Fatalf("think high descriptionKey = %q", m["think"].Subcommands[3].DescriptionKey)
+	if m["effort"].Subcommands[3].DescriptionKey != "thought.level.high" {
+		t.Fatalf("effort high descriptionKey = %q", m["effort"].Subcommands[3].DescriptionKey)
 	}
 	if got := subNames(m["mcp"]); !reflect.DeepEqual(got, []string{"list", "market", "search", "install", "remove", "enable", "disable"}) {
 		t.Fatalf("mcp subcommands = %v", got)
 	}
-	if got := subNames(m["plugins"]); !reflect.DeepEqual(got, []string{"list", "install", "uninstall", "update", "search", "enable", "disable", "marketplace"}) {
-		t.Fatalf("plugins subcommands = %v", got)
+	if got := subNames(m["plugins"]); len(got) != 0 {
+		t.Fatalf("plugins should not expose subcommands, got %v", got)
 	}
 	if got := subNames(m["meeting"]); !reflect.DeepEqual(got, []string{"status", "say", "review", "summary", "stop", "merge", "permissions"}) {
 		t.Fatalf("meeting subcommands = %v", got)

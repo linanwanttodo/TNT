@@ -4,6 +4,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/screens"
@@ -57,6 +58,9 @@ type ThinkingSelectorProps struct {
 type ThinkingSelector struct {
 	Props         ThinkingSelectorProps
 	SelectedIndex int
+	hits          map[int]int
+	lastClick     int
+	lastClickAt   time.Time
 }
 
 // NewThinkingSelector 创建选择器并定位到当前档位。
@@ -104,6 +108,28 @@ func (s *ThinkingSelector) HandleKey(input string, key KeyState) {
 	}
 }
 
+// HandleMouse 单击选中档位，短时间内再次点击或点击已选档位即应用。
+func (s *ThinkingSelector) HandleMouse(row, col int, kind string) bool {
+	if kind != "press" {
+		return false
+	}
+	index, ok := s.hits[row]
+	if !ok {
+		return false
+	}
+	if index == s.SelectedIndex || (s.lastClick == index && time.Since(s.lastClickAt) < 500*time.Millisecond) {
+		s.SelectedIndex = index
+		s.lastClick = -1
+		s.lastClickAt = time.Time{}
+		s.apply()
+		return true
+	}
+	s.SelectedIndex = index
+	s.lastClick = index
+	s.lastClickAt = time.Now()
+	return true
+}
+
 // Render 渲染全屏圆角框里的档位列表。
 func (s *ThinkingSelector) Render() string {
 	columns := s.Props.Columns
@@ -117,23 +143,32 @@ func (s *ThinkingSelector) Render() string {
 	for index, depth := range options {
 		selected := index == s.SelectedIndex
 		marker := "  "
-		color := th.Text.Primary
 		if selected {
 			marker = "> "
-			color = th.Accent
 		}
 		line := marker + thinkingDepthLabel(depth)
 		if depth == s.Props.Current {
 			line += "  " + check
 		}
-		content = append(content, tuiStyle(line, color, selected, false, false))
+		if selected {
+			content = append(content, ScreenBlock(line, columns))
+		} else {
+			content = append(content, tuiStyle(line, th.Text.Primary, false, false, false))
+		}
 	}
-	return strings.Join(RenderScreenShell(ScreenShellProps{
+	frame, meta := renderScreenShellRows(ScreenShellProps{
 		Title:   i18n.T("cmd.think", nil),
 		Body:    content,
 		Footer:  i18n.T("selector.navigateHint", nil),
 		Columns: columns,
-	}), "\n")
+	})
+	s.hits = map[int]int{}
+	for rowIndex, childIndex := range meta {
+		if childIndex >= 0 && childIndex < len(options) {
+			s.hits[rowIndex] = childIndex
+		}
+	}
+	return strings.Join(frame, "\n")
 }
 
 // ThinkingNavModel 把选择器适配成导航屏幕模型。
@@ -145,6 +180,10 @@ func (m *ThinkingNavModel) Render() string { return m.selector.Render() }
 
 func (m *ThinkingNavModel) HandleKey(input string, key lo18Key) {
 	m.selector.HandleKey(input, key)
+}
+
+func (m *ThinkingNavModel) HandleMouse(row, col int, kind string) bool {
+	return m.selector.HandleMouse(row, col, kind)
 }
 
 // currentThinkingDepth 读取当前生效档位（会话覆盖优先，其次模型默认）。

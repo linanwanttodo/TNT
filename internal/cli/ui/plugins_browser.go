@@ -669,9 +669,7 @@ func (b *PluginsBrowser) View() string {
 		if !row.Installed {
 			markColor = nameColor
 		}
-		line := tuiStyle(prefix, th.Accent, false, false, false) +
-			tuiStyle(mark, markColor, false, false, false) + " " +
-			tuiStyle(row.Name, nameColor, isSelected, false, false)
+		plain := prefix + mark + " " + row.Name
 		detailParts := make([]string, 0, 4)
 		if row.Marketplace != "" {
 			detailParts = append(detailParts, row.Marketplace+" · ")
@@ -683,9 +681,21 @@ func (b *PluginsBrowser) View() string {
 		if len(row.ComponentTypes) > 0 {
 			detailParts = append(detailParts, " ["+strings.Join(row.ComponentTypes, ", ")+"]")
 		}
-		if b.tab == TabInstalled {
-			kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
-			line += "  " + tuiStyle(StatusLabel(kind), pluginStatusColor(kind, th), false, false, false)
+		var line string
+		if isSelected {
+			if b.tab == TabInstalled {
+				kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
+				plain += "  " + StatusLabel(kind)
+			}
+			line = ScreenBlock(plain, b.frameColumns())
+		} else {
+			line = tuiStyle(prefix, th.Accent, false, false, false) +
+				tuiStyle(mark, markColor, false, false, false) + " " +
+				tuiStyle(row.Name, nameColor, false, false, false)
+			if b.tab == TabInstalled {
+				kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
+				line += "  " + tuiStyle(StatusLabel(kind), pluginStatusColor(kind, th), false, false, false)
+			}
 		}
 		hit := pluginsHit{kind: hitRow, row: windowStart + index}
 		addLine(line, hit)

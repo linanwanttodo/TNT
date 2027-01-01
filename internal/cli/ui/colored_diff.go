@@ -193,6 +193,7 @@ type uiKey struct {
 	shift     bool
 	meta      bool
 	paste     bool
+	tab       bool
 }
 
 // uiKeyFromMsg 把 Bubble Tea 按键归一化成与 TS 一致的字段。
@@ -227,6 +228,8 @@ func uiKeyFromMsg(msg tea.KeyPressMsg) uiKey {
 		key.home = true
 	case tea.KeyEnd:
 		key.end = true
+	case tea.KeyTab:
+		key.tab = true
 	case tea.KeySpace:
 		key.input = " "
 		key.ctrl = false

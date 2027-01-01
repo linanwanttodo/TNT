@@ -69,19 +69,25 @@ func ScreenDivider(width int) string {
 	return tuiStyle(strings.Repeat("─", width), tuiBaseTheme().Text.Subtle, false, false, true)
 }
 
-// ScreenTabLine 渲染页签栏：当前页签强调色加粗并用方括号标出。
+// ScreenBlock 把一行渲染成强调色底、反白字的选中块，宽度铺满外壳内容区。
+func ScreenBlock(text string, columns int) string {
+	inner := frameInnerWidth(columns)
+	th := tuiBaseTheme()
+	return uiStyle(padRightDisplay(text, inner), th.Text.Inverse, th.Accent, true, false, false, false, false)
+}
+
+// ScreenTabLine 渲染页签栏：当前页签是强调色底反白的方块，其余为次要色文字。
 func ScreenTabLine(tabs []ScreenTab) string {
 	parts := make([]string, 0, len(tabs))
+	th := tuiBaseTheme()
 	for _, tab := range tabs {
-		label := tab.Label
 		if tab.Active {
-			label = "[ " + label + " ]"
-			parts = append(parts, tuiStyle(label, tuiBaseTheme().Accent, true, false, false))
+			parts = append(parts, uiStyle(" "+tab.Label+" ", th.Text.Inverse, th.Accent, true, false, false, false, false))
 		} else {
-			parts = append(parts, tuiStyle(label, tuiBaseTheme().Text.Secondary, false, false, false))
+			parts = append(parts, tuiStyle(" "+tab.Label+" ", th.Text.Secondary, false, false, false))
 		}
 	}
-	return strings.Join(parts, "  ")
+	return strings.Join(parts, " ")
 }
 
 // renderScreenShellRows 渲染外壳并返回每行对应的正文序号（标题/页签/边框/提示为 -1）。
@@ -132,12 +138,14 @@ func renderScreenShellRows(props ScreenShellProps) ([]string, []int) {
 	if len(props.Tabs) > 0 {
 		addRaw(ScreenTabLine(props.Tabs))
 	}
-	addRaw("")
+	if props.Title != "" || len(props.Tabs) > 0 {
+		addRaw("")
+	}
 	for index, line := range props.Body {
 		addBody(index, line)
 	}
-	addRaw("")
 	if props.Footer != "" {
+		addRaw("")
 		addRaw(ScreenHint(props.Footer))
 	}
 	lines = append(lines, lead+tuiStyle("╰"+border+"╯", th.Border.Default, false, false, false))
