@@ -277,24 +277,12 @@ func FormatToolAggregateParts(aggregate ToolAggregate, options FormatToolAggrega
 		var text string
 		if options.ThinkingActive {
 			if thinkingMs != nil {
-				if zh {
-					text = "思考中 " + FormatThinkingDuration(*thinkingMs, "zh")
-				} else {
-					text = "Thinking for " + FormatThinkingDuration(*thinkingMs, "en")
-				}
-			} else if zh {
-				text = "思考中"
+				text = "Thinking for " + FormatThinkingDuration(*thinkingMs, "en")
 			} else {
 				text = "Thinking"
 			}
 		} else if thinkingMs != nil && *thinkingMs > 0 {
-			if zh {
-				text = "思考了 " + FormatThinkingDuration(*thinkingMs, "zh")
-			} else {
-				text = "Thought for " + FormatThinkingDuration(*thinkingMs, "en")
-			}
-		} else if zh {
-			text = "已思考"
+			text = "Thought for " + FormatThinkingDuration(*thinkingMs, "en")
 		} else {
 			text = "Thought"
 		}

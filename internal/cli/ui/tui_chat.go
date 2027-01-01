@@ -1582,7 +1582,12 @@ func (c *TUIChat) slashPaletteState() (slashParse, []SlashCommand) {
 
 // skillPaletteCommands 把可用技能以 `skill:<名称>` 条目列进斜杠面板，选中后插入输入框当上下文。
 func (c *TUIChat) skillPaletteCommands(filter string) []SlashCommand {
-	items := SkillSuggestionItems(c.skillSources(), filter)
+	query := filter
+	if query != "" && strings.HasPrefix(strings.ToLower("skill:"), strings.ToLower(query)) {
+		// 输入 /ski 这类前缀时把所有技能列出来，方便直接选。
+		query = ""
+	}
+	items := SkillSuggestionItems(c.skillSources(), query)
 	commands := make([]SlashCommand, 0, len(items))
 	for _, item := range items {
 		commands = append(commands, SlashCommand{Name: item.Label, Description: item.Description, Category: "skill"})
@@ -2852,6 +2857,11 @@ func (c *TUIChat) View() string {
 
 	transcript := c.transcriptContentLines()
 	capacity := c.Props.Rows - len(status) - len(composer) - len(palette)
+	if !c.following {
+		// 回滚时底部多出一行 “Jump to latest” 提示，先把它算进高度预算，
+		// 否则整帧超出终端行数会把状态栏和输入区挤出屏幕。
+		capacity--
+	}
 	capacity = maxInt(1, capacity)
 	useViewport := uiutils.AlternateScreenEnabled()
 	if !useViewport {
@@ -2887,10 +2897,6 @@ func (c *TUIChat) View() string {
 		}
 	}
 	bar := ""
-	if len(transcript) > capacity {
-		geometry := ScrollbarGeometryFor(start, capacity, len(transcript))
-		bar = RenderScrollBarColumn(&geometry)
-	}
 	barGlyphs := splitLines(bar)
 
 	lines := make([]string, 0, len(window)+len(status)+len(palette)+len(composer)+1)

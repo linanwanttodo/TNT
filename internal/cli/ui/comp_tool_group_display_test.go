@@ -449,7 +449,7 @@ func TestToolGroupDisplay(t *testing.T) {
 			c192MockToolState(func(s *core.ToolCallState) { s.ToolCallID = "call-3" }),
 		}
 		frame := c192Join(RenderToolGroupDisplay(ToolGroupDisplayProps{ToolStates: states}))
-		if !strings.Contains(frame, "Ran 3 shell commands") || !strings.Contains(frame, "click to expand") {
+		if !strings.Contains(frame, "Ran 3 shell commands") {
 			t.Fatalf("unexpected frame:\n%s", frame)
 		}
 		for _, line := range strings.Split(frame, "\n") {

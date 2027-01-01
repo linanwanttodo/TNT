@@ -283,6 +283,17 @@ func (m *ModelSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if key.left || key.right {
+		if len(m.tabs) > 0 {
+			delta := 1
+			if key.left {
+				delta = len(m.tabs) - 1
+			}
+			m.activeTab = (m.activeTab + delta) % len(m.tabs)
+			m.rebuildOptions()
+		}
+		return m, nil
+	}
 	if key.up {
 		if m.selectedIndex > 0 {
 			m.selectedIndex--
@@ -521,7 +532,6 @@ func (m *ModelSelectorModel) render() string {
 	}
 
 	addLine("", modelHit{})
-	addLine(tuiStyle(strings.Repeat("─", maxInt(1, inner)), th.Accent, false, false, false), modelHit{})
 	modelName := i18n.T("models.none", nil)
 	providerName := "-"
 	if current := m.currentOption(); current != nil {

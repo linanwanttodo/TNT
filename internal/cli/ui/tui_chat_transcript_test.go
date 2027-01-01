@@ -76,8 +76,8 @@ func TestTUIChatTranscript(t *testing.T) {
 		// 输入区仍无侧栏：竖线只允许出现在对话区窗口内。
 		composerRule := composerIndex - 1
 		transcriptText := strings.Join(lines[:composerRule], "\n")
-		if !strings.Contains(transcriptText, "█") && !strings.Contains(transcriptText, "│") {
-			t.Fatalf("scrollable transcript should carry the scrollbar column")
+		if strings.Contains(transcriptText, "█") || strings.Contains(transcriptText, "│") {
+			t.Fatalf("scrollable transcript should not carry a scrollbar column")
 		}
 		if strings.Contains(strings.Join(lines[composerRule:], "\n"), "│") {
 			t.Fatalf("composer area should not contain box rails")
@@ -155,8 +155,11 @@ func TestTUIChatTranscript(t *testing.T) {
 		if !strings.Contains(frame, "Jump to latest message") {
 			t.Fatalf("wheel did not leave bottom: %s", frame)
 		}
-		if !strings.Contains(frame, "answer 20") {
-			t.Fatalf("one wheel notch hid the whole newest answer: %s", frame)
+		if !strings.Contains(frame, "answer 19") {
+			t.Fatalf("one wheel notch hid the previous answer: %s", frame)
+		}
+		if !strings.Contains(frame, "Ask anything") {
+			t.Fatalf("footer must stay pinned while scrolled: %s", frame)
 		}
 	})
 

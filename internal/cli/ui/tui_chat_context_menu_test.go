@@ -198,8 +198,8 @@ func TestTUIChatScrollbarColumn(t *testing.T) {
 				break
 			}
 		}
-		if !found {
-			t.Fatalf("tall transcript missing scrollbar column:\n%s", frame)
+		if found {
+			t.Fatalf("scrollbar column should not be drawn:\n%s", frame)
 		}
 		if strings.Contains(strings.Join(lines[len(lines)-5:], "\n"), "│") {
 			t.Fatalf("composer rows should not carry the scrollbar:\n%s", frame)

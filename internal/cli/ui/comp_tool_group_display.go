@@ -531,13 +531,7 @@ func (g *ToolGroupDisplay) Render() []string {
 	for _, part := range tailParts {
 		line += " · " + part.Text
 	}
-	if !expanded {
-		if zh {
-			line += " · 点击展开"
-		} else {
-			line += " · click to expand"
-		}
-	}
+
 	lines := []string{line}
 	if expanded && thinking != nil && strings.TrimSpace(thinking.Text) != "" {
 		for _, thoughtLine := range strings.Split(uiutils.SanitizeTerminalText(thinking.Text), "\n") {
