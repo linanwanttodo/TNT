@@ -47,6 +47,8 @@ type ModelSelectorOptions struct {
 	OnSelect        func(option ModelOption)
 	OnSelectSession func(option ModelOption)
 	OnAdd           func()
+	// OnDelete 删除选中的已配置模型，返回提示或错误。
+	OnDelete func(option ModelOption) error
 	OnCancel        func()
 	Provider        ModelProvider
 	// Columns 是终端列宽，全屏边框按它铺满。
@@ -91,6 +93,7 @@ type ModelSelectorModel struct {
 	hits             map[int]modelHit
 	lastClickRow     int
 	lastClickAt      time.Time
+	pendingDelete    *ModelOption
 }
 
 // modelEndpointLabel 把模型配置的 API 端点压成可读的 host/path（去掉协议与末尾斜杠）。
@@ -270,6 +273,41 @@ func (m *ModelSelectorModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
+	if m.pendingDelete != nil {
+		if key.input == "y" || key.returnKey {
+			target := *m.pendingDelete
+			m.pendingDelete = nil
+			if m.opts.OnDelete != nil {
+				if err := m.opts.OnDelete(target); err != nil {
+					m.notice = i18n.T("models.deleteFailed", map[string]any{"reason": err.Error()})
+				} else {
+					m.notice = ""
+					m.load()
+				}
+			}
+			return m, nil
+		}
+		if key.input == "n" || key.escape {
+			m.pendingDelete = nil
+			return m, nil
+		}
+		return m, nil
+	}
+	if key.input == "d" && !key.ctrl && !key.meta {
+		if m.selectedIndex >= 0 && m.selectedIndex < len(m.options) {
+			option := m.options[m.selectedIndex]
+			if option.ID != modelSelectorAddID {
+				m.pendingDelete = &option
+			}
+		}
+		return m, nil
+	}
+	if key.input == "b" && !key.ctrl && !key.meta {
+		if m.opts.OnCancel != nil {
+			m.opts.OnCancel()
+		}
+		return m, nil
+	}
 	if key.escape || (key.ctrl && key.input == "c") {
 		if m.opts.OnCancel != nil {
 			m.opts.OnCancel()
@@ -414,7 +452,7 @@ func (m *ModelSelectorModel) render() string {
 	}
 
 	addLine(tuiStyle(i18n.T("models.title", nil), th.Accent, true, false, false), modelHit{})
-	search := tuiStyle(i18n.T("ui.typeToSearch", nil), th.Text.Secondary, false, false, true) + tuiStyle("▋", th.Accent, false, false, false)
+	search := tuiStyle("▋", th.Accent, false, false, false) + tuiStyle(" "+i18n.T("ui.typeToSearch", nil), th.Text.Secondary, false, false, true)
 	if m.query != "" {
 		search = tuiStyle(m.query, th.Text.Primary, false, false, false) + tuiStyle("▋", th.Accent, false, false, false)
 	}
@@ -545,7 +583,11 @@ func (m *ModelSelectorModel) render() string {
 	status := fmt.Sprintf("%s · %s effort:%s  %s", modelName, providerName, thinkingDepthLabel(effort), dir)
 	addLine(ScreenDim(status), modelHit{})
 
-	frame, meta := renderScreenShellRows(ScreenShellProps{Body: lines, Footer: i18n.T("ui.modelSelectorHint", nil), Columns: columns})
+	footer := i18n.T("ui.modelSelectorHint", nil)
+	if m.pendingDelete != nil {
+		footer = i18n.T("models.confirmDelete", map[string]any{"model": m.pendingDelete.Name})
+	}
+	frame, meta := renderScreenShellRows(ScreenShellProps{Body: lines, Footer: footer, Columns: columns})
 	m.hits = map[int]modelHit{}
 	for rowIndex, childIndex := range meta {
 		if childIndex < 0 || childIndex >= len(bodyHits) {

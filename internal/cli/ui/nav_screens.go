@@ -92,6 +92,7 @@ type modelNavOptions struct {
 	Switch     func(index int) (name string, notice string, err error)
 	SwitchSess func(index int) (name string, notice string, err error)
 	OnAdd      func()
+	OnDelete   func(option ModelOption) error
 	OnClose    func()
 	OnMessage  func(string)
 	Columns    int
@@ -129,6 +130,7 @@ func newModelNavModelWith(opts modelNavOptions) *modelNavModel {
 		Provider:         opts.Provider,
 		OnCancel:         opts.OnClose,
 		OnAdd:            opts.OnAdd,
+		OnDelete:         opts.OnDelete,
 		CurrentEffort:    opts.Thinking,
 		Columns:          opts.Columns,
 		InitialSelection: opts.Selected,
@@ -191,6 +193,10 @@ func newModelNavModel(props screens.ScreenProps) navScreenModel {
 			if props.CloseCurrentScreen != nil {
 				props.CloseCurrentScreen()
 			}
+		},
+		OnDelete: func(option ModelOption) error {
+			_, err := services.DeleteDeclaredModel(option.Name)
+			return err
 		},
 		OnClose:   props.CloseCurrentScreen,
 		OnMessage: props.ShowSystemMessage,
