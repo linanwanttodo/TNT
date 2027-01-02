@@ -1,6 +1,6 @@
 // 启动页品牌横幅：字标在上（留 2 列左边距），版本、模型与帮助指向三行紧随其下并整体右移。
-// 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；字标只画字形本身，带竖向蓝色渐变
-// 与循环的斜向流光动画（启动页可见时才跑 tick）。
+// 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；终端够宽时 TNT 全称以半块艺术字排在字标右侧，
+// 艺术字与字标共用同一网格，带竖向蓝色渐变与循环的斜向流光动画（启动页可见时才跑 tick）。
 //
 // 来源：extensions/cli/src/ui/components/BrandBanner.tsx
 package ui
@@ -35,6 +35,21 @@ var brandLogoRows = []string{
 
 var brandCompactLogoRows = []string{"▀██▀ █▄ █ ▀██▀", " ██  █ ▀█  ██ "}
 
+// brandTaglineArtRows 是 TNT 全称的半块像素艺术字：TREE-SITTER 与 NODE TRANSFORMER
+// 各三行、中间空一行，总高小于八行大字标。
+var brandTaglineArtRows = []string{
+	"▀█▀ █▀▄ █▀▀ █▀▀     ▄▀▀ ▀█▀ ▀█▀ ▀█▀ █▀▀ █▀▄",
+	" █  █▀▄ █▀  █▀  ▀▀▀  ▀▄  █   █   █  █▀  █▀▄",
+	" ▀  ▀ ▀ ▀▀▀ ▀▀▀     ▀▀  ▀▀▀  ▀   ▀  ▀▀▀ ▀ ▀",
+	"",
+	"█▄▀ ▄▀▄ █▀▄ █▀▀     ▀█▀ █▀▄ ▄▀▄ █▄▀ ▄▀▀ █▀▀ ▄▀▄ █▀▄ █▄█ █▀▀ █▀▄",
+	"█ █ █ █ █ █ █▀       █  █▀▄ █▀█ █ █  ▀▄ █▀  █ █ █▀▄ █▀█ █▀  █▀▄",
+	"▀ ▀  ▀  ▀▀  ▀▀▀      ▀  ▀ ▀ ▀ ▀ ▀ ▀ ▀▀  ▀    ▀  ▀ ▀ ▀ ▀ ▀▀▀ ▀ ▀",
+}
+
+// brandTaglineText 是窄屏放不下艺术字时替代的单行普通文字。
+const brandTaglineText = "Tree-sitter Node Transformer"
+
 const (
 	brandLargeLogoMinColumns   = 72
 	brandWideLogoMinColumns    = 36
@@ -42,6 +57,7 @@ const (
 	brandLogoLeftMargin        = 2
 	brandInfoLeftMargin        = 3
 	brandShimmerHalfWidth      = 3
+	brandTaglineGap            = 4
 )
 
 // BrandAnimationFrames 是字标流光动画每轮的总帧数；第 1..Frames-1 帧循环播放。
@@ -65,6 +81,58 @@ func brandLogoFor(columns int) []string {
 // brandLogoRowCount 返回字标块占用的行数（只含字形行）。
 func brandLogoRowCount(columns int) int {
 	return len(brandLogoFor(columns))
+}
+
+// brandRuneWidth 返回一组行里最宽一行的字符数。
+func brandRuneWidth(rows []string) int {
+	width := 0
+	for _, row := range rows {
+		if n := len([]rune(row)); n > width {
+			width = n
+		}
+	}
+	return width
+}
+
+// brandTaglineFits 判断全称艺术字能否排在字标右侧。
+func brandTaglineFits(columns int) bool {
+	logo := brandLogoFor(columns)
+	if len(logo) == 0 {
+		return false
+	}
+	return brandLogoLeftMargin+brandRuneWidth(logo)+brandTaglineGap+brandRuneWidth(brandTaglineArtRows) <= columns
+}
+
+// brandBannerGrid 把字标与全称艺术字合成同一网格；终端够宽时全称排在右侧并垂直居中，
+// 所有行等宽，交由 renderBrandWordmark 一次上色，渐变与流光天然同步。
+func brandBannerGrid(columns int) []string {
+	logo := brandLogoFor(columns)
+	if len(logo) == 0 || !brandTaglineFits(columns) {
+		return logo
+	}
+	logoWidth := brandRuneWidth(logo)
+	tagWidth := brandRuneWidth(brandTaglineArtRows)
+	offset := (len(logo) - len(brandTaglineArtRows)) / 2
+	if offset < 0 {
+		offset = 0
+	}
+	rows := make([]string, len(logo))
+	for r, row := range logo {
+		cells := []rune(row)
+		for len(cells) < logoWidth {
+			cells = append(cells, ' ')
+		}
+		var b strings.Builder
+		b.WriteString(string(cells))
+		b.WriteString(strings.Repeat(" ", brandTaglineGap))
+		if i := r - offset; i >= 0 && i < len(brandTaglineArtRows) {
+			b.WriteString(brandTaglineArtRows[i])
+		} else {
+			b.WriteString(strings.Repeat(" ", tagWidth))
+		}
+		rows[r] = b.String()
+	}
+	return rows
 }
 
 // BrandBannerProps 是品牌横幅的输入。
@@ -91,7 +159,7 @@ func RenderBrandBanner(props BrandBannerProps) string {
 		}
 	}
 	thinking := GetThinkingDepth(props.Model)
-	logo := brandLogoFor(columns)
+	logo := brandBannerGrid(columns)
 	noColor := os.Getenv("NO_COLOR") != ""
 	if props.NoColor != nil {
 		noColor = *props.NoColor
@@ -108,6 +176,9 @@ func RenderBrandBanner(props BrandBannerProps) string {
 		compStyle(fmt.Sprintf("TNT CLI v%s", props.Version), "", "", true, false, false, false, false),
 		compStyle(modelLine, th.Text.Secondary, "", false, false, false, false, false),
 		compStyle(i18n.T("intro.helpHint", nil), th.Text.Secondary, "", false, false, false, false, false),
+	}
+	if !brandTaglineFits(columns) && columns >= brandInfoLeftMargin+len([]rune(brandTaglineText)) {
+		texts = append(texts, compStyle(brandTaglineText, th.Text.Secondary, "", false, false, false, false, false))
 	}
 
 	lines := make([]string, 0, len(logoLines)+len(texts)+1)

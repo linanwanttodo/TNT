@@ -130,13 +130,7 @@ func TestBrandBannerWordmarkRowsHaveEqualWidth(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	for _, columns := range []int{120, 100, 80, 60, 24} {
 		logo := brandLogoFor(columns)
-		gridWidth := 0
-		for _, row := range logo {
-			if n := len([]rune(row)); n > gridWidth {
-				gridWidth = n
-			}
-		}
-		wantWidth := brandLogoLeftMargin + gridWidth
+		wantWidth := brandLogoLeftMargin + brandRuneWidth(brandBannerGrid(columns))
 		for _, frame := range []int{0, 6, BrandAnimationFrames - 1} {
 			lines := strings.Split(ansi.Strip(RenderBrandBanner(BrandBannerProps{Version: "1.0.0", Columns: columns, Frame: frame})), "\n")
 			if len(lines) <= len(logo) {
@@ -183,6 +177,100 @@ func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {
 	}
 	if len(lines) < 4 {
 		t.Fatalf("expected 4 logo lines:\n%s", frame)
+	}
+}
+
+// 宽屏时全称艺术字排在字标右侧并保持 3 行高，整块不超出终端列宽。
+func TestBrandBannerTaglineArtSitsRightOfWordmark(t *testing.T) {
+	withDefaultEffort(t)
+	t191SetLocaleEn(t)
+	t.Setenv("NO_COLOR", "1")
+	frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 120})
+	lines := strings.Split(ansi.Strip(frame), "\n")
+	logoRows := brandLogoRowCount(120)
+	if len(lines) < logoRows {
+		t.Fatalf("missing logo rows:\n%s", frame)
+	}
+	artRows := []string{
+		brandTaglineArtRows[0],
+		brandTaglineArtRows[1],
+		brandTaglineArtRows[2],
+		brandTaglineArtRows[4],
+		brandTaglineArtRows[5],
+		brandTaglineArtRows[6],
+	}
+	for _, art := range artRows {
+		found := false
+		for _, line := range lines[:logoRows] {
+			if strings.Contains(line, strings.TrimRight(art, " ")) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("tagline row %q missing beside the wordmark:\n%s", art, frame)
+		}
+	}
+	for _, line := range lines[:logoRows] {
+		if width := ansi.StringWidth(line); width != 109 {
+			t.Fatalf("banner row width = %d, want 109: %q", width, line)
+		}
+	}
+	for _, needle := range []string{"TNT CLI v1.2.3", "Send /help for help information."} {
+		index := -1
+		for i, line := range lines {
+			if strings.Contains(line, needle) {
+				index = i
+				break
+			}
+		}
+		if index < logoRows {
+			t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
+		}
+	}
+}
+
+// 窄屏放不下艺术字时，够宽就退成字标下方一行普通文字，太窄则整句省略。
+func TestBrandBannerTaglineFallsBackToPlainText(t *testing.T) {
+	withDefaultEffort(t)
+	t191SetLocaleEn(t)
+	t.Setenv("NO_COLOR", "1")
+	frame80 := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 80})
+	if !strings.Contains(ansi.Strip(frame80), brandTaglineText) {
+		t.Fatalf("80-column banner missing plain tagline:\n%s", frame80)
+	}
+	if strings.Contains(ansi.Strip(frame80), brandTaglineArtRows[0]) {
+		t.Fatalf("80-column banner should not draw the art tagline:\n%s", frame80)
+	}
+	if normal := strings.Split(ansi.Strip(frame80), "\n"); len(normal) == 0 {
+		t.Fatal("empty banner")
+	}
+	frame24 := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 24})
+	if strings.Contains(ansi.Strip(frame24), brandTaglineText) || strings.Contains(ansi.Strip(frame24), brandTaglineArtRows[0]) {
+		t.Fatalf("24-column banner should omit the tagline:\n%s", frame24)
+	}
+}
+
+// 全称艺术字与字标共用同一网格，流光帧只改颜色不改字形。
+func TestBrandBannerTaglineSharesShimmerAnimation(t *testing.T) {
+	withDefaultEffort(t)
+	t191SetLocaleEn(t)
+	t.Setenv("NO_COLOR", "")
+	previous := uiColorsEnabled
+	uiColorsEnabled = true
+	t.Cleanup(func() { uiColorsEnabled = previous })
+	noColor := false
+	static := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 120, NoColor: &noColor})
+	animated := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 120, NoColor: &noColor, Frame: 6})
+	if ansi.Strip(static) != ansi.Strip(animated) {
+		t.Fatal("animation frames should keep identical tagline glyphs")
+	}
+	if static == animated {
+		t.Fatal("animation frame should recolour the tagline")
+	}
+	plain := ansi.Strip(static)
+	if !strings.Contains(plain, brandTaglineArtRows[0]) {
+		t.Fatalf("missing tagline art in animated banner:\n%s", plain)
 	}
 }
 
