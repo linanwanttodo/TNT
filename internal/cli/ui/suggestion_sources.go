@@ -25,6 +25,7 @@ const (
 	SuggestionKindAgent   SuggestionKind = "agent"
 	SuggestionKindMCP     SuggestionKind = "mcp"
 	SuggestionKindSkill   SuggestionKind = "skill"
+	SuggestionKindPlugin  SuggestionKind = "plugin"
 )
 
 // SuggestionIcons 是补全条目的类型标记：命令行不带图标。
@@ -437,6 +438,37 @@ func SkillSuggestionItems(skills []coreutils.Skill, query string) []SuggestionIt
 			Key:         label,
 			Label:       label,
 			Description: skill.Description,
+			InsertText:  label,
+		})
+	}
+	return items
+}
+
+// PluginReference 是内联候选里的一条已安装插件。
+type PluginReference struct {
+	Name        string
+	Description string
+	Path        string
+}
+
+// PluginSuggestionItems 返回内联候选里的 `plugin:<名称>` 行，过滤规则与技能一致。
+func PluginSuggestionItems(list []PluginReference, query string) []SuggestionItem {
+	needle := strings.ToLower(strings.TrimSpace(query))
+	items := make([]SuggestionItem, 0, len(list))
+	for _, plugin := range list {
+		name := strings.TrimSpace(plugin.Name)
+		if name == "" {
+			continue
+		}
+		label := cliutils.PluginContextPrefix + name
+		if needle != "" && !strings.Contains(strings.ToLower(label+" "+plugin.Description), needle) {
+			continue
+		}
+		items = append(items, SuggestionItem{
+			Kind:        string(SuggestionKindPlugin),
+			Key:         label,
+			Label:       label,
+			Description: plugin.Description,
 			InsertText:  label,
 		})
 	}

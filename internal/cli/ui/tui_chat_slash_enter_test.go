@@ -20,16 +20,26 @@ func TestTUIChatSlashPaletteEnterRunsSelectedCommand(t *testing.T) {
 	chat.InputBuffer = "/"
 	chat.SlashSelected = 0
 	chat.HandleKey("", lo18Key{Return: true})
-	if len(submitted) != 1 || submitted[0] != "/theme" {
-		t.Fatalf("Enter on bare slash palette = %v, want [/theme]", submitted)
+	if len(submitted) != 0 {
+		t.Fatalf("Enter on bare slash palette should only insert, got %v", submitted)
+	}
+	if chat.InputBuffer != "/theme " {
+		t.Fatalf("Enter completion buffer = %q, want %q", chat.InputBuffer, "/theme ")
 	}
 
 	submitted = nil
 	chat.InputBuffer = "/th"
 	chat.SlashSelected = 0
 	chat.HandleKey("", lo18Key{Return: true})
+	if len(submitted) != 0 {
+		t.Fatalf("Enter on filtered palette should only insert, got %v", submitted)
+	}
+	if chat.InputBuffer != "/theme " {
+		t.Fatalf("Enter completion buffer = %q, want %q", chat.InputBuffer, "/theme ")
+	}
+	chat.HandleKey("", lo18Key{Return: true})
 	if len(submitted) != 1 || submitted[0] != "/theme" {
-		t.Fatalf("Enter on filtered palette = %v, want [/theme]", submitted)
+		t.Fatalf("second Enter = %v, want [/theme]", submitted)
 	}
 
 	submitted = nil

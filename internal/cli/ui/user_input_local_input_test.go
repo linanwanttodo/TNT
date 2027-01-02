@@ -61,6 +61,7 @@ func TestComposerLocalInput(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 		h.pressEnter()
+		h.pressEnter()
 		if len(h.submits) != 1 || h.submits[0] != "/help" {
 			t.Fatalf("submits = %v", h.submits)
 		}

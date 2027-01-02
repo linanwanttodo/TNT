@@ -64,6 +64,7 @@ func TestTUIChatVoiceSlashCommandTogglesWithoutSubmitting(t *testing.T) {
 
 	t18Send(chat, "/voice")
 	t18Send(chat, "\r")
+	t18Send(chat, "\r")
 	if phase != "recording" {
 		t.Fatalf("phase = %q, want recording", phase)
 	}

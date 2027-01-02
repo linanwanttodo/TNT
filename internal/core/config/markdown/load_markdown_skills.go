@@ -5,6 +5,8 @@ package markdown
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -37,11 +39,20 @@ func getClaudeSkillsDir(ctx context.Context, ide core.IDE) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	fullDirs := make([]string, 0, len(workspaceDirs)+1)
+	fullDirs := make([]string, 0, len(workspaceDirs)*2+3)
 	for _, dir := range workspaceDirs {
-		fullDirs = append(fullDirs, util.JoinPathsToURI(dir, ".claude", skillsDirName))
+		fullDirs = append(fullDirs,
+			util.JoinPathsToURI(dir, ".claude", skillsDirName),
+			util.JoinPathsToURI(dir, ".agents", skillsDirName),
+		)
 	}
 	fullDirs = append(fullDirs, util.LocalPathToUri(util.GetGlobalFolderWithName(skillsDirName)))
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		fullDirs = append(fullDirs,
+			util.LocalPathToUri(filepath.Join(home, ".claude", skillsDirName)),
+			util.LocalPathToUri(filepath.Join(home, ".agents", skillsDirName)),
+		)
+	}
 
 	uris := []string{}
 	for _, dir := range fullDirs {

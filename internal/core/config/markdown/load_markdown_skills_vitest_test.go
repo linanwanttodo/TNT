@@ -24,7 +24,8 @@ func (m *skillsMockIDE) GetWorkspaceDirs(ctx context.Context) ([]string, error) 
 }
 
 func (m *skillsMockIDE) FileExists(ctx context.Context, uri string) (bool, error) {
-	return strings.HasPrefix(uri, util.LocalPathToUri(m.root)), nil
+	_, err := os.Stat(util.LocalPathOrUriToPath(uri))
+	return err == nil, nil
 }
 
 func (m *skillsMockIDE) ReadFile(ctx context.Context, uri string) (string, error) {
@@ -77,6 +78,7 @@ func makeSkillsWorkspace(t *testing.T) string {
 
 func TestListMarkdownSkills(t *testing.T) {
 	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	root := makeSkillsWorkspace(t)
 	ide := &skillsMockIDE{root: root}
 	view := ListMarkdownSkills(context.Background(), ide)

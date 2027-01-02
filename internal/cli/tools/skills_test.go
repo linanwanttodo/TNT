@@ -37,6 +37,7 @@ func setupSkillsWorkspace(t *testing.T) string {
 	root := t.TempDir()
 	// 隔离全局技能目录。
 	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	t.Setenv("HOME", t.TempDir())
 	t.Chdir(root)
 	return root
 }

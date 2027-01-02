@@ -15,6 +15,7 @@ func setupHistorySkillTest(t *testing.T) {
 	t18SetLocale(t, i18n.LocaleEn)
 	root := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("TNT_INPUT_HISTORY_DIR", root)
 	t.Chdir(root)
 	content := `[{"text":"skill:demo","timestamp":3},{"text":"/help me","timestamp":2},{"text":"hello there","timestamp":1}]`

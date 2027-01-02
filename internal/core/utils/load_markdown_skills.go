@@ -57,13 +57,22 @@ type LoadSkillsResult struct {
 const skillsDirName = "skills"
 
 // SkillSearchDirs 返回技能搜索目录（优先级从高到低）：
-// 工作区 .tnt 覆盖 .claude，二者覆盖全局技能；插件技能排在其后。
+// 工作区 .tnt 覆盖 .claude 与 .agents，三者覆盖全局技能（~/.tnt、~/.claude、~/.agents）；
+// 插件技能排在其后。
 func SkillSearchDirs(cwd string) []string {
-	return []string{
+	dirs := []string{
 		filepath.Join(cwd, ".tnt", skillsDirName),
 		filepath.Join(cwd, ".claude", skillsDirName),
+		filepath.Join(cwd, ".agents", skillsDirName),
 		filepath.Join(util.Env.ContinueHome(), skillsDirName),
 	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		dirs = append(dirs,
+			filepath.Join(home, ".claude", skillsDirName),
+			filepath.Join(home, ".agents", skillsDirName),
+		)
+	}
+	return dirs
 }
 
 // getRelativePath 返回文件相对 cwd 的路径；不在 cwd 下时返回绝对路径。

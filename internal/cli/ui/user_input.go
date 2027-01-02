@@ -834,44 +834,38 @@ func (u *UserInput) handleSlashCommandNavigation(key InputKey) bool {
 		}
 		return true
 	}
+	if key.Name == "enter" && !key.Shift {
+		// 纯动作型父命令（如 /plugins）已经完整输入时，再按一次 Enter 直接执行。
+		text := u.buffer.Text()
+		trimmed := strings.TrimSpace(text)
+		if text != trimmed && strings.HasPrefix(trimmed, "/") && !strings.Contains(trimmed[1:], " ") {
+			for _, cmd := range u.slashCommandsRoot() {
+				if strings.EqualFold(cmd.Name, trimmed[1:]) && cmd.RunsDirectly && len(cmd.Subcommands) > 0 {
+					u.history.AddEntry(trimmed)
+					if u.opts.OnSubmit != nil {
+						u.opts.OnSubmit(trimmed, nil)
+					}
+					u.buffer.SetText("")
+					u.showSlashCommands = false
+					u.showBashMode = false
+					return true
+				}
+			}
+		}
+	}
 	if (key.Name == "enter" && !key.Shift) || key.Name == "tab" {
+		// Enter 与 Tab 都只把选中项补全到输入框，发送由用户再按一次 Enter 完成。
 		if len(filtered) > 0 {
 			idx := u.selectedCommandIndex
 			if idx >= len(filtered) {
 				idx = len(filtered) - 1
 			}
-			selected := filtered[idx]
-			commandName := selected.Name
+			commandName := filtered[idx].Name
 			fullCommand := commandName
 			if u.slashParent != "" {
 				fullCommand = u.slashParent + " " + commandName
 			}
-			hasParent := u.slashParent != ""
-			hasChildren := len(selected.Subcommands) > 0
-			runsDirectly := selected.RunsDirectly && strings.EqualFold(selected.Name, u.slashCommandFilter)
-			canRun := key.Name == "enter" && u.slashCommandFilter != "" && commandName != "title" && (!hasChildren || runsDirectly)
-			if hasParent && canRun {
-				commandText := "/" + fullCommand
-				u.history.AddEntry(commandText)
-				if u.opts.OnSubmit != nil {
-					u.opts.OnSubmit(commandText, nil)
-				}
-				u.buffer.SetText("")
-				u.showSlashCommands = false
-				u.slashParent = ""
-				u.showBashMode = false
-			} else if !hasParent && canRun {
-				commandText := "/" + commandName
-				u.history.AddEntry(commandText)
-				if u.opts.OnSubmit != nil {
-					u.opts.OnSubmit(commandText, nil)
-				}
-				u.buffer.SetText("")
-				u.showSlashCommands = false
-				u.showBashMode = false
-			} else {
-				u.selectSlashCommand(fullCommand)
-			}
+			u.selectSlashCommand(fullCommand)
 		}
 		return true
 	}

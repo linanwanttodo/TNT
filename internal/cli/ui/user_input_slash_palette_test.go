@@ -82,9 +82,13 @@ func TestComposerSlashPalette(t *testing.T) {
 		}
 	})
 
-	t.Run("runs a typed prefix through the palette", func(t *testing.T) {
+	t.Run("inserts a typed prefix and runs on the next Enter", func(t *testing.T) {
 		h := newSlashPaletteComposer(t)
 		h.feed("/mo")
+		h.pressEnter()
+		if len(h.submits) != 0 || !strings.Contains(h.frame(), "> /model ") {
+			t.Fatalf("first Enter submits=%v frame:\n%s", h.submits, h.frame())
+		}
 		h.pressEnter()
 		if len(h.submits) != 1 || h.submits[0] != "/model" {
 			t.Fatalf("submits = %v", h.submits)
@@ -94,6 +98,10 @@ func TestComposerSlashPalette(t *testing.T) {
 	t.Run("runs /plugins so it can open the browser", func(t *testing.T) {
 		h := newSlashPaletteComposer(t)
 		h.feed("/plugins")
+		h.pressEnter()
+		if len(h.submits) != 0 || !strings.Contains(h.frame(), "> /plugins ") {
+			t.Fatalf("first Enter submits=%v frame:\n%s", h.submits, h.frame())
+		}
 		h.pressEnter()
 		if len(h.submits) != 1 || h.submits[0] != "/plugins" {
 			t.Fatalf("submits = %v", h.submits)
@@ -120,6 +128,10 @@ func TestComposerSlashPalette(t *testing.T) {
 		h.feed("/language z")
 		h.waitFrame(func(f string) bool { return strings.Contains(f, "zh-CN") })
 		time.Sleep(50 * time.Millisecond)
+		h.pressEnter()
+		if len(h.submits) != 0 || !strings.Contains(h.frame(), "> /language zh-CN ") {
+			t.Fatalf("first Enter submits=%v frame:\n%s", h.submits, h.frame())
+		}
 		h.pressEnter()
 		if len(h.submits) != 1 || h.submits[0] != "/language zh-CN" {
 			t.Fatalf("submits = %v", h.submits)

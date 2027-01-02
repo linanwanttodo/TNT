@@ -50,6 +50,7 @@ func t18SetupPluginsBrowser(t *testing.T) *t18PluginsBrowser {
 	t.Setenv("TNT_PLUGINS_DIR", pluginsDir)
 	t.Setenv("TNT_CLAUDE_PLUGINS_DIR", filepath.Join(root, "claude-empty"))
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("COLUMNS", "200")
 	if err := os.MkdirAll(filepath.Join(root, "claude-empty"), 0o755); err != nil {
 		t.Fatal(err)

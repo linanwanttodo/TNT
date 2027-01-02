@@ -34,6 +34,7 @@ import (
 	corecontext "github.com/linanwanttodo/TNT/internal/core/context"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
+	"github.com/linanwanttodo/TNT/internal/core/plugins"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
@@ -112,6 +113,8 @@ type TUIChat struct {
 	selectedSkillIndex int
 	skills             []coreutils.Skill
 	skillsLoaded       bool
+	pluginRefs         []PluginReference
+	pluginRefsLoaded   bool
 
 	buf     *TextBuffer
 	history *coreutils.InputHistory
@@ -1376,28 +1379,78 @@ func (c *TUIChat) openFileSearch(filter string) {
 	c.selectedFileIndex = 0
 }
 
-// syncSkillSearchState 在输入框里出现 `skill:` token 时打开技能上下文列表，按 token 内容过滤。
-func (c *TUIChat) syncSkillSearchState() {
+// activeInlineReference 看光标前的当前 token 是否触发内联引用候选：
+// `skill:`/`skills:` 只列技能，`plugin:`/`plugins:` 只列插件，正文中间的 `/` 两类都列。
+// 输入框顶层的 `/` 属于斜杠命令面板，不在这里处理。
+func (c *TUIChat) activeInlineReference() (scope, query string, ok bool) {
 	trimmed := strings.TrimLeftFunc(c.InputBuffer, isSpaceRune)
-	if c.IsRemoteMode || strings.HasPrefix(trimmed, "!") || strings.HasPrefix(trimmed, "/") {
-		c.showSkillSearch = false
-		return
+	if c.IsRemoteMode || strings.HasPrefix(trimmed, "!") {
+		return "", "", false
 	}
 	before := tuiRunePrefix(c.InputBuffer, c.inputBuffer().Cursor())
 	tokenStart := strings.LastIndexFunc(before, isSpaceRune) + 1
 	token := before[tokenStart:]
-	if !strings.HasPrefix(token, cliutils.SkillContextPrefix) {
+	if token == "" {
+		return "", "", false
+	}
+	firstNonSpace := len(before) - len(strings.TrimLeftFunc(before, isSpaceRune))
+	if tokenStart == firstNonSpace && strings.HasPrefix(token, "/") {
+		return "", "", false
+	}
+	lower := strings.ToLower(token)
+	switch {
+	case strings.HasPrefix(lower, "skills:"):
+		return "skill", token[len("skills:"):], true
+	case strings.HasPrefix(lower, "skill:"):
+		return "skill", token[len("skill:"):], true
+	case strings.HasPrefix(lower, "plugins:"):
+		return "plugin", token[len("plugins:"):], true
+	case strings.HasPrefix(lower, "plugin:"):
+		return "plugin", token[len("plugin:"):], true
+	case strings.HasPrefix(token, "/"):
+		return "any", token[1:], true
+	}
+	return "", "", false
+}
+
+// referenceSuggestionItems 按触发范围返回内联引用候选。
+func (c *TUIChat) referenceSuggestionItems(scope, query string) []SuggestionItem {
+	var items []SuggestionItem
+	if scope == "skill" || scope == "any" {
+		items = append(items, SkillSuggestionItems(c.skillSources(), query)...)
+	}
+	if scope == "plugin" || scope == "any" {
+		items = append(items, PluginSuggestionItems(c.pluginSources(), query)...)
+	}
+	return items
+}
+
+// syncSkillSearchState 在输入框里出现内联引用 token 时打开候选列表，按 token 内容过滤。
+func (c *TUIChat) syncSkillSearchState() {
+	scope, query, ok := c.activeInlineReference()
+	if !ok || len(c.referenceSuggestionItems(scope, query)) == 0 {
+		// 对不上任何已存在条目时当普通文本，不弹空列表。
 		c.showSkillSearch = false
 		return
 	}
-	c.skillSearchFilter = token[len(cliutils.SkillContextPrefix):]
-	if len(SkillSuggestionItems(c.skillSources(), c.skillSearchFilter)) == 0 {
-		// 对不上任何已存在技能时当普通文本，不弹空列表。
-		c.showSkillSearch = false
-		return
-	}
+	c.skillSearchFilter = query
 	c.showSkillSearch = true
 	c.selectedSkillIndex = 0
+}
+
+// pluginSources 返回已安装插件清单；首次需要时读取一次。
+func (c *TUIChat) pluginSources() []PluginReference {
+	if !c.pluginRefsLoaded {
+		if cwd, err := os.Getwd(); err == nil {
+			if snapshot, err := plugins.ListInstalledPlugins(cwd); err == nil {
+				for _, plugin := range snapshot.Plugins {
+					c.pluginRefs = append(c.pluginRefs, PluginReference{Name: plugin.Name, Description: plugin.Description, Path: plugin.Path})
+				}
+			}
+		}
+		c.pluginRefsLoaded = true
+	}
+	return c.pluginRefs
 }
 
 // skillSources 返回可用技能；首次需要时读取一次技能注册表。
@@ -1487,7 +1540,11 @@ func (c *TUIChat) skillSuggestions() []SuggestionItem {
 	if !c.showSkillSearch {
 		return nil
 	}
-	return SkillSuggestionItems(c.skillSources(), c.skillSearchFilter)
+	scope, query, ok := c.activeInlineReference()
+	if !ok {
+		return nil
+	}
+	return c.referenceSuggestionItems(scope, query)
 }
 
 // skillSuggestionLines 渲染输入框下方的技能二级列表：`skill:<名称>` 加灰字说明，五行的滑动窗口。
@@ -1524,21 +1581,27 @@ func (c *TUIChat) skillSuggestionLines() []string {
 	return lines
 }
 
-// acceptSkillSuggestion 把选中的 `skill:<名称>` 写回输入框当成上下文，替换正在输入的 token。
+// acceptSkillSuggestion 把选中的 `skill:<名称>` / `plugin:<名称>` 写回输入框，替换正在输入的 token。
 func (c *TUIChat) acceptSkillSuggestion(item SuggestionItem) {
 	runes := []rune(c.InputBuffer)
 	cursor := clampInt(c.inputBuffer().Cursor(), 0, len(runes))
-	start := ActiveSkillContextAtIndex(string(runes[:cursor]))
-	if start == -1 {
-		return
+	start := cursor
+	for start > 0 && !isSpaceRune(runes[start-1]) {
+		start--
 	}
 	tail := string(runes[cursor:])
 	separator := " "
 	if strings.HasPrefix(tail, " ") || strings.HasPrefix(tail, "\n") {
 		separator = ""
 	}
-	c.setInput(string(runes[:start]) + item.InsertText + separator + tail)
-	c.inputBuffer().SetCursor(start + len([]rune(item.InsertText)) + len([]rune(separator)))
+	inserted := []rune(item.InsertText)
+	out := make([]rune, 0, len(runes)+len(inserted)+1)
+	out = append(out, runes[:start]...)
+	out = append(out, inserted...)
+	out = append(out, []rune(separator)...)
+	out = append(out, runes[cursor:]...)
+	c.setInput(string(out))
+	c.inputBuffer().SetCursor(start + len(inserted) + len([]rune(separator)))
 	c.showSkillSearch = false
 }
 
@@ -1680,29 +1743,59 @@ func (c *TUIChat) slashPaletteState() (slashParse, []SlashCommand) {
 		matches = compFilterSlashLevel(parsed.level, parsed.filter)
 	}
 	if len(parsed.path) == 0 {
-		matches = append(append([]SlashCommand{}, matches...), c.skillPaletteCommands(parsed.filter)...)
+		matches = c.appendInlinePaletteEntries(matches, parsed.filter)
 	}
 	return parsed, matches
 }
 
-// skillPaletteCommands 把可用技能以 `skill:<名称>` 条目列进斜杠面板，选中后插入输入框当上下文。
-func (c *TUIChat) skillPaletteCommands(filter string) []SlashCommand {
-	query := filter
-	if query != "" && strings.HasPrefix(strings.ToLower("skill:"), strings.ToLower(query)) {
+// appendInlinePaletteEntries 把 /skills 命令与 `skill:<名称>` 内联条目归成一组，
+// /plugins 命令与 `plugin:<名称>` 归成一组，命令本身在组内排第一。
+func (c *TUIChat) appendInlinePaletteEntries(matches []SlashCommand, filter string) []SlashCommand {
+	skillQuery, pluginQuery := filter, filter
+	if skillQuery != "" && strings.HasPrefix(strings.ToLower("skill:"), strings.ToLower(skillQuery)) {
 		// 输入 /ski 这类前缀时把所有技能列出来，方便直接选。
-		query = ""
+		skillQuery = ""
 	}
-	items := SkillSuggestionItems(c.skillSources(), query)
-	commands := make([]SlashCommand, 0, len(items))
-	for _, item := range items {
-		commands = append(commands, SlashCommand{Name: item.Label, Description: item.Description, Category: "skill"})
+	if pluginQuery != "" && strings.HasPrefix(strings.ToLower("plugin:"), strings.ToLower(pluginQuery)) {
+		pluginQuery = ""
 	}
-	return commands
+	rest := make([]SlashCommand, 0, len(matches)+8)
+	var skillGroup, pluginGroup []SlashCommand
+	for _, match := range matches {
+		switch match.Name {
+		case "skills":
+			skillGroup = append(skillGroup, match)
+		case "plugins":
+			pluginGroup = append(pluginGroup, match)
+		default:
+			rest = append(rest, match)
+		}
+	}
+	for _, item := range SkillSuggestionItems(c.skillSources(), skillQuery) {
+		skillGroup = append(skillGroup, SlashCommand{Name: item.Label, Description: item.Description, Category: "skill"})
+	}
+	for _, item := range PluginSuggestionItems(c.pluginSources(), pluginQuery) {
+		pluginGroup = append(pluginGroup, SlashCommand{Name: item.Label, Description: item.Description, Category: "plugin"})
+	}
+	rest = append(rest, skillGroup...)
+	rest = append(rest, pluginGroup...)
+	return rest
 }
 
-// slashPaletteLabel 是补全行的名称：技能条目本身就是 skill:<名称>，命令加前缀 /。
+// slashPaletteGroup 返回补全行所属分组：技能命令与其内联条目同组，插件同理。
+func slashPaletteGroup(command SlashCommand) string {
+	switch {
+	case command.Category == "skill" || command.Name == "skills":
+		return "skill"
+	case command.Category == "plugin" || command.Name == "plugins":
+		return "plugin"
+	}
+	return ""
+}
+
+// slashPaletteLabel 是补全行的名称：内联条目本身就是 skill:<名称>/plugin:<名称>，命令加前缀 /。
 func slashPaletteLabel(command SlashCommand) string {
-	if command.Category == "skill" {
+	if command.Category == "skill" || command.Category == "plugin" {
 		return command.Name
 	}
 	return "/" + command.Name
@@ -1743,21 +1836,26 @@ func (c *TUIChat) slashPaletteLines() []string {
 		lines = append(lines, tuiStyle("-- /"+strings.Join(parsed.path, " ")+" --", th.Text.Secondary, false, false, false))
 		rowItems = append(rowItems, -1)
 	}
-	skillHeaderShown := false
+	groupHeaderShown := map[string]bool{}
 	for index := first; index < end; index++ {
 		isSelected := index == selected
 		pointer := "  "
 		if isSelected {
 			pointer = "> "
 		}
-		isSkill := filtered[index].Category == "skill"
-		if isSkill && isSelected {
+		isInline := filtered[index].Category == "skill" || filtered[index].Category == "plugin"
+		if isInline && isSelected {
 			pointer = "→ "
 		}
-		if isSkill && !skillHeaderShown {
-			lines = append(lines, tuiStyle(i18n.T("plugins.browser.groupSkills", nil), th.Text.Primary, true, false, false))
+		group := slashPaletteGroup(filtered[index])
+		if group != "" && !groupHeaderShown[group] {
+			headerKey := "plugins.browser.groupSkills"
+			if group == "plugin" {
+				headerKey = "plugins.browser.groupPlugins"
+			}
+			lines = append(lines, tuiStyle(i18n.T(headerKey, nil), th.Text.Primary, true, false, false))
 			rowItems = append(rowItems, -1)
-			skillHeaderShown = true
+			groupHeaderShown[group] = true
 		}
 		description := truncateDescription(filtered[index].Description)
 		label := lo18PadRight(slashPaletteLabel(filtered[index]), nameWidth)
@@ -1779,29 +1877,28 @@ func (c *TUIChat) slashPaletteLines() []string {
 	return lines
 }
 
-// slashPaletteAccept 接受当前选中的命令：Enter（execute 为 true）执行叶子命令，
-// 选中带子命令的父命令时展开下一级；Tab 只把命令补全到输入框。
+// slashPaletteAccept 接受当前选中的条目：Enter 与 Tab 都只把命令或内联引用插入输入框
+// 并补一个空格，由用户补完参数后再按 Enter 发送；纯动作型父命令（如 /plugins）在
+// 已经完整插入后，再按一次 Enter 才会执行。
 func (c *TUIChat) slashPaletteAccept(execute bool) {
 	parsed, filtered := c.slashPaletteState()
 	if len(filtered) == 0 {
 		return
 	}
+	if execute && parsed.trailingSpace && parsed.filter == "" && parsed.leaf != nil && parsed.leaf.RunsDirectly {
+		full := strings.Join(append(append([]string{}, parsed.path...), parsed.leaf.Name), " ")
+		c.setInput("/" + full)
+		c.submitInput()
+		return
+	}
 	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)
 	command := filtered[selected]
-	if command.Category == "skill" {
+	if command.Category == "skill" || command.Category == "plugin" {
 		c.setInput(command.Name + " ")
 		return
 	}
 	path := append(append([]string{}, parsed.path...), command.Name)
-	fullCommand := strings.Join(path, " ")
-	hasChildren := len(command.Subcommands) > 0
-	runsDirectly := command.RunsDirectly && strings.EqualFold(command.Name, parsed.filter)
-	if execute && command.Name != "title" && (!hasChildren || runsDirectly) {
-		c.setInput("/" + fullCommand)
-		c.submitInput()
-		return
-	}
-	c.setInput("/" + fullCommand + " ")
+	c.setInput("/" + strings.Join(path, " ") + " ")
 	c.SlashSelected = 0
 }
 

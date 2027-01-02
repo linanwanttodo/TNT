@@ -33,6 +33,13 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 			}
 		}
 		t18Send(chat, "\r")
+		if len(*submitted) != 0 {
+			t.Fatalf("second Enter should only insert the child command: %v", *submitted)
+		}
+		if chat.InputBuffer != "/ssh status " {
+			t.Fatalf("input = %q, want /ssh status ", chat.InputBuffer)
+		}
+		t18Send(chat, "\r")
 		if len(*submitted) != 1 || (*submitted)[0] != "/ssh status" {
 			t.Fatalf("submits = %v, want [/ssh status]", *submitted)
 		}
@@ -41,6 +48,7 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 	t.Run("selects the second option with the arrow keys", func(t *testing.T) {
 		chat, submitted := openSSH()
 		t18Send(chat, "\x1b[B")
+		t18Send(chat, "\r")
 		t18Send(chat, "\r")
 		if len(*submitted) != 1 || (*submitted)[0] != "/ssh disconnect" {
 			t.Fatalf("submits = %v, want [/ssh disconnect]", *submitted)
@@ -71,6 +79,10 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 			var submitted []string
 			chat.OnSubmit = func(text string) { submitted = append(submitted, text) }
 			t18Send(chat, "/"+name)
+			t18Send(chat, "\r")
+			if chat.InputBuffer != "/"+name+" " {
+				t.Fatalf("/%s Enter should insert, buffer = %q", name, chat.InputBuffer)
+			}
 			t18Send(chat, "\r")
 			if len(submitted) != 1 || submitted[0] != "/"+name {
 				t.Fatalf("/%s Enter submits = %v", name, submitted)
@@ -103,6 +115,10 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 			t18Send(chat, "\x1b[A")
 		}
 		t18Send(chat, "\r")
+		if len(submitted) != 0 {
+			t.Fatalf("Enter should only insert the preset: %v", submitted)
+		}
+		t18Send(chat, "\r")
 		if len(submitted) != 1 || submitted[0] != "/context 200k" {
 			t.Fatalf("submits = %v, want [/context 200k]", submitted)
 		}
@@ -125,6 +141,10 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 		}
 		t18Send(chat, "\x1b[B")
 		t18Send(chat, "\x1b[B")
+		t18Send(chat, "\r")
+		if len(submitted) != 0 {
+			t.Fatalf("Enter should only insert the mode: %v", submitted)
+		}
 		t18Send(chat, "\r")
 		if len(submitted) != 1 || submitted[0] != "/permissions mode auto" {
 			t.Fatalf("submits = %v", submitted)

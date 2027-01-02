@@ -36,6 +36,10 @@ func TestComposerUnifiedSuggestions(t *testing.T) {
 			t.Fatalf("unexpected legend:\n%s", frame)
 		}
 		h.pressEnter()
+		if len(h.submits) != 0 {
+			t.Fatalf("first Enter should only insert: %v", h.submits)
+		}
+		h.pressEnter()
 		if len(h.submits) != 1 || h.submits[0] != "/model" {
 			t.Fatalf("submits = %v", h.submits)
 		}

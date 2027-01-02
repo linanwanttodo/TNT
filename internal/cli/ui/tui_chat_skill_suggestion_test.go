@@ -14,6 +14,7 @@ func setupSkillSuggestionTest(t *testing.T) {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	for name, description := range map[string]string{"demo": "Demo skill", "review": "Review changes"} {
 		dir := filepath.Join(root, ".tnt", "skills", name)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -147,5 +148,29 @@ func TestTUIChatSlashPaletteGroupsSkillEntries(t *testing.T) {
 	joined := strings.Join(chat.slashPaletteLines(), "\n")
 	if !strings.Contains(joined, "Skills") || !strings.Contains(joined, "→ skill:demo") {
 		t.Fatalf("slash palette missing grouped skill entries:\n%s", joined)
+	}
+}
+
+func TestTUIChatSkillSuggestionLoadsAgentsSkillsFromHome(t *testing.T) {
+	t18SetLocale(t, i18n.LocaleEn)
+	root := t.TempDir()
+	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	home := filepath.Join(root, "home")
+	t.Setenv("HOME", home)
+	dir := filepath.Join(home, ".agents", "skills", "foo")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := "---\nname: foo\ndescription: Agents dir skill\n---\n\nBody\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(root)
+	chat := t18Chat("")
+
+	t18Send(chat, "skill:")
+	joined := strings.Join(chat.skillSuggestionLines(), "\n")
+	if !strings.Contains(joined, "skill:foo") || !strings.Contains(joined, "Agents dir skill") {
+		t.Fatalf("skill list missing ~/.agents/skills entry:\n%s", joined)
 	}
 }

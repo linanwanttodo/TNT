@@ -20,6 +20,7 @@ func TestBuildSkillInvocationInput(t *testing.T) {
 func TestExpandSkillContexts(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	dir := filepath.Join(root, ".tnt", "skills", "demo")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

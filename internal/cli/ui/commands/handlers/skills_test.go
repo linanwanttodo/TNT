@@ -19,6 +19,7 @@ func setupSkillsTest(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	skillDir := filepath.Join(root, ".tnt", "skills", "demo")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -162,4 +163,18 @@ func TestSkillsExplicitOnly(t *testing.T) {
 			t.Fatalf("output = %q, want %q", listed.Output, real)
 		}
 	})
+}
+
+func TestSkillsLoadsAgentsSkillsFromHome(t *testing.T) {
+	root := setupSkillsTest(t)
+	writeSkillFile(t, filepath.Join(root, "home"), filepath.Join(".agents", "skills", "foo"),
+		"name: foo\ndescription: Agents dir skill")
+	out := stripSkillsAnsi(HandleSkills(nil).Output)
+	if !strings.Contains(out, "foo") || !strings.Contains(out, "Agents dir skill") {
+		t.Fatalf("output = %q", out)
+	}
+	run := HandleSkills([]string{"foo"})
+	if !strings.Contains(run.NewInput, `"foo"`) {
+		t.Fatalf("newInput = %q", run.NewInput)
+	}
 }

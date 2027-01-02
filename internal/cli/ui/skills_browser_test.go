@@ -33,6 +33,7 @@ func t18SetupSkillsBrowser(t *testing.T) t18SkillsEnv {
 	}
 	t.Cleanup(func() { _ = os.Chdir(previous) })
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
 	t.Setenv("TNT_PLUGINS_DIR", filepath.Join(root, "plugins"))
 	t.Setenv("TNT_CLAUDE_PLUGINS_DIR", filepath.Join(root, "claude-plugins"))
 	writeSkill := func(relativeDir, frontmatter string) {
