@@ -37,6 +37,8 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/plugins"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/tools"
+	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/version"
 )
@@ -161,6 +163,10 @@ type TUIChat struct {
 	modal              ChatModal
 	modalKey           string
 	modalTop           int
+	composerTop        int
+	goalComposerRow    int
+	todoComposerRow    int
+	goalCollapsed      bool
 
 	OnSubmit             func(text string)
 	OnSubmitImages       func(text string, images map[string][]byte)
@@ -290,6 +296,8 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 	modelName := props.ModelName
 	chat := &TUIChat{
 		Props:             props,
+		goalComposerRow:   -1,
+		todoComposerRow:   -1,
 		Mode:              mode,
 		IsRemoteMode:      props.RemoteURL != "",
 		ShowIntroMessage:  props.RemoteURL == "",
@@ -688,38 +696,89 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		lines []tuiTranscriptLine
 		key   string
 	}
-	rendered := make([]renderedHistory, 0, len(c.ChatHistory))
-	for index, item := range c.ChatHistory {
-		if item.Hidden {
-			continue
-		}
-		props := MemoizedMessageProps{Item: item, Index: index, Width: c.Props.Columns}
-		if expanded, ok := c.ExpandedReasoning[itoa(index)]; ok {
-			props.ReasoningExpanded = &expanded
-		}
-		if len(item.ToolCallStates) > 0 {
-			expanded := c.toolExpanded(memToolGroupKey(index, item.ToolCallStates))
-			props.ToolsExpanded = &expanded
-		}
-		lines := props.RenderLines()
-		if len(lines) == 0 {
-			continue
-		}
-		if summary := c.turnSummaries[turnSummaryKey(item, index)]; summary != "" {
-			lines = append(lines, tuiTranscriptLine{text: tuiStyle(summary, th.Text.Secondary, false, false, false)})
-		}
-		rendered = append(rendered, renderedHistory{index: index, lines: lines, key: "h:" + itoa(index)})
+	type visibleHistory struct {
+		index int
+		item  core.ChatHistoryItem
 	}
-	visibleCount := 0
-	for _, item := range c.ChatHistory {
+	visible := make([]visibleHistory, 0, len(c.ChatHistory))
+	for index, item := range c.ChatHistory {
 		if item.Hidden {
 			continue
 		}
 		if item.Message.Role == "system" && strings.TrimSpace(messageContentString(item.Message.Content)) == "" {
 			continue
 		}
-		visibleCount++
+		visible = append(visible, visibleHistory{index: index, item: item})
 	}
+	entries := make([]coreutil.ToolSegmentEntry, len(visible))
+	for i, entry := range visible {
+		entries[i] = transcriptSegmentEntry(entry.item)
+	}
+	rendered := make([]renderedHistory, 0, len(visible))
+	for _, block := range coreutil.SegmentToolEntries(entries) {
+		if block.Type == "entry" {
+			entry := visible[block.Index]
+			props := MemoizedMessageProps{Item: entry.item, Index: entry.index, Width: c.Props.Columns}
+			if expanded, ok := c.ExpandedReasoning[itoa(entry.index)]; ok {
+				props.ReasoningExpanded = &expanded
+			}
+			if len(entry.item.ToolCallStates) > 0 {
+				expanded := c.toolExpanded(memToolGroupKey(entry.index, entry.item.ToolCallStates))
+				props.ToolsExpanded = &expanded
+			}
+			lines := props.RenderLines()
+			if len(lines) == 0 {
+				continue
+			}
+			if summary := c.turnSummaries[turnSummaryKey(entry.item, entry.index)]; summary != "" {
+				lines = append(lines, tuiTranscriptLine{text: tuiStyle(summary, th.Text.Secondary, false, false, false)})
+			}
+			rendered = append(rendered, renderedHistory{index: entry.index, lines: lines, key: "h:" + itoa(entry.index)})
+			continue
+		}
+		states := make([]core.ToolCallState, 0)
+		thinkingParts := make([]string, 0)
+		summary := ""
+		firstIndex := 0
+		for i, index := range block.Indexes {
+			if index < 0 || index >= len(visible) {
+				continue
+			}
+			entry := visible[index]
+			if i == 0 {
+				firstIndex = entry.index
+			}
+			states = append(states, entry.item.ToolCallStates...)
+			if entry.item.Reasoning != nil && strings.TrimSpace(entry.item.Reasoning.Text) != "" {
+				thinkingParts = append(thinkingParts, entry.item.Reasoning.Text)
+			}
+			if text := c.turnSummaries[turnSummaryKey(entry.item, entry.index)]; text != "" {
+				summary = text
+			}
+		}
+		if len(states) == 0 {
+			continue
+		}
+		thinking := &ToolThinking{
+			Text:            strings.Join(thinkingParts, "\n\n"),
+			HasThinking:     block.HasThinking,
+			ThinkingActive:  block.ThinkingStartAt != nil,
+			ThinkingStartAt: block.ThinkingStartAt,
+			ThinkingMs:      block.ThinkingMs,
+		}
+		toolKey := memToolGroupKey(firstIndex, states)
+		expanded := c.toolExpanded(toolKey)
+		groupLines := strings.Split(renderToolGroupDisplay(states, thinking, &expanded, c.Props.Columns), "\n")
+		lines := make([]tuiTranscriptLine, 0, len(groupLines)+1)
+		for _, line := range groupLines {
+			lines = append(lines, tuiTranscriptLine{text: line, clickKey: toolKey})
+		}
+		if summary != "" {
+			lines = append(lines, tuiTranscriptLine{text: tuiStyle(summary, th.Text.Secondary, false, false, false)})
+		}
+		rendered = append(rendered, renderedHistory{index: firstIndex, lines: lines, key: "tool-segment-" + itoa(firstIndex)})
+	}
+	visibleCount := len(visible)
 	buckets := NoticesByHistoryIndex(GetSessionNotices(), visibleCount)
 	appendNotices := func(anchor int) {
 		for _, notice := range buckets[anchor] {
@@ -1090,6 +1149,25 @@ func (c *TUIChat) composerLines() []string {
 			lines = append(lines, tuiStyle(header, th.Accent, false, false, false))
 		}
 	}
+	c.goalComposerRow = -1
+	if goal := session.GetSessionGoal(); strings.TrimSpace(goal) != "" {
+		if c.goalCollapsed {
+			c.goalComposerRow = len(lines)
+			lines = append(lines, "  "+compStyle(i18n.T("goals.badge", nil)+" ▸", th.Accent, "", true, false, false, false, false))
+		} else {
+			c.goalComposerRow = len(lines)
+			lines = append(lines, "  "+RenderGoalIndicator(goal))
+		}
+	}
+	c.todoComposerRow = -1
+	if todos, _ := tools.ReadTodoState(c.ChatHistory); len(todos) > 0 {
+		if todoLines := RenderTodoIndicator(TodoIndicatorProps{Todos: todos}); len(todoLines) > 0 {
+			c.todoComposerRow = len(lines)
+			for _, line := range todoLines {
+				lines = append(lines, "  "+line)
+			}
+		}
+	}
 	inputLines := c.inputLines()
 	c.composerInputLineCount = len(inputLines)
 	lines = append(lines, c.composerInputRule(th, true, focused))
@@ -1290,7 +1368,17 @@ func (c *TUIChat) contextUsage() uiutils.ContextUsage {
 	if model == nil || model.ContextLength == nil || *model.ContextLength <= 0 {
 		return uiutils.ContextUsage{}
 	}
-	measured := session.GetSessionUsage().PromptTokens
+	// 上下文占用取最近一次请求的 prompt token 数，不是会话累计用量（累计会随每轮请求翻倍膨胀）。
+	measured := 0
+	if id := session.GetCurrentSessionID(); id != "" {
+		if snapshot := corecontext.GetContextUsage(&id); snapshot != nil {
+			if snapshot.MeasuredPromptTokens != nil && *snapshot.MeasuredPromptTokens > 0 {
+				measured = *snapshot.MeasuredPromptTokens
+			} else if snapshot.Used > 0 {
+				measured = snapshot.Used
+			}
+		}
+	}
 	if measured <= 0 {
 		measured = c.estimatedContextTokens()
 	}
@@ -2514,6 +2602,16 @@ func (c *TUIChat) HandleComposerMouse(row, col int, kind string) bool {
 	if !c.InputHasFocus() {
 		return false
 	}
+	if kind == "press" {
+		if c.todoComposerRow >= 0 && row == c.composerTop+c.todoComposerRow {
+			ToggleTodoExpanded()
+			return true
+		}
+		if c.goalComposerRow >= 0 && row == c.composerTop+c.goalComposerRow {
+			c.goalCollapsed = !c.goalCollapsed
+			return true
+		}
+	}
 	if kind == "press" && c.footerRow >= 0 && row == c.footerRow &&
 		c.footerThinkStart >= 0 && col >= c.footerThinkStart && col <= c.footerThinkEnd {
 		c.OpenScreen("thinking")
@@ -3223,6 +3321,7 @@ func (c *TUIChat) View() string {
 		addLine(line, clickKey)
 	}
 	composerTop := len(lines)
+	c.composerTop = composerTop
 	if c.modal != nil {
 		c.modalTop = composerTop
 	}

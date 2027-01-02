@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	corecontext "github.com/linanwanttodo/TNT/internal/core/context"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -79,6 +80,16 @@ func (c *TUIChat) UpdateTurnStats() {
 	c.turnStatsActive = false
 	c.StreamTokenRate = 0
 	input := turnStatsDelta(usage.PromptTokens, c.turnStatsBaseIn)
+	// 多轮工具调用时累计 input 会把每轮重复的历史相加；展示最近一次请求的上下文大小。
+	if id := session.GetCurrentSessionID(); id != "" {
+		if snapshot := corecontext.GetContextUsage(&id); snapshot != nil {
+			if snapshot.MeasuredPromptTokens != nil && *snapshot.MeasuredPromptTokens > 0 {
+				input = *snapshot.MeasuredPromptTokens
+			} else if snapshot.Used > 0 {
+				input = snapshot.Used
+			}
+		}
+	}
 	output := turnStatsDelta(usage.CompletionTokens, c.turnStatsBaseOut)
 	if input+output == 0 {
 		c.TurnSummary = ""

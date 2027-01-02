@@ -89,6 +89,9 @@ type TokenPrices struct {
 // ModelTokenPrices 返回模型的价格表项；未知模型或提供方返回 nil。
 // 只有表里同时给出缓存读写价的提供方才有答案，猜差价等于编造决定。
 func ModelTokenPrices(provider, model string) *TokenPrices {
+	if prices := configuredModelPrices(model); prices != nil {
+		return prices
+	}
 	if strings.ToLower(provider) != "anthropic" {
 		return nil
 	}
@@ -106,6 +109,16 @@ func ModelTokenPrices(provider, model string) *TokenPrices {
 
 // CacheReadDiscountRatio 返回缓存读取价占输入价的比例（上限 1）；未知模型返回 nil。
 func CacheReadDiscountRatio(model string) *float64 {
+	if prices := configuredModelPrices(model); prices != nil {
+		if prices.Input <= 0 {
+			return nil
+		}
+		ratio := prices.CacheRead / prices.Input
+		if ratio > 1 {
+			ratio = 1
+		}
+		return &ratio
+	}
 	entry := matchPricing(model, anthropicPricing, anthropicPrefixes)
 	if entry == nil || entry.Input <= 0 {
 		return nil
@@ -225,6 +238,9 @@ func calculateOpenAICost(model string, usage core.Usage) *CostBreakdown {
 
 // CalculateRequestCost 按提供方与模型价格计算请求花费；未知提供方/模型返回 nil。
 func CalculateRequestCost(provider, model string, usage core.Usage) *CostBreakdown {
+	if prices := configuredModelPrices(model); prices != nil {
+		return calculatePricedCost(model, usage, prices)
+	}
 	switch strings.ToLower(provider) {
 	case "anthropic":
 		return calculateAnthropicCost(model, usage)
@@ -233,4 +249,45 @@ func CalculateRequestCost(provider, model string, usage core.Usage) *CostBreakdo
 	default:
 		return nil
 	}
+}
+
+// ModelPricingProvider 是宿主注入的用户自定义单价来源（模型配置里的 pricing）。
+var ModelPricingProvider func(model string) *TokenPrices
+
+func configuredModelPrices(model string) *TokenPrices {
+	if ModelPricingProvider == nil {
+		return nil
+	}
+	return ModelPricingProvider(model)
+}
+
+func calculatePricedCost(model string, usage core.Usage, pricing *TokenPrices) *CostBreakdown {
+	inputCost := (float64(usage.PromptTokens) / 1_000_000) * pricing.Input
+	outputCost := (float64(usage.CompletionTokens) / 1_000_000) * pricing.Output
+	var parts []string
+	if usage.PromptTokens > 0 {
+		parts = append(parts, fmt.Sprintf("Input: %s tokens × $%s/MTok = $%.6f", formatTokenCount(usage.PromptTokens), formatNumber(pricing.Input), inputCost))
+	}
+	if usage.CompletionTokens > 0 {
+		parts = append(parts, fmt.Sprintf("Output: %s tokens × $%s/MTok = $%.6f", formatTokenCount(usage.CompletionTokens), formatNumber(pricing.Output), outputCost))
+	}
+	cacheCost := 0.0
+	if details := usage.PromptTokensDetails; details != nil {
+		if details.CacheWriteTokens > 0 {
+			cacheWriteCost := (float64(details.CacheWriteTokens) / 1_000_000) * pricing.CacheWrite
+			cacheCost += cacheWriteCost
+			parts = append(parts, fmt.Sprintf("Cache Write: %s tokens × $%s/MTok = $%.6f", formatTokenCount(details.CacheWriteTokens), formatNumber(pricing.CacheWrite), cacheWriteCost))
+		}
+		if details.CachedTokens > 0 {
+			cacheReadCost := (float64(details.CachedTokens) / 1_000_000) * pricing.CacheRead
+			cacheCost += cacheReadCost
+			parts = append(parts, fmt.Sprintf("Cache Read: %s tokens × $%s/MTok = $%.6f", formatTokenCount(details.CachedTokens), formatNumber(pricing.CacheRead), cacheReadCost))
+		}
+	}
+	totalCost := inputCost + outputCost + cacheCost
+	breakdown := "Model: " + model + "\n" + strings.Join(parts, "\n")
+	if len(parts) > 1 {
+		breakdown += fmt.Sprintf("\nTotal: $%.6f", totalCost)
+	}
+	return &CostBreakdown{Cost: totalCost, Breakdown: breakdown}
 }

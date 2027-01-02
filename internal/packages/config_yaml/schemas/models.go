@@ -100,6 +100,22 @@ var CacheBehaviorSchema = data.Schema{
 	"cacheConversation":  data.Bool().Opt(),
 }
 
+// ModelPricing 是用户在模型配置里给出的每百万 token 单价（美元），用于费用统计。
+type ModelPricing struct {
+	Input      float64 `json:"input,omitempty"`
+	Output     float64 `json:"output,omitempty"`
+	CacheWrite float64 `json:"cacheWrite,omitempty"`
+	CacheRead  float64 `json:"cacheRead,omitempty"`
+}
+
+// ModelPricingSchema 校验可选的每百万 token 单价表。
+var ModelPricingSchema = data.Schema{
+	"input":      data.Num().Opt(),
+	"output":     data.Num().Opt(),
+	"cacheWrite": data.Num().Opt(),
+	"cacheRead":  data.Num().Opt(),
+}
+
 // EmbedOptions 对应 TS 的 EmbedOptions。
 type EmbedOptions struct {
 	MaxChunkSize      *float64          `json:"maxChunkSize,omitempty"`
@@ -264,6 +280,7 @@ var baseModelFields = data.Schema{
 	"capabilities":                 data.Arr(ModelCapabilitySchema).Opt(),
 	"defaultCompletionOptions":     data.Obj(CompletionOptionsSchema).Opt(),
 	"cacheBehavior":                data.Obj(CacheBehaviorSchema).Opt(),
+	"pricing":                      data.Obj(ModelPricingSchema).Opt(),
 	"requestOptions":               data.Obj(RequestOptionsSchema).Opt(),
 	"embedOptions":                 data.Obj(EmbedOptionsSchema).Opt(),
 	"chatOptions":                  data.Obj(ChatOptionsSchema).Opt(),
@@ -298,6 +315,7 @@ type ModelConfig struct {
 	Capabilities                 []string             `json:"capabilities,omitempty"`
 	DefaultCompletionOptions     *CompletionOptions   `json:"defaultCompletionOptions,omitempty"`
 	CacheBehavior                *CacheBehavior       `json:"cacheBehavior,omitempty"`
+	Pricing                      *ModelPricing        `json:"pricing,omitempty"`
 	RequestOptions               *RequestOptions      `json:"requestOptions,omitempty"`
 	EmbedOptions                 *EmbedOptions        `json:"embedOptions,omitempty"`
 	ChatOptions                  *ChatOptions         `json:"chatOptions,omitempty"`

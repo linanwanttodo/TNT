@@ -19,6 +19,7 @@ import (
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	corestream "github.com/linanwanttodo/TNT/internal/core/stream"
+	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/openai_adapters/apis"
 )
@@ -309,6 +310,24 @@ func activeModelIdentity() (string, string, bool) {
 }
 
 func init() {
+	coreutil.ModelPricingProvider = func(model string) *coreutil.TokenPrices {
+		if services.Services.Model == nil {
+			return nil
+		}
+		config := services.Services.Model.GetState().Model
+		if config == nil || config.Pricing == nil {
+			return nil
+		}
+		if model != config.Model && model != config.Name {
+			return nil
+		}
+		return &coreutil.TokenPrices{
+			Input:      config.Pricing.Input,
+			Output:     config.Pricing.Output,
+			CacheWrite: config.Pricing.CacheWrite,
+			CacheRead:  config.Pricing.CacheRead,
+		}
+	}
 	coreagent.SetSystemMessageHost(coreagent.SystemMessageHost{
 		ActiveModelIdentity: activeModelIdentity,
 	})
