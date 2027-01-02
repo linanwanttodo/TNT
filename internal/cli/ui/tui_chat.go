@@ -205,8 +205,9 @@ type TUIChat struct {
 	// bannerFrame 是启动页字标流光动画的当前帧；0 表示静态终帧。
 	bannerFrame int
 	// contextEstimateMode/Tokens 缓存首轮前系统提示词估算，模式不变时复用。
-	contextEstimateMode   string
-	contextEstimateTokens int
+	contextEstimateMode     string
+	contextEstimateFullMode bool
+	contextEstimateTokens   int
 	mouseCapture          bool
 	screenDisabledMouse   bool
 	pendingModelSelect    string
@@ -1285,6 +1286,11 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 		onOpenJobs = func() { c.OpenScreen("jobs") }
 	}
 	mode := c.modeLabel()
+	modeColor := th.Accent
+	if session.GetSessionFullMode() {
+		mode = "Full-" + mode
+		modeColor = th.Status.Error
+	}
 	vimLabel := ""
 	if clisession.IsVimEnabled() {
 		if c.vimState.Mode == vim.VimModeNormal {
@@ -1316,7 +1322,7 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 		ContextPercent:     contextUsage.Percent,
 		CacheHitRate:       clicache.SessionCacheHitRate(),
 	}}
-	rendered := " " + tuiStyle(mode, th.Accent, true, false, false) + vimLabel + bar.Render()
+	rendered := " " + tuiStyle(mode, modeColor, true, false, false) + vimLabel + bar.Render()
 	c.footerThinkStart, c.footerThinkEnd = -1, -1
 	if bar.ThinkStart >= 0 {
 		prefix := compRunewidth(" "+mode) + compRunewidth(stripANSIForWidth(vimLabel))
@@ -1445,11 +1451,13 @@ func (c *TUIChat) estimatedContextTokens() int {
 	if services.Services.SystemMessage == nil {
 		return 0
 	}
-	if c.contextEstimateMode == c.Mode {
+	fullMode := session.GetSessionFullMode()
+	if c.contextEstimateMode == c.Mode && c.contextEstimateFullMode == fullMode {
 		return c.contextEstimateTokens
 	}
 	prompt := services.Services.SystemMessage.GetSystemMessage(permissions.PermissionMode(c.Mode))
 	c.contextEstimateMode = c.Mode
+	c.contextEstimateFullMode = fullMode
 	c.contextEstimateTokens = corecontext.EstimateContextTextTokens(prompt)
 	return c.contextEstimateTokens
 }

@@ -216,27 +216,6 @@ func tuiComposerRule(th theme.Theme, width int, focused bool) string {
 	return tuiStyle(strings.Repeat("─", width), color, false, false, false)
 }
 
-// tuiFullComposerRule 在全量模式下把 "Full" 徽标居中嵌进输入框顶部规则线。
-func tuiFullComposerRule(th theme.Theme, width int, focused bool) string {
-	if width < 1 {
-		width = 1
-	}
-	color := th.Border.Default
-	if focused {
-		color = th.Accent
-	}
-	label := " " + i18n.T("mode.full", nil) + " "
-	labelWidth := compRunewidth(label)
-	if labelWidth >= width {
-		return tuiStyle(strings.Repeat("─", width), color, false, false, false)
-	}
-	left := (width - labelWidth) / 2
-	right := width - labelWidth - left
-	return tuiStyle(strings.Repeat("─", left), color, false, false, false) +
-		tuiStyle(label, th.Accent, true, false, false) +
-		tuiStyle(strings.Repeat("─", right), color, false, false, false)
-}
-
 // tuiPlaceholder 是输入框的幽灵文字：暗色 secondary，不带高亮。
 func tuiPlaceholder(th theme.Theme, text string) string {
 	return tuiStyle(text, th.Text.Secondary, false, false, true)
