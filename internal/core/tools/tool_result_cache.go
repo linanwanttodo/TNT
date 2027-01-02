@@ -318,6 +318,17 @@ func (c *ToolResultCache) Store(options StoreToolResultOptions) *StoredToolResul
 	return &StoredToolResult{ID: id, Path: filePath}
 }
 
+// Entries 返回索引里的全部缓存条目副本（供上下文检索按需读取）。
+func (c *ToolResultCache) Entries() []CachedToolResultEntry {
+	index := c.load()
+	if index == nil {
+		return nil
+	}
+	out := make([]CachedToolResultEntry, len(index.Entries))
+	copy(out, index.Entries)
+	return out
+}
+
 // Lookup 查找条目但不改变其淘汰状态。
 func (c *ToolResultCache) Lookup(ref string) ToolResultLookup {
 	index := c.load()

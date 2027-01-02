@@ -17,7 +17,7 @@ func brandShadowFree(frame string) string {
 	lines := strings.Split(ansi.Strip(frame), "\n")
 	for i, line := range lines {
 		line = strings.ReplaceAll(line, "░", " ")
-		line = strings.TrimPrefix(line, "   ")
+		line = strings.TrimPrefix(line, "  ")
 		lines[i] = strings.TrimRight(line, " ")
 	}
 	return strings.Join(lines, "\n")

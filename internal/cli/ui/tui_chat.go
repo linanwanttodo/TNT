@@ -1037,9 +1037,6 @@ func (c *TUIChat) composerLines() []string {
 			lines = append(lines, line)
 		}
 	}
-	if readout := c.contextReadoutLine(th); readout != "" {
-		lines = append(lines, " "+readout)
-	}
 	if c.historySearchActive {
 		current := 0
 		if len(c.historySearchMatches) > 0 {
@@ -1283,16 +1280,6 @@ func (c *TUIChat) estimatedContextTokens() int {
 	c.contextEstimateMode = c.Mode
 	c.contextEstimateTokens = corecontext.EstimateContextTextTokens(prompt)
 	return c.contextEstimateTokens
-}
-
-// contextReadoutLine 返回上下文用量提示行；模型未声明窗口或未测到用量时返回空串。
-func (c *TUIChat) contextReadoutLine(th theme.Theme) string {
-	contextUsage := c.contextUsage()
-	if contextUsage.Percent == nil {
-		return ""
-	}
-	text := i18n.T("context.usage", nil) + " " + uiutils.FormatContextUsage(contextUsage)
-	return tuiStyle(text, th.Text.Secondary, false, false, false)
 }
 
 func (c *TUIChat) inputBuffer() *TextBuffer {

@@ -81,16 +81,16 @@ func ScreenBlock(text string, columns int) string {
 
 // ScreenTabLine 渲染页签栏：当前页签是强调色底反白的方块，其余为次要色文字。
 func ScreenTabLine(tabs []ScreenTab) string {
-	parts := make([]string, 0, len(tabs))
-	th := tuiBaseTheme()
-	for _, tab := range tabs {
+	labels := make([]string, len(tabs))
+	active := -1
+	for index, tab := range tabs {
+		labels[index] = tab.Label
 		if tab.Active {
-			parts = append(parts, uiStyle(" "+tab.Label+" ", th.Text.Inverse, th.Accent, true, false, false, false, false))
-		} else {
-			parts = append(parts, tuiStyle(" "+tab.Label+" ", th.Text.Secondary, false, false, false))
+			active = index
 		}
 	}
-	return strings.Join(parts, " ")
+	line, _ := RenderTabBar(labels, active)
+	return line
 }
 
 // shellChromeLines 返回外壳除正文外的固定行数（边框、标题、页签、底部提示）。

@@ -196,3 +196,19 @@ func TestCompactChatHistoryAttachesRestoreItem(t *testing.T) {
 		t.Fatalf("restore context item not attached: %#v", compactionItem.ContextItems)
 	}
 }
+
+func TestRestoreIncludesIndexedOutputsAndPreCompactNotes(t *testing.T) {
+	item := BuildRestoreContextItem(nil, utils.ModelConfig{}, RestoreOptions{
+		Root:           t.TempDir(),
+		ExtraContext:   "branch feature/x, 3 commits ahead",
+		IndexedOutputs: []RestoreIndexedOutput{{ID: "abc123", ToolName: "Bash", Chars: 120000}},
+	})
+	if item == nil {
+		t.Fatal("expected a restore item")
+	}
+	for _, want := range []string{"Saved large tool outputs", "abc123", "Bash", "State noted before compaction", "branch feature/x"} {
+		if !strings.Contains(item.Content, want) {
+			t.Fatalf("restore item missing %q:\n%s", want, item.Content)
+		}
+	}
+}

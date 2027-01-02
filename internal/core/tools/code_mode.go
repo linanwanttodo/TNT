@@ -30,6 +30,7 @@ var CodeModeTools = []*Tool{
 	&searchCodeTool,
 	AstSearchTool,
 	CodebaseSearchTool,
+	ContextSearchTool,
 	FetchTool,
 	viewDiffTool,
 	DiagnosticsTool,
@@ -139,6 +140,7 @@ The script is an async function body (top-level await/return). No filesystem, ne
 - tools.Search({pattern, path?})
 - tools.AstSearch({pattern, language?})
 - tools.CodebaseSearch({query})
+- tools.ContextSearch({action?, query?, id?, start_line?, end_line?, n?}) searches/reads large saved tool outputs
 - tools.Fetch({url})
 - tools.Diff({path?})
 - tools.Diagnostics({filepath?})

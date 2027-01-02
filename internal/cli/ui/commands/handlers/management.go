@@ -42,7 +42,7 @@ func HandleContext(args []string, depsArgs ...ManagementDeps) SlashCommandResult
 		}
 		return SlashCommandResult{
 			Output: i18n.T("context.setDone", map[string]any{
-				"value": *value,
+				"value": int(*value),
 				"exact": FormatContextTokens(*value),
 				"file":  file,
 			}),

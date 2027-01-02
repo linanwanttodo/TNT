@@ -63,16 +63,10 @@ const (
 	hitModelRow
 )
 
-type modelSpan struct {
-	start int
-	end   int
-	index int
-}
-
 type modelHit struct {
 	kind  modelHitKind
 	index int
-	spans []modelSpan
+	spans []TabSpan
 }
 
 // ModelSelectorModel 是模型选择器的 Bubble Tea 模型。
@@ -341,12 +335,10 @@ func (m *ModelSelectorModel) HandleMouse(screenRow, col int, kind string) bool {
 	switch hit.kind {
 	case hitModelTab:
 		rel := col - m.contentLeft()
-		for _, span := range hit.spans {
-			if rel >= span.start && rel < span.end {
-				m.activeTab = span.index
-				m.rebuildOptions()
-				return true
-			}
+		if index := TabSpanAt(hit.spans, rel); index >= 0 {
+			m.activeTab = index
+			m.rebuildOptions()
+			return true
 		}
 	case hitModelRow:
 		if m.lastClickRow == hit.index && time.Since(m.lastClickAt) < 500*time.Millisecond {
@@ -414,23 +406,8 @@ func (m *ModelSelectorModel) render() string {
 	}
 	addLine(search, modelHit{})
 
-	tabParts := make([]string, 0, len(m.tabLabels))
-	tabSpans := make([]modelSpan, 0, len(m.tabLabels))
-	column := 0
-	for index, label := range m.tabLabels {
-		text := " " + label + " "
-		var styled string
-		if index == m.activeTab {
-			styled = uiStyle(text, th.Text.Inverse, th.Accent, true, false, false, false, false)
-		} else {
-			styled = tuiStyle(text, th.Text.Secondary, false, false, false)
-		}
-		width := ansi.StringWidth(text)
-		tabSpans = append(tabSpans, modelSpan{start: column, end: column + width, index: index})
-		tabParts = append(tabParts, styled)
-		column += width + 1
-	}
-	addLine(strings.Join(tabParts, " "), modelHit{kind: hitModelTab, spans: tabSpans})
+	tabLine, tabSpans := RenderTabBar(m.tabLabels, m.activeTab)
+	addLine(tabLine, modelHit{kind: hitModelTab, spans: tabSpans})
 
 	if m.loading {
 		addLine(tuiStyle(m.loadingMessage, th.Text.Secondary, false, false, true), modelHit{})

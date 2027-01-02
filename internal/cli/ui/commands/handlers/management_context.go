@@ -55,7 +55,7 @@ func ParseContextWindowArgument(args []string) (*float64, string) {
 	if raw == "" {
 		return nil, i18n.T("context.usage", nil)
 	}
-	numeric, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	numeric, err := parseContextWindowNumber(raw)
 	if err != nil || math.IsNaN(numeric) || math.IsInf(numeric, 0) {
 		return nil, i18n.T("context.invalidWindow", map[string]any{
 			"min": settings.MIN_CONTEXT_WINDOW_TOKENS,
@@ -68,6 +68,26 @@ func ParseContextWindowArgument(args []string) (*float64, string) {
 		return nil, i18n.T("context.windowProblem", map[string]any{"problem": problem})
 	}
 	return &numeric, ""
+}
+
+// parseContextWindowNumber 解析数字与 k/M 后缀（128k、1M）的窗口档位。
+func parseContextWindowNumber(raw string) (float64, error) {
+	trimmed := strings.TrimSpace(raw)
+	multiplier := 1.0
+	lower := strings.ToLower(trimmed)
+	switch {
+	case strings.HasSuffix(lower, "k"):
+		multiplier = 1000
+		trimmed = strings.TrimSpace(trimmed[:len(trimmed)-1])
+	case strings.HasSuffix(lower, "m"):
+		multiplier = 1_000_000
+		trimmed = strings.TrimSpace(trimmed[:len(trimmed)-1])
+	}
+	numeric, err := strconv.ParseFloat(trimmed, 64)
+	if err != nil {
+		return 0, err
+	}
+	return numeric * multiplier, nil
 }
 
 // ReportContextUsage 生成 /context 报告文本。

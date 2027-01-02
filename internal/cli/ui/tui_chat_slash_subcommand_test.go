@@ -78,6 +78,36 @@ func TestTUIChatSlashSecondLevel(t *testing.T) {
 		}
 	})
 
+	t.Run("context expands the window presets and submits the picked one", func(t *testing.T) {
+		chat := t18Chat("")
+		var submitted []string
+		chat.OnSubmit = func(text string) { submitted = append(submitted, text) }
+		t18Send(chat, "/context")
+		t18Send(chat, "\r")
+		if len(submitted) != 0 {
+			t.Fatalf("submits = %v", submitted)
+		}
+		frame := chat.View()
+		for _, want := range []string{"-- /context --", "128k", "200k"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q:\n%s", want, frame)
+			}
+		}
+		for i := 0; i < 5; i++ {
+			t18Send(chat, "\x1b[B")
+		}
+		if !strings.Contains(chat.View(), "1M") {
+			t.Fatalf("palette should scroll to the 1M preset:\n%s", chat.View())
+		}
+		for i := 0; i < 4; i++ {
+			t18Send(chat, "\x1b[A")
+		}
+		t18Send(chat, "\r")
+		if len(submitted) != 1 || submitted[0] != "/context 200k" {
+			t.Fatalf("submits = %v, want [/context 200k]", submitted)
+		}
+	})
+
 	t.Run("permissions mode expands a third level", func(t *testing.T) {
 		chat := t18Chat("")
 		var submitted []string

@@ -16,6 +16,7 @@ func AllBuiltInTools() []*Tool {
 		CallHierarchyTool,
 		CheckBackgroundJobTool,
 		CodebaseSearchTool,
+		ContextSearchTool,
 		CompletionTool,
 		ComputerTool,
 		DebugTool,

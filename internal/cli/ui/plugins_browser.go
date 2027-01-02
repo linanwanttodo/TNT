@@ -59,13 +59,6 @@ type pluginsHit struct {
 	action string
 }
 
-// pluginsTabRange 是标签栏里某个标签的横向显示区间（面板正文内相对列）。
-type pluginsTabRange struct {
-	start int
-	end   int
-	tab   int
-}
-
 // PluginsBrowser 是插件浏览器状态。
 type PluginsBrowser struct {
 	Props             PluginsBrowserProps
@@ -86,7 +79,7 @@ type PluginsBrowser struct {
 	loadResults       chan pluginsLoadResult
 	addingMarketplace bool
 	hits              map[int]pluginsHit
-	tabRanges         []pluginsTabRange
+	tabSpans          []TabSpan
 	contentLeft       int
 	lastClickRow      int
 	lastClickAt       time.Time
@@ -559,13 +552,9 @@ func (b *PluginsBrowser) HandleMouse(screenRow, col int, kind string) bool {
 	}
 	switch hit.kind {
 	case hitTabs:
-		rel := col - b.contentLeft
-		for _, tabRange := range b.tabRanges {
-			if rel >= tabRange.start && rel < tabRange.end {
-				b.tab = BrowserTab(BrowserTabs[tabRange.tab])
-				b.selected = 0
-				return true
-			}
+		if index := TabSpanAt(b.tabSpans, col-b.contentLeft); index >= 0 && index < len(BrowserTabs) {
+			b.tab = BrowserTab(BrowserTabs[index])
+			b.selected = 0
 		}
 		return true
 	case hitSearch:
@@ -653,23 +642,18 @@ func (b *PluginsBrowser) View() string {
 		lines = append(lines, text)
 		lineHits = append(lineHits, hit)
 	}
-	tabParts := make([]string, 0, len(BrowserTabs))
-	b.tabRanges = make([]pluginsTabRange, 0, len(BrowserTabs))
-	column := 0
+	tabLabels := make([]string, 0, len(BrowserTabs))
+	activeTab := 0
 	for index, id := range BrowserTabs {
 		tab := BrowserTab(id)
-		label := b.tabLabel(tab, len(errorRows))
-		plain := " " + label + " "
+		tabLabels = append(tabLabels, b.tabLabel(tab, len(errorRows)))
 		if tab == b.tab {
-			tabParts = append(tabParts, uiStyle(plain, th.Text.Inverse, th.Accent, true, false, false, false, false))
-		} else {
-			tabParts = append(tabParts, tuiStyle(plain, th.Text.Secondary, false, false, false))
+			activeTab = index
 		}
-		width := ansi.StringWidth(plain)
-		b.tabRanges = append(b.tabRanges, pluginsTabRange{start: column, end: column + width, tab: index})
-		column += width + 1
 	}
-	addLine(strings.Join(tabParts, " "), pluginsHit{kind: hitTabs})
+	tabLine, tabSpans := RenderTabBar(tabLabels, activeTab)
+	b.tabSpans = tabSpans
+	addLine(tabLine, pluginsHit{kind: hitTabs})
 	addLine(tuiStyle(b.activeModsText(snapshot), th.Text.Secondary, false, false, true), pluginsHit{})
 	if b.addingMarketplace {
 		addLine(tuiStyle(i18n.T("plugins.browser.addMarketplaceLabel", nil), th.Text.Secondary, false, false, false)+

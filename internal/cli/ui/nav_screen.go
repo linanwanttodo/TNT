@@ -116,6 +116,10 @@ type usageNavModel struct {
 
 func (m *usageNavModel) Render() string { return strings.Join(m.screen.Lines(), "\n") }
 
+func (m *usageNavModel) HandleMouse(row, col int, kind string) bool {
+	return m.screen.HandleMouse(row, col, kind)
+}
+
 // navInputKey 把导航按键转换成 composer 使用的 InputKey（树选择器等旧接口）。
 func navInputKey(input string, key lo18Key) InputKey {
 	converted := InputKey{

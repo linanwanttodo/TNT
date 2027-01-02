@@ -17,6 +17,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/hooks"
 	"github.com/linanwanttodo/TNT/internal/core/subagent"
+	"github.com/linanwanttodo/TNT/internal/core/tools"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
@@ -237,8 +238,8 @@ func handleCompactionError(err error, isHeadless bool, callbacks *AutoCompaction
 }
 
 // compactionRestoreOptions 给出压缩后上下文恢复的会话与工作区（plan 文件按会话定位），
-// 并带上当前仍在运行的子 agent 摘要。
-func compactionRestoreOptions(ctx context.Context, session engine.SessionPort) *compaction.RestoreOptions {
+// 带上当前仍在运行的子 agent 摘要、已落盘的大输出索引与 PreCompact hook 的状态说明。
+func compactionRestoreOptions(ctx context.Context, session engine.SessionPort, extraContext string) *compaction.RestoreOptions {
 	sessionID := ""
 	if session != nil {
 		sessionID = session.SessionID()
@@ -246,14 +247,30 @@ func compactionRestoreOptions(ctx context.Context, session engine.SessionPort) *
 		sessionID = engine.TryCurrentEngineSessionID(ctx)
 	}
 	options := &compaction.RestoreOptions{
-		SessionID: sessionID,
-		Root:      coreutil.WorkspaceRoot(ctx),
+		SessionID:    sessionID,
+		Root:         coreutil.WorkspaceRoot(ctx),
+		ExtraContext: extraContext,
 	}
 	runs := subagent.LiveSubagentRuns()
 	options.LiveSubagents = &compaction.RestoreAgentRuns{
 		Count:     runs.Count,
 		ByType:    runs.ByType,
 		LongestMs: runs.LongestMs,
+	}
+	if cache := tools.CurrentSessionToolResultCache(); cache != nil {
+		entries := cache.Entries()
+		const maxRestoreOutputs = 8
+		if len(entries) > maxRestoreOutputs {
+			entries = entries[len(entries)-maxRestoreOutputs:]
+		}
+		for index := len(entries) - 1; index >= 0; index-- {
+			entry := entries[index]
+			options.IndexedOutputs = append(options.IndexedOutputs, compaction.RestoreIndexedOutput{
+				ID:       entry.ID,
+				ToolName: entry.ToolName,
+				Chars:    entry.Bytes,
+			})
+		}
 	}
 	return options
 }
@@ -467,7 +484,7 @@ func HandleAutoCompaction(
 			Tools:                tools,
 			ToolResultsCompacted: true,
 			Summarize:            SummarizeWithEngine,
-			Restore:              compactionRestoreOptions(ctx, session),
+			Restore:              compactionRestoreOptions(ctx, session, preCompact.AdditionalContext),
 		},
 	)
 
@@ -630,7 +647,7 @@ func maybePrepareCompaction(ctx context.Context, args prepareArgs) {
 					SystemMessageTokens: systemMessageTokens,
 					Tools:               args.tools,
 					Summarize:           SummarizeWithEngine,
-					Restore:             compactionRestoreOptions(ctx, currentEngineSession(ctx)),
+					Restore:             compactionRestoreOptions(ctx, currentEngineSession(ctx), preCompact.AdditionalContext),
 				},
 			)
 		},

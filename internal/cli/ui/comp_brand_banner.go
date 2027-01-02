@@ -1,6 +1,6 @@
 // 启动页品牌横幅：字标在上（留 2 列左边距），版本、模型与帮助指向三行紧随其下并整体右移。
-// 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；字标带竖向蓝色渐变、
-// 描边阴影与循环的斜向流光动画（启动页可见时才跑 tick）。
+// 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；字标只画字形本身，带竖向蓝色渐变
+// 与循环的斜向流光动画（启动页可见时才跑 tick）。
 //
 // 来源：extensions/cli/src/ui/components/BrandBanner.tsx
 package ui
@@ -62,12 +62,9 @@ func brandLogoFor(columns int) []string {
 	return nil
 }
 
-// brandLogoRowCount 返回字标块占用的行数（字形行 + 上下各一圈描边）。
+// brandLogoRowCount 返回字标块占用的行数（只含字形行）。
 func brandLogoRowCount(columns int) int {
-	if len(brandLogoFor(columns)) == 0 {
-		return 0
-	}
-	return len(brandLogoFor(columns)) + 2
+	return len(brandLogoFor(columns))
 }
 
 // BrandBannerProps 是品牌横幅的输入。
@@ -125,7 +122,7 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	return strings.Join(lines, "\n")
 }
 
-// renderBrandWordmark 把字标网格渲染成带描边阴影、竖向蓝渐变与斜向流光的行。
+// renderBrandWordmark 把字标网格渲染成带竖向蓝渐变与斜向流光的行（只画字形本身）。
 func renderBrandWordmark(rows []string, frame int, color bool, th theme.Theme) []string {
 	height := len(rows)
 	if height == 0 {
@@ -148,44 +145,27 @@ func renderBrandWordmark(rows []string, frame int, color bool, th theme.Theme) [
 		}
 		grid[r] = cells
 	}
-	isGlyph := func(r, c int) bool {
-		return r >= 0 && r < height && c >= 0 && c < width && grid[r][c] != ' '
-	}
 	light, deep := brandGradientColors(th)
-	shadowRGB := brandShadowColor(th)
 	wavePos := brandShimmerPosition(frame, width, height)
-	out := make([]string, 0, height+2)
-	for r := -1; r <= height; r++ {
+	out := make([]string, 0, height)
+	for r := 0; r < height; r++ {
 		type cell struct {
 			ch    rune
 			token string
 		}
-		cells := make([]cell, 0, width+2)
+		cells := make([]cell, 0, width)
 		rowShare := 0.0
 		if height > 1 {
 			rowShare = float64(r) / float64(height-1)
 		}
 		base := brandMixRGB(light, deep, math.Max(0, math.Min(1, rowShare)))
-		for c := -1; c <= width; c++ {
-			if isGlyph(r, c) {
-				glyph := brandGlyphColor(base, r, c, wavePos)
-				cells = append(cells, cell{ch: grid[r][c], token: brandHexToken(glyph)})
+		for c := 0; c < width; c++ {
+			if grid[r][c] == ' ' {
+				cells = append(cells, cell{ch: ' '})
 				continue
 			}
-			shadow := false
-			for dr := -1; dr <= 1 && !shadow; dr++ {
-				for dc := -1; dc <= 1; dc++ {
-					if isGlyph(r+dr, c+dc) {
-						shadow = true
-						break
-					}
-				}
-			}
-			if shadow {
-				cells = append(cells, cell{ch: '░', token: brandHexToken(shadowRGB)})
-			} else {
-				cells = append(cells, cell{ch: ' '})
-			}
+			glyph := brandGlyphColor(base, r, c, wavePos)
+			cells = append(cells, cell{ch: grid[r][c], token: brandHexToken(glyph)})
 		}
 		for len(cells) > 0 && cells[len(cells)-1].ch == ' ' {
 			cells = cells[:len(cells)-1]
@@ -244,18 +224,6 @@ func brandGradientColors(th theme.Theme) ([3]int, [3]int) {
 	light := brandTokenRGB(th.ClaudeShimmer, [3]int{138, 217, 251})
 	deep := brandMixRGB(brandTokenRGB(th.Accent, [3]int{90, 200, 250}), [3]int{4, 22, 70}, 0.55)
 	return light, deep
-}
-
-// brandShadowColor 取字标描边颜色：深色背景用更深的方块，浅色背景用灰色方块。
-func brandShadowColor(th theme.Theme) [3]int {
-	if brandThemeIsLight(th) {
-		return brandTokenRGB(th.Text.Subtle, [3]int{140, 140, 140})
-	}
-	return brandTokenRGB(th.Background.Composer, [3]int{70, 70, 70})
-}
-
-func brandThemeIsLight(th theme.Theme) bool {
-	return strings.Contains(strings.ToLower(th.SyntaxName), "light")
 }
 
 func brandTokenRGB(token string, fallback [3]int) [3]int {

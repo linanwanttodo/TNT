@@ -6,6 +6,8 @@
 // 来源：core/commands/registry/builtins.ts
 package registry
 
+import "strconv"
+
 func builtin(name, descriptionKey string, configure ...func(*CommandDescriptor)) CommandDescriptor {
 	descriptor := CommandDescriptor{
 		Name:           name,
@@ -41,6 +43,11 @@ func withSubcommands(subcommands ...CommandSubcommand) func(*CommandDescriptor) 
 
 func sub(name, descriptionKey string) CommandSubcommand {
 	return CommandSubcommand{Name: name, DescriptionKey: descriptionKey}
+}
+
+// contextWindowSub 是 /context 的窗口档位选项，描述带精确 token 数。
+func contextWindowSub(name string, tokens int) CommandSubcommand {
+	return CommandSubcommand{Name: name, Description: name + " context window (" + strconv.Itoa(tokens) + " tokens)"}
 }
 
 // BuiltinCommandDescriptors 是内置命令描述符表（TS 名 BUILTIN_COMMAND_DESCRIPTORS）。
@@ -123,7 +130,14 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	builtin("import-skill", "cmd.importSkill", withKind(CommandKindPrompt)),
 	builtin("export", "cmd.export"),
 	builtin("import", "cmd.import"),
-	builtin("context", "cmd.context"),
+	builtin("context", "cmd.context", withSubcommands(
+		contextWindowSub("128k", 128_000),
+		contextWindowSub("200k", 200_000),
+		contextWindowSub("250k", 250_000),
+		contextWindowSub("500k", 500_000),
+		contextWindowSub("800k", 800_000),
+		contextWindowSub("1M", 1_000_000),
+	)),
 	builtin("permissions", "cmd.permissions", withSubcommands(
 		sub("list", "permissions.sub.list"),
 		sub("add", "permissions.sub.add"),

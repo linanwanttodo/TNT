@@ -524,6 +524,14 @@ func TestManagementAgentsAndContext(t *testing.T) {
 		if !strings.Contains(nonNumeric.Output, "must be an integer between") {
 			t.Fatalf("unexpected non-numeric output: %q", nonNumeric.Output)
 		}
+		suffixed := HandleContext([]string{"128k"}, fixture.deps())
+		if !strings.Contains(suffixed.Output, "Set context.contextWindow = 128000") {
+			t.Fatalf("unexpected suffixed output: %q", suffixed.Output)
+		}
+		mega := HandleContext([]string{"1M"}, fixture.deps())
+		if !strings.Contains(mega.Output, "Set context.contextWindow = 1000000") {
+			t.Fatalf("unexpected 1M output: %q", mega.Output)
+		}
 	})
 }
 

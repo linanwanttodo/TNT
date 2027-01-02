@@ -3,15 +3,13 @@ package ui
 import (
 	"strings"
 	"testing"
-
-	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 )
 
 func TestBrandWordmarkAnimation(t *testing.T) {
 	th := tuiTheme()
 	static := renderBrandWordmark(brandLargeLogoRows, 0, true, th)
-	if len(static) != len(brandLargeLogoRows)+2 {
-		t.Fatalf("wordmark rows = %d, want %d", len(static), len(brandLargeLogoRows)+2)
+	if len(static) != len(brandLargeLogoRows) {
+		t.Fatalf("wordmark rows = %d, want %d", len(static), len(brandLargeLogoRows))
 	}
 	for _, line := range static {
 		if line == "" {
@@ -39,14 +37,6 @@ func TestBrandWordmarkAnimation(t *testing.T) {
 	light, deep := brandGradientColors(th)
 	if light == deep {
 		t.Fatal("wordmark should use a light-to-deep blue gradient")
-	}
-
-	// 浅色与深色主题的描边方块取不同主题 token。
-	if brandShadowColor(theme.DarkTheme) == brandShadowColor(theme.LightTheme) {
-		t.Fatal("wordmark outline should follow the light/dark theme")
-	}
-	if !brandThemeIsLight(theme.LightTheme) || brandThemeIsLight(theme.DarkTheme) {
-		t.Fatal("theme lightness detection is wrong")
 	}
 }
 

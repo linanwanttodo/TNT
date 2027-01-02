@@ -32,6 +32,17 @@ type RestoreOptions struct {
 	BackgroundJobs []RestoreBackgroundJob
 	// LiveSubagents 是宿主提供的进程内子 agent 运行摘要；nil 时按无运行处理。
 	LiveSubagents *RestoreAgentRuns
+	// IndexedOutputs 是压缩前已落盘的大输出索引；压缩后列出 id 便于按需检索。
+	IndexedOutputs []RestoreIndexedOutput
+	// ExtraContext 是 PreCompact hook 补充的压缩前状态说明。
+	ExtraContext string
+}
+
+// RestoreIndexedOutput 是一条已落盘的大输出引用。
+type RestoreIndexedOutput struct {
+	ID       string
+	ToolName string
+	Chars    int
 }
 
 // RestoreAgentRuns 是进行中的子 agent 运行摘要。
@@ -84,7 +95,8 @@ func BuildRestoreContextItem(history []core.ChatHistoryItem, model utils.ModelCo
 	agents := restoreAgentRuns(options.LiveSubagents)
 	jobs := collectRunningJobs(options.BackgroundJobs, history)
 
-	hasContent := len(files) > 0 || plan.Exists || len(skills) > 0 || agents.Count > 0 || len(jobs) > 0
+	hasContent := len(files) > 0 || plan.Exists || len(skills) > 0 || agents.Count > 0 || len(jobs) > 0 ||
+		len(options.IndexedOutputs) > 0 || strings.TrimSpace(options.ExtraContext) != ""
 	header := restoreHeader(hasContent)
 	hints := restoreHints()
 
@@ -107,6 +119,15 @@ func BuildRestoreContextItem(history []core.ChatHistoryItem, model utils.ModelCo
 	}
 	if workSection := renderRestoreBackgroundWork(agents, jobs, model, &remaining); workSection != "" {
 		sections = append(sections, workSection)
+	}
+	if outputSection := renderRestoreIndexedOutputs(options.IndexedOutputs, model, &remaining); outputSection != "" {
+		sections = append(sections, outputSection)
+	}
+	if extra := strings.TrimSpace(options.ExtraContext); extra != "" {
+		if section, ok := clipToBudget(extra, remaining, model); ok {
+			sections = append(sections, "## State noted before compaction\n"+section)
+			remaining -= restoreTextTokens(section, model)
+		}
 	}
 
 	parts := []string{header}
@@ -138,6 +159,7 @@ func restoreHeader(hasContent bool) string {
 func restoreHints() string {
 	return "## Getting anything else back\n" +
 		"- Re-read a file with Read({ filepath: \"...\" }); the excerpts above are not the full text.\n" +
+		"- Search or read a large tool output saved before compaction with ContextSearch({ query: \"...\" }) or ContextSearch({ action: \"read\", id: \"...\" }).\n" +
 		"- Reload a skill's full instructions with Skills({ skill_name: \"...\" }).\n" +
 		"- List or check background jobs with CheckBackgroundJob without a job_id.\n" +
 		"- Read or update the plan file with Read and UpdatePlan."
@@ -378,6 +400,43 @@ func renderRestoreFiles(files []restoreFile, model utils.ModelConfig, remaining 
 	}
 	if omitted := len(files) - shown; omitted > 0 {
 		lines = append(lines, fmt.Sprintf("(%d more recently read file(s) omitted to fit the restore budget; find them with Glob or Read.)", omitted))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// renderRestoreIndexedOutputs 列出压缩前已落盘的大输出索引，压缩后模型可按需检索而不必重跑。
+func renderRestoreIndexedOutputs(outputs []RestoreIndexedOutput, model utils.ModelConfig, remaining *int) string {
+	if len(outputs) == 0 || *remaining <= 0 {
+		return ""
+	}
+	const header = "## Saved large tool outputs (query with ContextSearch)"
+	headerCost := restoreTextTokens(header, model)
+	if headerCost > *remaining {
+		return ""
+	}
+	*remaining -= headerCost
+	lines := []string{header}
+	shown := 0
+	for _, output := range outputs {
+		toolName := output.ToolName
+		if toolName == "" {
+			toolName = "Tool"
+		}
+		entry := fmt.Sprintf("- %s (%s, %d chars) — ContextSearch({ action: \"read\", id: %q }) or search by words",
+			output.ID, toolName, output.Chars, output.ID)
+		if cost := restoreTextTokens(entry, model); cost <= *remaining {
+			*remaining -= cost
+			lines = append(lines, entry)
+			shown++
+			continue
+		}
+		break
+	}
+	if shown == 0 {
+		return ""
+	}
+	if omitted := len(outputs) - shown; omitted > 0 {
+		lines = append(lines, fmt.Sprintf("(%d more saved output(s) omitted to fit the restore budget; list them with ContextSearch({ action: \"list\" }).)", omitted))
 	}
 	return strings.Join(lines, "\n")
 }

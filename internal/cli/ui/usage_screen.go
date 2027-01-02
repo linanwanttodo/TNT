@@ -73,6 +73,10 @@ type UsageScreen struct {
 	quota     []QuotaLine
 	quotaSet  bool
 	quotaSort string
+
+	tabSpans    []TabSpan
+	tabRow      int
+	contentLeft int
 }
 
 // NewUsageScreen 创建面板并生成首屏内容。
@@ -680,6 +684,22 @@ func (u *UsageScreen) HandleKey(input string, key InputKey) bool {
 	return false
 }
 
+// HandleMouse 处理页签栏点击：命中哪一项就切到哪一页。
+func (u *UsageScreen) HandleMouse(screenRow, col int, kind string) bool {
+	if kind != "press" || screenRow != u.tabRow {
+		return false
+	}
+	index := TabSpanAt(u.tabSpans, col-u.contentLeft)
+	if index < 0 || index >= len(usageTabs) {
+		return false
+	}
+	if u.tabIndex != index {
+		u.tabIndex = index
+		u.page = 0
+	}
+	return true
+}
+
 // Lines 返回当前帧的逐行文本：共享外壳（标题/页签/内容/底部提示）。
 func (u *UsageScreen) Lines() []string {
 	columns := u.opts.Columns()
@@ -688,9 +708,15 @@ func (u *UsageScreen) Lines() []string {
 	}
 
 	tabs := make([]ScreenTab, 0, len(usageTabs))
+	labels := make([]string, 0, len(usageTabs))
 	for i, id := range usageTabs {
-		tabs = append(tabs, ScreenTab{Label: usageTabLabel(id), Active: i == u.tabIndex})
+		label := usageTabLabel(id)
+		tabs = append(tabs, ScreenTab{Label: label, Active: i == u.tabIndex})
+		labels = append(labels, label)
 	}
+	_, u.tabSpans = RenderTabBar(labels, u.tabIndex)
+	u.tabRow = screenTabBarRow(true)
+	u.contentLeft = frameContentLeft(columns)
 
 	body := u.bodyLines()
 	pageCount := u.pageCount()

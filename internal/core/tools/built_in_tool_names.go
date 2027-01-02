@@ -36,6 +36,7 @@ var BuiltInToolNamesList = []string{
 	"Bash",
 	"Search",
 	"SessionSearch",
+	"ContextSearch",
 	"CodebaseSearch",
 	"Status",
 	"Todo",
