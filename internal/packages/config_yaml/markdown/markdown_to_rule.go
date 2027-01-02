@@ -4,8 +4,6 @@
 package markdown
 
 import (
-	"fmt"
-	"os"
 	"regexp"
 	"strings"
 
@@ -34,8 +32,7 @@ func ParseMarkdownRule(content string) (RuleFrontmatter, string) {
 		markdownContent := strings.Join(parts[2:], "---")
 		var parsed any
 		if err := yaml.Unmarshal([]byte(frontmatterStr), &parsed); err != nil {
-			// 不打印 YAML 解析错误细节：错误里可能包含 frontmatter 原文。
-			fmt.Fprintln(os.Stderr, "Error parsing markdown frontmatter")
+			// 不写终端：TUI 运行时直接写 stderr 会留下无法被单元格重绘覆盖的残影。
 			return RuleFrontmatter{}, normalizedContent
 		}
 		frontmatter := RuleFrontmatter{}

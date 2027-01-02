@@ -367,7 +367,7 @@ func parseMarkdownRule(content string) (map[string]any, string) {
 	frontmatter := map[string]any{}
 	if strings.TrimSpace(frontmatterText) != "" {
 		if err := yamlUnmarshalInto(frontmatterText, &frontmatter); err != nil {
-			fmt.Fprintln(os.Stderr, "Error parsing markdown frontmatter")
+			util.GetLogger().Debug("Error parsing markdown frontmatter", nil)
 			return map[string]any{}, normalized
 		}
 	}
