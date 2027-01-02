@@ -158,9 +158,10 @@ type QuizPrompt struct {
 	Props       QuizPromptProps
 	questions   []QuizPromptQuestion
 	states      []quizQuestionState
-	activeIndex int
-	submitted   bool
-	tabRanges   [][2]int
+	activeIndex  int
+	submitCursor int
+	submitted    bool
+	tabRanges    [][2]int
 }
 
 // NewQuizPrompt 创建问答提示模型。
@@ -252,14 +253,18 @@ func (q *QuizPrompt) commit(answer string, isCustom bool, selected ...string) {
 }
 
 func (q *QuizPrompt) moveQuestion(delta int) {
-	length := len(q.questions)
-	if length == 0 {
+	total := len(q.questions) + 1 // 题目 + Submit 页
+	if total <= 1 {
 		return
 	}
-	q.activeIndex = (q.activeIndex + delta + length) % length
+	q.activeIndex = (q.activeIndex + delta + total) % total
 }
 
 func (q *QuizPrompt) moveCursor(delta int) {
+	if q.submitTabActive() {
+		q.submitCursor = (q.submitCursor + delta + 2) % 2
+		return
+	}
 	rows := q.rowCount()
 	q.updateActive(func(state quizQuestionState) quizQuestionState {
 		state.cursor = (state.cursor + delta + rows) % rows
@@ -267,17 +272,8 @@ func (q *QuizPrompt) moveCursor(delta int) {
 	})
 }
 
-// rowCount 是当前问题可移动的行数：选项 + 自定义回答行 + 提交行；纯文本问题是输入行 + 提交行。
+// rowCount 是当前问题可移动的行数：选项 + 自定义回答行；纯文本问题只有输入行。
 func (q *QuizPrompt) rowCount() int {
-	question := q.activeQuestion()
-	if quizIsFreeText(question) {
-		return 2
-	}
-	return len(question.Options) + 2
-}
-
-// submitRowIndex 返回提交行的下标。
-func (q *QuizPrompt) submitRowIndex() int {
 	question := q.activeQuestion()
 	if quizIsFreeText(question) {
 		return 1
@@ -285,7 +281,7 @@ func (q *QuizPrompt) submitRowIndex() int {
 	return len(question.Options) + 1
 }
 
-// proceedAfterCommit 在答完一题后跳到下一道未答题；全部有答案时直接提交。
+// proceedAfterCommit 在答完一题后跳到下一道未答题；全部答完则停在 Submit 页等用户确认。
 func (q *QuizPrompt) proceedAfterCommit(nextStates []quizQuestionState) {
 	allAnswered := true
 	for _, item := range nextStates {
@@ -299,8 +295,18 @@ func (q *QuizPrompt) proceedAfterCommit(nextStates []quizQuestionState) {
 		return
 	}
 	q.states = nextStates
+	for index, item := range nextStates {
+		if item.answer == nil {
+			q.activeIndex = index
+			return
+		}
+	}
 	q.activeIndex = quizNextUnanswered(nextStates, q.activeIndex)
 }
+
+func (q *QuizPrompt) submitIndex() int { return len(q.questions) }
+
+func (q *QuizPrompt) submitTabActive() bool { return q.activeIndex == q.submitIndex() }
 
 // submitAll 提交当前所有答案；未回答的问题作为空白答案提交。
 func (q *QuizPrompt) submitAll() {
@@ -415,12 +421,16 @@ func (q *QuizPrompt) toggleAtCursor() {
 }
 
 func (q *QuizPrompt) submit() {
-	state := q.activeState()
-	question := q.activeQuestion()
-	if state.cursor == q.submitRowIndex() {
-		q.submitAll()
+	if q.submitTabActive() {
+		if q.submitCursor == 0 {
+			q.submitAll()
+		} else {
+			q.cancel()
+		}
 		return
 	}
+	state := q.activeState()
+	question := q.activeQuestion()
 	if quizIsFreeText(question) {
 		text := strings.TrimSpace(state.otherText)
 		if text == "" {
@@ -483,19 +493,7 @@ func (q *QuizPrompt) handleFreeText(input string, key Key) {
 		q.submitAll()
 		return
 	}
-	if key.UpArrow {
-		q.moveCursor(-1)
-		return
-	}
-	if key.DownArrow {
-		q.moveCursor(1)
-		return
-	}
 	if key.Return {
-		if q.activeState().cursor == q.submitRowIndex() {
-			q.submitAll()
-			return
-		}
 		state := q.activeState()
 		text := strings.TrimSpace(state.otherText)
 		if text == "" {
@@ -514,6 +512,20 @@ func (q *QuizPrompt) handleFreeText(input string, key Key) {
 }
 
 func (q *QuizPrompt) handleQuestionInput(input string, key Key) {
+	if q.submitTabActive() {
+		if key.UpArrow {
+			q.moveCursor(-1)
+			return
+		}
+		if key.DownArrow {
+			q.moveCursor(1)
+			return
+		}
+		if key.Return {
+			q.submit()
+		}
+		return
+	}
 	state := q.activeState()
 	question := q.activeQuestion()
 	freeText := quizIsFreeText(question)
@@ -561,29 +573,36 @@ func (q *QuizPrompt) handleQuestionInput(input string, key Key) {
 	}
 }
 
+func (q *QuizPrompt) cancel() {
+	if q.submitted {
+		return
+	}
+	q.submitted = true
+	if q.Props.OnCancel != nil {
+		q.Props.OnCancel(q.Props.RequestID)
+		return
+	}
+	cancelled := i18n.T("quiz.cancelled", nil)
+	answers := make([]coreservices.QuizItemAnswer, 0, len(q.questions))
+	for _, question := range q.questions {
+		answers = append(answers, coreservices.QuizItemAnswer{
+			Question:       question.Question,
+			Answer:         cancelled,
+			IsCustomAnswer: true,
+		})
+	}
+	if q.Props.OnAnswer != nil {
+		q.Props.OnAnswer(q.Props.RequestID, cancelled, true, answers)
+	}
+}
+
 // HandleKey 处理一次按键（对应 useInput 回调）。
 func (q *QuizPrompt) HandleKey(input string, key Key) {
 	if q.submitted {
 		return
 	}
 	if key.Escape || (key.Ctrl && input == "c") {
-		q.submitted = true
-		if q.Props.OnCancel != nil {
-			q.Props.OnCancel(q.Props.RequestID)
-			return
-		}
-		cancelled := i18n.T("quiz.cancelled", nil)
-		answers := make([]coreservices.QuizItemAnswer, 0, len(q.questions))
-		for _, question := range q.questions {
-			answers = append(answers, coreservices.QuizItemAnswer{
-				Question:       question.Question,
-				Answer:         cancelled,
-				IsCustomAnswer: true,
-			})
-		}
-		if q.Props.OnAnswer != nil {
-			q.Props.OnAnswer(q.Props.RequestID, cancelled, true, answers)
-		}
+		q.cancel()
 		return
 	}
 	if key.Tab {
@@ -605,21 +624,36 @@ func (q *QuizPrompt) HandleKey(input string, key Key) {
 	q.handleQuestionInput(input, key)
 }
 
-// HandleMouse 处理问题标签、选项、自定义输入行与提交行的点击。
+// HandleMouse 处理问题标签、选项、自定义回答行与 Submit 页的点击。
 func (q *QuizPrompt) HandleMouse(row, col int, kind string) bool {
 	if q.submitted || kind != "press" {
 		return false
 	}
 	ranges := q.tabRanges
-	if len(ranges) != len(q.questions) {
+	if len(ranges) != len(q.questions)+1 {
 		ranges = q.computeTabRanges()
 	}
 	if row == 0 {
 		for index, span := range ranges {
 			if col >= span[0] && col < span[1] {
 				q.activeIndex = index
+				q.submitCursor = 0
 				return true
 			}
+		}
+		return false
+	}
+	if q.submitTabActive() {
+		optionTop := 3 + len(q.questions)
+		if row == optionTop {
+			q.submitCursor = 0
+			q.submitAll()
+			return true
+		}
+		if row == optionTop+1 {
+			q.submitCursor = 1
+			q.cancel()
+			return true
 		}
 		return false
 	}
@@ -635,10 +669,6 @@ func (q *QuizPrompt) HandleMouse(row, col int, kind string) bool {
 				s.editingOther = true
 				return s
 			})
-			return true
-		}
-		if row == q.submitRowIndex()+optionTop {
-			q.submitAll()
 			return true
 		}
 		return false
@@ -668,177 +698,173 @@ func (q *QuizPrompt) HandleMouse(row, col int, kind string) bool {
 		})
 		return true
 	}
-	if row == optionTop+otherIndex+1 {
-		q.submitAll()
-		return true
-	}
 	return false
 }
 
+func quizTabLabel(question QuizPromptQuestion, index int) string {
+	if strings.TrimSpace(question.Header) != "" {
+		return question.Header
+	}
+	return fmt.Sprintf("Q%d", index+1)
+}
+
 func (q *QuizPrompt) computeTabRanges() [][2]int {
-	syms := compSymbols()
-	ranges := make([][2]int, 0, len(q.questions))
-	col := 0
+	tabs := make([]string, 0, len(q.questions)+2)
+	tabs = append(tabs, "Ask")
 	for index, item := range q.questions {
-		label := item.Header
-		if label == "" {
-			label = fmt.Sprintf("Q%d", index+1)
-		}
-		text := syms.Ring + " " + compSanitizeTerminalText(label)
+		tabs = append(tabs, compSanitizeTerminalText(quizTabLabel(item, index)))
+	}
+	tabs = append(tabs, i18n.T("quiz.submitTab", nil))
+	ranges := make([][2]int, 0, len(tabs))
+	col := 0
+	for index, text := range tabs {
 		width := mdDisplayWidth(text)
 		ranges = append(ranges, [2]int{col, col + width})
 		col += width
-		if index < len(q.questions)-1 {
-			col++
+		if index < len(tabs)-1 {
+			col += 2
 		}
 	}
 	return ranges
 }
 
-// Render 渲染问答提示；已提交时返回空串。
+// Render 渲染问答提示（Claude Code 风格：顶部标签 + 编号选项 + Submit 页）。
 func (q *QuizPrompt) Render() string {
 	if q.submitted {
 		return ""
 	}
 	theme := tuiTheme()
-	syms := compSymbols()
+	q.tabRanges = q.computeTabRanges()
+	tabs := make([]string, 0, len(q.questions)+2)
+	tabs = append(tabs, "Ask")
+	for index, item := range q.questions {
+		tabs = append(tabs, compSanitizeTerminalText(quizTabLabel(item, index)))
+	}
+	tabs = append(tabs, i18n.T("quiz.submitTab", nil))
+	for index, label := range tabs {
+		active := index == q.activeIndex
+		if active {
+			tabs[index] = compStyle(" "+label+" ", theme.Text.Inverse, theme.Accent, true, false, false, false, false)
+		} else {
+			tabs[index] = compStyle(label, theme.Text.Secondary, "", false, false, false, false, false)
+		}
+	}
+	lines := []string{strings.Join(tabs, "  "), ""}
+
+	if q.submitTabActive() {
+		for index, question := range q.questions {
+			answer := i18n.T("quiz.notAnswered", nil)
+			color := theme.Text.Secondary
+			if index < len(q.states) && q.states[index].answer != nil {
+				answer = *q.states[index].answer
+				color = theme.Text.Primary
+			}
+			label := compStyle(compSanitizeTerminalText(quizTabLabel(question, index))+":", theme.Text.Primary, "", true, false, false, false, false)
+			lines = append(lines, " "+label+" "+compStyle(answer, color, "", false, false, false, false, false))
+		}
+		lines = append(lines, "")
+		for index, label := range []string{i18n.T("quiz.submit", nil), i18n.T("quiz.cancel", nil)} {
+			focused := q.submitCursor == index
+			pointer := "  "
+			color := theme.Text.Primary
+			if focused {
+				pointer = "> "
+				color = theme.Accent
+			}
+			lines = append(lines, compStyle(pointer, theme.Accent, "", false, false, false, false, false)+
+				compStyle(fmt.Sprintf("%d. %s", index+1, label), color, "", focused, false, false, false, false))
+		}
+		lines = append(lines, "")
+		lines = append(lines, compStyle(i18n.T("quiz.hint", nil), "gray", "", false, false, false, false, true))
+		return strings.Join(lines, "\n")
+	}
+
 	question := q.activeQuestion()
 	state := q.activeState()
 	options := question.Options
 	otherIndex := len(options)
 	multi := question.MultiSelect && !quizIsFreeText(question)
 	freeText := quizIsFreeText(question)
+	lines = append(lines, " "+compStyle(compSanitizeTerminalText(question.Question), theme.Text.Primary, "", true, false, false, false, false))
+	lines = append(lines, "")
 
+	if freeText {
+		pointer := "> "
+		if state.cursor != 0 {
+			pointer = "  "
+		}
+		row := " " + compStyle(pointer, theme.Accent, "", false, false, false, false, false)
+		if state.otherText == "" {
+			row += compStyle(i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
+		} else {
+			row += compStyle(compSanitizeTerminalText(state.otherText), theme.Text.Primary, "", false, false, false, false, false)
+		}
+		row += compStyle("▊", "gray", "", false, false, false, false, false)
+		lines = append(lines, row)
+	} else {
+		for index, option := range options {
+			focused := state.cursor == index
+			marked := index < len(state.checked) && state.checked[index]
+			pointer := "  "
+			color := theme.Text.Primary
+			if focused {
+				pointer = "> "
+				color = theme.Accent
+			}
+			prefix := fmt.Sprintf("%d. ", index+1)
+			if multi {
+				box := "[ ] "
+				if marked {
+					box = "[✓] "
+				}
+				prefix += box
+			}
+			lines = append(lines, " "+compStyle(pointer, theme.Accent, "", false, false, false, false, false)+
+				compStyle(prefix+compSanitizeTerminalText(option), color, "", focused, false, false, false, false))
+		}
+		focused := state.cursor == otherIndex
+		pointer := "  "
+		color := theme.Text.Primary
+		if focused {
+			pointer = "> "
+			color = theme.Accent
+		}
+		prefix := fmt.Sprintf("%d. ", otherIndex+1)
+		if multi {
+			box := "[ ] "
+			if otherIndex < len(state.checked) && state.checked[otherIndex] && strings.TrimSpace(state.otherText) != "" {
+				box = "[✓] "
+			}
+			prefix += box
+		}
+		row := " " + compStyle(pointer, theme.Accent, "", false, false, false, false, false)
+		if state.editingOther || strings.TrimSpace(state.otherText) != "" {
+			if state.otherText == "" {
+				row += compStyle(prefix+i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
+			} else {
+				row += compStyle(prefix+compSanitizeTerminalText(state.otherText), color, "", focused, false, false, false, false)
+			}
+			if state.editingOther && focused {
+				row += compStyle("▊", "gray", "", false, false, false, false, false)
+			}
+		} else {
+			row += compStyle(prefix+i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
+		}
+		lines = append(lines, row)
+		if state.showRequired {
+			lines = append(lines, " "+compStyle(i18n.T("quiz.selectAtLeastOne", nil), theme.Status.Error, "", false, false, false, false, false))
+		}
+		if question.DefaultAnswer != "" && state.otherText == "" {
+			lines = append(lines, " "+compStyle(i18n.T("quiz.pressEnterDefault", map[string]any{"value": question.DefaultAnswer}), "gray", "", false, false, false, false, true))
+		}
+	}
+	lines = append(lines, "")
 	hint := i18n.T("quiz.hint", nil)
 	if multi {
 		hint = i18n.T("quiz.hintMulti", nil)
 	} else if freeText {
 		hint = i18n.T("quiz.typeAnswer", nil)
 	}
-
-	otherHasText := otherIndex < len(state.checked) && state.checked[otherIndex] && strings.TrimSpace(state.otherText) != ""
-
-	lines := make([]string, 0, 14)
-
-	// 问题标签行：可点击，也可用 Tab / 左右方向键切换。
-	tabParts := make([]string, 0, len(q.questions))
-	for index, item := range q.questions {
-		answered := index < len(q.states) && q.states[index].answer != nil
-		active := index == q.activeIndex
-		label := item.Header
-		if label == "" {
-			label = fmt.Sprintf("Q%d", index+1)
-		}
-		mark := syms.Ring
-		if answered {
-			mark = syms.Check
-		}
-		color := theme.Text.Secondary
-		if active {
-			color = theme.Accent
-		}
-		tabParts = append(tabParts, compStyle(mark+" "+compSanitizeTerminalText(label), color, "", active, false, false, false, !active && !answered))
-	}
-	q.tabRanges = q.computeTabRanges()
-	lines = append(lines, strings.Join(tabParts, " "))
-	lines = append(lines, "")
-	lines = append(lines, compStyle("? ", theme.Accent, "", true, false, false, false, false)+compStyle(compSanitizeTerminalText(question.Question), "", "", true, false, false, false, false))
-
-	if freeText {
-		focused := state.cursor == 0
-		pointer := "  "
-		if focused {
-			pointer = syms.Selected + " "
-		}
-		row := "  " + compStyle(pointer, theme.Accent, "", false, false, false, false, false)
-		if state.otherText == "" {
-			row += compStyle(i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
-		} else {
-			row += compStyle(compSanitizeTerminalText(state.otherText), theme.Text.Primary, "", false, false, false, false, false)
-		}
-		if focused {
-			row += compStyle("▊", "gray", "", false, false, false, false, false)
-		}
-		lines = append(lines, row)
-	} else {
-		for index, option := range options {
-			focused := index == state.cursor
-			marked := index < len(state.checked) && state.checked[index]
-			pointer := "  "
-			if focused {
-				pointer = syms.Selected + " "
-			}
-			row := "  " + compStyle(pointer, theme.Accent, "", false, false, false, false, false)
-			if multi {
-				box := "[ ] "
-				boxColor := theme.Text.Secondary
-				if marked {
-					box = "[" + syms.Check + "] "
-					boxColor = theme.Accent
-				}
-				row += compStyle(box, boxColor, "", false, false, false, false, false)
-			}
-			textColor := theme.Text.Primary
-			if focused || (multi && marked) {
-				textColor = theme.Accent
-			}
-			row += compStyle(compSanitizeTerminalText(option), textColor, "", focused, false, false, false, false)
-			lines = append(lines, row)
-		}
-		// 自定义回答行：空白输入行，点击或移动光标到这里即可输入自己的答案。
-		focused := state.cursor == otherIndex
-		pointer := "  "
-		if focused {
-			pointer = syms.Selected + " "
-		}
-		otherColor := theme.Text.Primary
-		if focused {
-			otherColor = theme.Accent
-		}
-		row := "  " + compStyle(pointer, otherColor, "", false, false, false, false, false)
-		if multi {
-			box := "[ ] "
-			boxColor := theme.Text.Secondary
-			if otherHasText {
-				box = "[" + syms.Check + "] "
-				boxColor = theme.Accent
-			}
-			row += compStyle(box, boxColor, "", false, false, false, false, false)
-		}
-		if state.editingOther || strings.TrimSpace(state.otherText) != "" {
-			if state.otherText == "" {
-				row += compStyle(i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
-			} else {
-				row += compStyle(compSanitizeTerminalText(state.otherText), otherColor, "", focused, false, false, false, false)
-			}
-			if state.editingOther && focused {
-				row += compStyle("▊", "gray", "", false, false, false, false, false)
-			}
-		} else {
-			row += compStyle(i18n.T("quiz.customAnswer", nil), "gray", "", false, false, false, false, true)
-		}
-		lines = append(lines, row)
-	}
-
-	// 提交行：未回答的问题作为空白答案一起提交。
-	submitFocused := state.cursor == q.submitRowIndex()
-	submitPointer := "  "
-	if submitFocused {
-		submitPointer = syms.Selected + " "
-	}
-	submitColor := theme.Text.Primary
-	if submitFocused {
-		submitColor = theme.Accent
-	}
-	lines = append(lines, "  "+compStyle(submitPointer, theme.Accent, "", false, false, false, false, false)+
-		compStyle(i18n.T("quiz.submit", nil), submitColor, "", submitFocused, false, false, false, false))
-	if !freeText && state.showRequired {
-		lines = append(lines, "  "+compStyle(i18n.T("quiz.selectAtLeastOne", nil), theme.Status.Error, "", false, false, false, false, false))
-	}
-	if freeText && question.DefaultAnswer != "" && state.otherText == "" {
-		lines = append(lines, "  "+compStyle(i18n.T("quiz.pressEnterDefault", map[string]any{"value": question.DefaultAnswer}), "gray", "", false, false, false, false, true))
-	}
-	lines = append(lines, "")
 	lines = append(lines, compStyle(hint, "gray", "", false, false, false, false, true))
 	return strings.Join(lines, "\n")
 }

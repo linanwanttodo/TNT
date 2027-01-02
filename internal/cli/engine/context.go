@@ -18,6 +18,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/tools"
 	corestream "github.com/linanwanttodo/TNT/internal/core/stream"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
@@ -310,6 +311,8 @@ func activeModelIdentity() (string, string, bool) {
 }
 
 func init() {
+	tools.SetSessionGoalHook = func(goal string) { session.SetSessionGoal(goal) }
+	tools.GetSessionGoalHook = func() string { return session.GetSessionGoal() }
 	coreutil.ModelPricingProvider = func(model string) *coreutil.TokenPrices {
 		if services.Services.Model == nil {
 			return nil

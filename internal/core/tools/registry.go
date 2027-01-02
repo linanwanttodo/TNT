@@ -242,6 +242,7 @@ func allBuiltInTools() []Tool {
 		*FetchTool,
 		*FindSymbolTool,
 		*GenerateImageTool,
+		*GoalTool,
 		*GlobFilesTool,
 		*HoverTool,
 		*ImportGraphTool,

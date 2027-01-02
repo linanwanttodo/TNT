@@ -122,14 +122,13 @@ func TestQuizPrompt(t *testing.T) {
 				{Question: "Second question?", Options: []string{"B1"}},
 			},
 		})
-		syms := compSymbols()
 		frame := prompt.Render()
-		if !strings.Contains(frame, syms.Ring+" Q1") || !strings.Contains(frame, syms.Ring+" Q2") {
+		if !strings.Contains(frame, "Q1") || !strings.Contains(frame, "Q2") {
 			t.Fatalf("frame missing unanswered tabs: %q", frame)
 		}
 		press(prompt, "", Key{Return: true})
-		if !strings.Contains(prompt.Render(), syms.Check+" Q1") || !strings.Contains(prompt.Render(), "Second question?") {
-			t.Fatalf("frame missing answered tab / next question: %q", prompt.Render())
+		if !strings.Contains(prompt.Render(), "Second question?") {
+			t.Fatalf("frame missing next question: %q", prompt.Render())
 		}
 		press(prompt, "", Key{Return: true})
 		if !capture.called {
@@ -335,10 +334,15 @@ func TestQuizPromptCustomAnswerAndMouse(t *testing.T) {
 			},
 		})
 		frame := prompt.Render()
-		if !strings.Contains(frame, i18n.T("quiz.customAnswer", nil)) || !strings.Contains(frame, i18n.T("quiz.submit", nil)) {
-			t.Fatalf("frame missing custom answer or submit row:\n%s", frame)
+		if !strings.Contains(frame, i18n.T("quiz.customAnswer", nil)) || !strings.Contains(frame, i18n.T("quiz.submitTab", nil)) {
+			t.Fatalf("frame missing custom answer or submit tab:\n%s", frame)
 		}
-		if !prompt.HandleMouse(6, 4, "press") {
+		press(prompt, "", Key{RightArrow: true})
+		press(prompt, "", Key{RightArrow: true})
+		if !strings.Contains(prompt.Render(), i18n.T("quiz.submit", nil)) {
+			t.Fatalf("frame missing submit page:\n%s", prompt.Render())
+		}
+		if !prompt.HandleMouse(5, 4, "press") {
 			t.Fatalf("submit row click not handled")
 		}
 		if !capture.called {
@@ -368,8 +372,11 @@ func TestQuizPromptCustomAnswerAndMouse(t *testing.T) {
 		}
 		press(prompt, "my own", Key{})
 		press(prompt, "", Key{Return: true})
-		// First? is still unanswered; press the submit row to leave it blank.
+		// First? is still unanswered; switch to the Submit tab and click submit.
 		if !capture.called {
+			for prompt.ActiveIndex() != len(prompt.Questions()) {
+				press(prompt, "", Key{RightArrow: true})
+			}
 			prompt.Render()
 			if !prompt.HandleMouse(5, 4, "press") {
 				t.Fatal("submit row click not handled")
