@@ -262,7 +262,7 @@ func buildToolThinking(reasoning *core.Reasoning, hasTools bool, reasoningText s
 		start := reasoning.StartAt
 		thinking.ThinkingStartAt = &start
 	}
-	if reasoning != nil && reasoning.EndAt != nil && *reasoning.EndAt > reasoning.StartAt {
+	if reasoning != nil && reasoning.EndAt != nil && *reasoning.EndAt >= reasoning.StartAt {
 		ms := *reasoning.EndAt - reasoning.StartAt
 		thinking.ThinkingMs = &ms
 	}

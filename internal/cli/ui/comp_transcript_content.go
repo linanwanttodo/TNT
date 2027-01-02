@@ -115,7 +115,7 @@ func transcriptSegmentEntry(item core.ChatHistoryItem) coreutil.ToolSegmentEntry
 	hasThinking := false
 	if reasoning != nil && strings.TrimSpace(reasoning.Text) != "" {
 		hasThinking = true
-		if reasoning.EndAt != nil && *reasoning.EndAt > reasoning.StartAt {
+		if reasoning.EndAt != nil && *reasoning.EndAt >= reasoning.StartAt {
 			diff := *reasoning.EndAt - reasoning.StartAt
 			thinkingMs = &diff
 		}

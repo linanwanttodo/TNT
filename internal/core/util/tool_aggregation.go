@@ -279,7 +279,7 @@ func FormatToolAggregateParts(aggregate ToolAggregate, options FormatToolAggrega
 			} else {
 				text = "Thinking"
 			}
-		} else if thinkingMs != nil && *thinkingMs > 0 {
+		} else if thinkingMs != nil {
 			text = "Thought for " + FormatThinkingDuration(*thinkingMs, "en")
 		} else {
 			text = "Thought"

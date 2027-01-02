@@ -727,7 +727,7 @@ func (c *TUIChat) historyItems() []VirtualItem {
 			toolCount += len(item.ToolCallStates)
 			if reasoning := item.Reasoning; reasoning != nil && strings.TrimSpace(reasoning.Text) != "" {
 				hasThinking = true
-				if reasoning.EndAt != nil && *reasoning.EndAt > reasoning.StartAt {
+				if reasoning.EndAt != nil && *reasoning.EndAt >= reasoning.StartAt {
 					diff := *reasoning.EndAt - reasoning.StartAt
 					if thinkingMs != nil {
 						diff += *thinkingMs

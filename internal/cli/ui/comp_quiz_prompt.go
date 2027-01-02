@@ -734,22 +734,23 @@ func (q *QuizPrompt) Render() string {
 		return ""
 	}
 	theme := tuiTheme()
-	q.tabRanges = q.computeTabRanges()
-	tabs := make([]string, 0, len(q.questions)+2)
-	tabs = append(tabs, "Ask")
+	labels := make([]string, 0, len(q.questions)+2)
+	labels = append(labels, "Ask")
 	for index, item := range q.questions {
-		tabs = append(tabs, compSanitizeTerminalText(quizTabLabel(item, index)))
+		labels = append(labels, compSanitizeTerminalText(quizTabLabel(item, index)))
 	}
-	tabs = append(tabs, i18n.T("quiz.submitTab", nil))
-	for index, label := range tabs {
-		active := index == q.activeIndex
-		if active {
-			tabs[index] = compStyle(" "+label+" ", theme.Text.Inverse, theme.Accent, true, false, false, false, false)
-		} else {
-			tabs[index] = compStyle(label, theme.Text.Secondary, "", false, false, false, false, false)
-		}
+	labels = append(labels, i18n.T("quiz.submitTab", nil))
+	tabLine, tabSpans := RenderTabBar(labels, q.activeIndex)
+	q.tabRanges = make([][2]int, 0, len(tabSpans))
+	for _, span := range tabSpans {
+		q.tabRanges = append(q.tabRanges, [2]int{span.Start, span.End})
 	}
-	lines := []string{strings.Join(tabs, "  "), ""}
+	width := CurrentTerminalSize().Columns
+	if width <= 0 {
+		width = 80
+	}
+	divider := compStyle(strings.Repeat("━", width), theme.Accent, "", false, false, false, false, false)
+	lines := []string{tabLine, divider, ""}
 
 	if q.submitTabActive() {
 		for index, question := range q.questions {
