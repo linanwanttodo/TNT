@@ -69,11 +69,10 @@ func ScreenDivider(width int) string {
 	return tuiStyle(strings.Repeat("─", width), tuiBaseTheme().Text.Subtle, false, false, true)
 }
 
-// ScreenBlock 把一行渲染成强调色底、反白字的选中块，宽度铺满外壳内容区。
+// ScreenBlock 渲染列表里的选中行：强调色加粗文字，不再铺底色（只有页签栏用色块）。
 func ScreenBlock(text string, columns int) string {
-	inner := frameInnerWidth(columns)
 	th := tuiBaseTheme()
-	return uiStyle(padRightDisplay(text, inner), th.Text.Inverse, th.Accent, true, false, false, false, false)
+	return tuiStyle(text, th.Accent, true, false, false)
 }
 
 // ScreenTabLine 渲染页签栏：当前页签是强调色底反白的方块，其余为次要色文字。

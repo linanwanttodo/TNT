@@ -401,7 +401,7 @@ func (b *BottomStatusBar) Render() string {
 		if insertAt > len(right) {
 			insertAt = len(right)
 		}
-		segment := rightSegment{text: compSymbols().Thinking + " " + thinkingText, fg: "cyan", thinking: true}
+		segment := rightSegment{text: thinkingText, fg: "cyan", thinking: true}
 		right = append(right, rightSegment{})
 		copy(right[insertAt+1:], right[insertAt:])
 		right[insertAt] = segment

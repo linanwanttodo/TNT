@@ -69,7 +69,7 @@ index 83db48f..bf2d4f3 100644
 @@ -1,3 +1,3 @@
  function greet() {
 -  return "Hello, World!";
-+  return "Hello, Claude!";
++  return "Hello, TNT!";
  }`
 
 // ThemeOptionID 把当前显示主题映射到代表它的选项 id。
