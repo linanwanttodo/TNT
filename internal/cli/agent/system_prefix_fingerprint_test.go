@@ -29,10 +29,10 @@ type frozenSpine struct {
 
 // 2026-01-02：默认会话改用精简提示词（完整提示词在 Full 模式下使用），四个形态全部移动。
 var frozenSpineValues = []frozenSpine{
-	{label: "tui", names: "base", chars: 8134, digest: "7e87447ac5df1569"},
-	{label: "tui-json", names: "base,jsonOutput", chars: 8550, digest: "341a8022f9340c44"},
-	{label: "headless", names: "base,headless", chars: 8641, digest: "254387f9a39f2aad"},
-	{label: "headless-json", names: "base,headless,jsonOutput", chars: 9057, digest: "4d87fafd1db762ee"},
+	{label: "tui", names: "base", chars: 11471, digest: "b9a43ad0af689bbd"},
+	{label: "tui-json", names: "base,jsonOutput", chars: 11887, digest: "04bb9604c04bd124"},
+	{label: "headless", names: "base,headless", chars: 11978, digest: "63bd10b86273aca9"},
+	{label: "headless-json", names: "base,headless,jsonOutput", chars: 12394, digest: "08844ae9b6b803f4"},
 }
 
 func pinStaticSpineEnv(t *testing.T) {

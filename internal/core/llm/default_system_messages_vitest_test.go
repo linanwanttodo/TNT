@@ -38,6 +38,35 @@ func assertAgentPromptHonestyContract(t *testing.T, prompt string) {
 	mustContain("Confidence language must match the evidence")
 }
 
+func TestAgentPromptTriageContract(t *testing.T) {
+	for name, prompt := range map[string]string{
+		"full":    TNTAgentSystemPrompt,
+		"compact": TNTAgentCompactSystemPrompt,
+	} {
+		t.Run(name, func(t *testing.T) {
+			mustContain := func(sub string) {
+				t.Helper()
+				if !strings.Contains(prompt, sub) {
+					t.Errorf("agent prompt missing %q", sub)
+				}
+			}
+			mustContain("# Task triage and principal review")
+			mustContain("Tier 1")
+			mustContain("Tier 2")
+			mustContain("do not create files or write code yet")
+			mustContain("Four-part review")
+			mustContain("buy or reuse before building")
+			mustContain("Plan A")
+			mustContain("Plan B")
+			mustContain("trust the check and say so")
+			mustContain("never quietly swap the final deliverable")
+			mustContain("deleting production files or databases")
+			mustContain("100% read-only inspection")
+			mustContain("Never write passwords, SSH private keys, API keys")
+		})
+	}
+}
+
 func TestAgentPromptToolUseContract(t *testing.T) {
 	mustContain := func(sub string) {
 		t.Helper()
@@ -94,10 +123,10 @@ func TestPromptCompositionGuards(t *testing.T) {
 	if !strings.Contains(DefaultPlanSystemMessage, "Truncated or paged output is incomplete evidence") {
 		t.Errorf("plan message missing tool rule")
 	}
-	if n := len(TNTAgentSystemPrompt); n >= 18_000 || n <= 8_000 {
-		t.Errorf("agent prompt length %d out of the sane budget (8000, 18000)", n)
+	if n := len(TNTAgentSystemPrompt); n >= 24_000 || n <= 8_000 {
+		t.Errorf("agent prompt length %d out of the sane budget (8000, 24000)", n)
 	}
-	if n := len(TNTAgentCompactSystemPrompt); n >= 7_000 || n <= 1_500 {
-		t.Errorf("compact agent prompt length %d out of the sane budget (1500, 7000)", n)
+	if n := len(TNTAgentCompactSystemPrompt); n >= 12_000 || n <= 1_500 {
+		t.Errorf("compact agent prompt length %d out of the sane budget (1500, 12000)", n)
 	}
 }

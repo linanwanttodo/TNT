@@ -1,14 +1,14 @@
 ---
 name: use-tnt
 description: >-
-  How to use and configure the TNT CLI: modes, the three tool tiers, Full mode,
+  How to use and configure the TNT CLI: modes, the three tool levels, Full mode,
   slash commands, settings, permissions, skills and sessions. Read when the user
   asks how to use, configure or switch something in TNT.
 ---
 
 # Use TNT
 
-This skill teaches TNT itself: how to run it, how its three tool tiers work, how to switch modes, and where settings live. Keep commands exact; run `tnt --help` or `/help` when unsure what an installed version supports.
+This skill teaches TNT itself: how to run it, how its three tool levels work, how to switch modes, and where settings live. Keep commands exact; run `tnt --help` or `/help` when unsure what an installed version supports.
 
 ## Running TNT
 
@@ -17,19 +17,19 @@ This skill teaches TNT itself: how to run it, how its three tool tiers work, how
 - `tnt --resume` reopens the latest session; `--session-id <id>` picks one; `tnt ls` lists sessions.
 - `tnt --help` lists every subcommand and flag (`review`, `doctor`, `auth`, `skills`, `mcp`, `plugin`, `serve`, `usage`, `goals`, ...).
 
-## Three tool tiers
+## Three tool levels
 
-TNT sends only what a task needs. The first two tiers are the same mode and the same compact prompt; they differ only in which tools are attached.
+TNT sends only what a task needs. The first two levels are the same mode and the same compact prompt; they differ only in which tools are attached.
 
-| Tier | Prompt | Tools attached | How it is used |
+| Level | Prompt | Tools attached | How it is used |
 |---|---|---|---|
 | 1. Core (default) | compact | Read, Write, Edit, Bash, Search, Glob, Todo, ToolSearch | Every request starts here. Withheld tools stay hidden until loaded. |
-| 2. Engineering tools | compact (no mode switch) | Tier 1 plus planning (EnterPlanMode, ExitPlanMode, UpdatePlan), subagents (Subagent, TaskCreate/TaskList/TaskUpdate/TaskOutput/TaskStop, SendMessage), background jobs (CheckBackgroundJob), codebase search, diff, checklist, web search, fetch, skills and similar | For complex tasks and big projects. Requests that are clearly large (refactor, migration, multi-file, rewrite, long description) upgrade automatically. Otherwise the model asks the user whether to upgrade to tier 2 before loading the engineering tools with ToolSearch. |
+| 2. Engineering tools | compact (no mode switch) | Core plus planning (EnterPlanMode, ExitPlanMode, UpdatePlan), subagents (Subagent, TaskCreate/TaskList/TaskUpdate/TaskOutput/TaskStop, SendMessage), background jobs (CheckBackgroundJob), codebase search, diff, checklist, web search, fetch, skills and similar | For complex tasks and big projects. Requests that are clearly large (refactor, migration, multi-file, rewrite, long description) upgrade automatically. Otherwise the model asks the user whether to load the engineering tools with ToolSearch. |
 | 3. Full mode | full | All built-in tools (including GUI, LSP, notebook, computer) | Explicit opt-in for whole-repo work. Footer shows a red `Full-` prefix on the mode label. |
 
-`ToolSearch` is always attached: call it with a capability or `select:Name1,Name2` to get a withheld tool's schema, then call that tool by name. Tier 2 is not a separate mode; it only means the engineering tools are attached or loaded on demand.
+`ToolSearch` is always attached: call it with a capability or `select:Name1,Name2` to get a withheld tool's schema, then call that tool by name. The engineering level is not a separate mode; it only means the engineering tools are attached or loaded on demand.
 
-## Full mode (tier 3)
+## Full mode
 
 - `/full` toggles Full mode for this session; `/full on` and `/full off` set it explicitly.
 - `tnt --full` starts a session with Full mode on.
@@ -39,7 +39,7 @@ TNT sends only what a task needs. The first two tiers are the same mode and the 
 
 ## Slash commands
 
-- `/help` lists commands; `/status` shows model, session, permissions, tool tier, MCP and config path.
+- `/help` lists commands; `/status` shows model, session, permissions, tool level, MCP and config path.
 - `/model` switches the model; `/effort off|low|medium|high|xhigh|max` sets reasoning effort; `/theme` and `/language` change appearance and locale.
 - `/config list|get <key>|set <key> <value>|unset <key>` reads and writes settings; `/permissions mode default|plan|auto|bypassPermissions` changes the permission mode, and `/permissions add|remove <allow|ask|exclude|deny> <rule>` edits rules.
 - `/compact` compresses the conversation; `/context` reports context usage; `/cost` and `/usage` show spend.
@@ -62,6 +62,6 @@ TNT sends only what a task needs. The first two tiers are the same mode and the 
 
 1. Check the current state first (`/status`, `/config list`, `/help`, `tnt --help`) instead of guessing.
 2. Tell the user the exact command or setting, where it lives, and whether it applies to this session or every new session.
-3. When suggesting a higher tier, say what it changes and what it costs: tier 2 keeps the same prompt and only attaches engineering tools; tier 3 swaps to the full prompt and all tools and may break the prompt cache once.
+3. When suggesting a higher level, say what it changes and what it costs: engineering keeps the same prompt and only attaches engineering tools; Full mode swaps to the full prompt and all tools and may break the prompt cache once.
 
 <!-- builtin:use-tnt v1 -->
