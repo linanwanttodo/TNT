@@ -31,6 +31,7 @@ type ModelOption struct {
 	Index         int
 	Provider      string
 	APIBase       string
+	Free          bool
 	ContextLength *int
 }
 
@@ -151,6 +152,7 @@ func (m *ModelSelectorModel) load() {
 			Index:         info.Index,
 			Provider:      info.Provider,
 			APIBase:       info.APIBase,
+			Free:          info.Free,
 			ContextLength: provider.GetModelContextWindow(info.Index),
 		})
 	}
@@ -465,6 +467,9 @@ func (m *ModelSelectorModel) render() string {
 		isAdd := option.ID == modelSelectorAddID
 		isCurrent := !isAdd && option.Index == m.currentModelIndex
 		name := option.Name
+		if option.Free {
+			name += " (free)"
+		}
 		marker := "  "
 		if isSelected {
 			marker = "> "

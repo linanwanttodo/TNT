@@ -46,6 +46,24 @@ func containsString(list []string, target string) bool {
 	return false
 }
 
+// appendBuiltinOpencodeModels 把内置 OpenCode 免费模型追加到模型清单末尾，
+// 用户已配置的同名/同 id 模型不重复加入。
+func appendBuiltinOpencodeModels(models []config.ModelConfig) []config.ModelConfig {
+	seen := map[string]bool{}
+	for _, model := range models {
+		seen[model.Provider+"\x00"+modelNameOfModel(model)] = true
+		seen[model.Provider+"\x00"+model.Model] = true
+	}
+	for _, builtin := range builtinOpencodeFreeModels() {
+		if seen[builtin.Provider+"\x00"+builtin.Name] {
+			continue
+		}
+		models = append(models, builtin)
+		seen[builtin.Provider+"\x00"+builtin.Name] = true
+	}
+	return models
+}
+
 func chatModelsOf(assistant *config.AssistantUnrolled) []config.ModelConfig {
 	if assistant == nil {
 		return nil
@@ -79,6 +97,7 @@ func (s *ModelService) DoInitialize(assistant config.AssistantUnrolled, agentFil
 	util.GetLogger().Debug("ModelService.doInitialize called", map[string]any{
 		"hasAssistant": len(assistant.Models) > 0, "assistantModelsCount": len(assistant.Models),
 	})
+	assistant.Models = appendBuiltinOpencodeModels(assistant.Models)
 	s.assistant = &assistant
 	s.availableModels = chatModelsOf(&assistant)
 
@@ -175,6 +194,7 @@ type ChatModelInfo struct {
 	Name     string
 	Index    int
 	APIBase  string
+	Free     bool
 }
 
 // GetAvailableChatModels 返回可用聊天模型列表。
@@ -189,7 +209,7 @@ func (s *ModelService) GetAvailableChatModels() []ChatModelInfo {
 		if name == "" {
 			name = "unnamed"
 		}
-		result = append(result, ChatModelInfo{Provider: model.Provider, Name: name, Index: index, APIBase: model.APIBase})
+		result = append(result, ChatModelInfo{Provider: model.Provider, Name: name, Index: index, APIBase: model.APIBase, Free: model.Free})
 	}
 	return result
 }

@@ -324,7 +324,9 @@ func NewTUIChat(props TUIChatProps) *TUIChat {
 
 func defaultTUIChatCommands(includeVoice bool) []SlashCommandUIItem {
 	items := make([]SlashCommandUIItem, 0, 8)
+	seen := map[string]bool{}
 	for _, descriptor := range builtinSlashCommands() {
+		seen[descriptor.Name] = true
 		items = append(items, descriptor)
 	}
 	if includeVoice {
@@ -332,6 +334,31 @@ func defaultTUIChatCommands(includeVoice bool) []SlashCommandUIItem {
 			Name:           "voice",
 			DescriptionKey: "cmd.voice",
 			Category:       "system",
+		})
+	}
+	// 已安装插件贡献的斜杠命令（命名空间由插件提供）与 TUI 扩展命令。
+	if loaded := plugins.LoadAllPlugins(); len(loaded.Commands) > 0 {
+		for _, command := range loaded.Commands {
+			if command.Name == "" || seen[command.Name] {
+				continue
+			}
+			seen[command.Name] = true
+			items = append(items, SlashCommandUIItem{
+				Name:        command.Name,
+				Description: command.Description,
+				Category:    "assistant",
+			})
+		}
+	}
+	for _, command := range plugins.TUICommands() {
+		if command.Name == "" || seen[command.Name] {
+			continue
+		}
+		seen[command.Name] = true
+		items = append(items, SlashCommandUIItem{
+			Name:        command.Name,
+			Description: command.Description,
+			Category:    "assistant",
 		})
 	}
 	return items
@@ -1995,17 +2022,10 @@ func (c *TUIChat) slashPaletteLines() []string {
 }
 
 // slashPaletteAccept 接受当前选中的条目：Enter 与 Tab 都只把命令或内联引用插入输入框
-// 并补一个空格，由用户补完参数后再按 Enter 发送；纯动作型父命令（如 /plugins）在
-// 已经完整插入后，再按一次 Enter 才会执行。
+// 并补一个空格，由用户补完参数后再按 Enter 发送；子命令层级（如 /language zh-CN）也先插入再执行。
 func (c *TUIChat) slashPaletteAccept(execute bool) {
 	parsed, filtered := c.slashPaletteState()
 	if len(filtered) == 0 {
-		return
-	}
-	if execute && parsed.trailingSpace && parsed.filter == "" && parsed.leaf != nil && parsed.leaf.RunsDirectly {
-		full := strings.Join(append(append([]string{}, parsed.path...), parsed.leaf.Name), " ")
-		c.setInput("/" + full)
-		c.submitInput()
 		return
 	}
 	selected := clampInt(c.SlashSelected, 0, len(filtered)-1)

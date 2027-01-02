@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
@@ -167,6 +168,22 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	th := tuiTheme()
 	color := uiColorsEnabled && !noColor
 	logoLines := renderBrandWordmark(logo, props.Frame, color, th)
+	// 全称艺术字最后一行留空处用普通白字再写一遍名字，对齐艺术字左边缘。
+	if brandTaglineFits(columns) && len(logoLines) > 0 {
+		last := len(logoLines) - 1
+		start := brandLogoLeftMargin + brandRuneWidth(logo) + brandTaglineGap
+		width := ansi.StringWidth(logoLines[last])
+		plain := compStyle(brandTaglineText, th.Text.Primary, "", false, false, false, false, false)
+		line := ansi.Truncate(logoLines[last], start, "")
+		if gap := start - ansi.StringWidth(line); gap > 0 {
+			line += strings.Repeat(" ", gap)
+		}
+		line += plain
+		if padded := width - ansi.StringWidth(line); padded > 0 {
+			line += strings.Repeat(" ", padded)
+		}
+		logoLines[last] = line
+	}
 
 	modelLine := modelName
 	if thinking != "" {

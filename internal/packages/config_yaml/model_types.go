@@ -24,6 +24,7 @@ type ModelConfig struct {
 	SourceFile               string                 `json:"sourceFile,omitempty"`
 	IsFromAutoDetect         bool                   `json:"isFromAutoDetect,omitempty"`
 	Pricing                  *ModelPricing          `json:"pricing,omitempty"`
+	Free                     bool                   `json:"free,omitempty"`
 }
 
 // ModelPricing 是模型配置里的自定义每百万 token 单价（美元），覆盖内置价目表。

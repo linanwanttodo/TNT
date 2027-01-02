@@ -281,6 +281,7 @@ var baseModelFields = data.Schema{
 	"defaultCompletionOptions":     data.Obj(CompletionOptionsSchema).Opt(),
 	"cacheBehavior":                data.Obj(CacheBehaviorSchema).Opt(),
 	"pricing":                      data.Obj(ModelPricingSchema).Opt(),
+	"free":                         data.Bool().Opt(),
 	"requestOptions":               data.Obj(RequestOptionsSchema).Opt(),
 	"embedOptions":                 data.Obj(EmbedOptionsSchema).Opt(),
 	"chatOptions":                  data.Obj(ChatOptionsSchema).Opt(),
@@ -316,6 +317,7 @@ type ModelConfig struct {
 	DefaultCompletionOptions     *CompletionOptions   `json:"defaultCompletionOptions,omitempty"`
 	CacheBehavior                *CacheBehavior       `json:"cacheBehavior,omitempty"`
 	Pricing                      *ModelPricing        `json:"pricing,omitempty"`
+	Free                         bool                 `json:"free,omitempty"`
 	RequestOptions               *RequestOptions      `json:"requestOptions,omitempty"`
 	EmbedOptions                 *EmbedOptions        `json:"embedOptions,omitempty"`
 	ChatOptions                  *ChatOptions         `json:"chatOptions,omitempty"`
