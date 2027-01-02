@@ -6,13 +6,14 @@ package voice
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/storage"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -35,7 +36,7 @@ type VoiceModelFile struct {
 // LocalVoiceModel 是一个可下载的本地语音模型。
 type LocalVoiceModel struct {
 	ID          string
-	Label       string
+	LabelKey    string
 	Engine      LocalVoiceEngine
 	Languages   []string
 	SizeMb      int
@@ -49,7 +50,7 @@ const localVoiceHF = "https://huggingface.co/csukuangfj"
 var LOCAL_VOICE_MODELS = []LocalVoiceModel{
 	{
 		ID:          "sensevoice-small-int8",
-		Label:       "SenseVoice Small int8 (zh/en/ja/ko/yue, punctuation)",
+		LabelKey:    "voice.labelSenseVoice",
 		Engine:      EngineSenseVoice,
 		Languages:   []string{"zh", "en", "ja", "ko", "yue"},
 		SizeMb:      239,
@@ -69,7 +70,7 @@ var LOCAL_VOICE_MODELS = []LocalVoiceModel{
 	},
 	{
 		ID:        "whisper-base-int8",
-		Label:     "Whisper Base int8 (multilingual, lighter)",
+		LabelKey:  "voice.labelWhisperBase",
 		Engine:    EngineWhisper,
 		Languages: []string{"zh", "en"},
 		SizeMb:    161,
@@ -93,7 +94,7 @@ var LOCAL_VOICE_MODELS = []LocalVoiceModel{
 	},
 	{
 		ID:        "whisper-tiny-int8",
-		Label:     "Whisper Tiny int8 (multilingual, smallest)",
+		LabelKey:  "voice.labelWhisperTiny",
 		Engine:    EngineWhisper,
 		Languages: []string{"zh", "en"},
 		SizeMb:    104,
@@ -202,10 +203,10 @@ func GetSelectedModelId(envs ...map[string]string) string {
 // SetSelectedModelId 校验模型存在且已下载后写入选择文件。
 func SetSelectedModelId(id string) error {
 	if findModel(id) == nil {
-		return fmt.Errorf("Unknown voice model: %s", id)
+		return errors.New(i18n.T("voice.unknownModelShort", map[string]any{"model": id}))
 	}
 	if !IsModelDownloaded(id) {
-		return fmt.Errorf("Voice model %s is not downloaded. Run: tnt voice download %s", id, id)
+		return errors.New(i18n.T("voice.modelNotDownloadedHint", map[string]any{"model": id}))
 	}
 	if err := os.MkdirAll(VoiceModelsDir(), 0o755); err != nil {
 		return err
@@ -238,7 +239,7 @@ func defaultFetch(url string) (*http.Response, error) {
 func DownloadVoiceModel(id string, options *DownloadVoiceModelOptions) error {
 	model := findModel(id)
 	if model == nil {
-		return fmt.Errorf("Unknown voice model: %s. Available: %s", id, strings.Join(ModelIDs(), ", "))
+		return errors.New(i18n.T("voice.unknownModel", map[string]any{"model": id, "models": strings.Join(ModelIDs(), ", ")}))
 	}
 	dir := ModelDir(id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -266,7 +267,7 @@ func DownloadVoiceModel(id string, options *DownloadVoiceModelOptions) error {
 			if response.Body != nil {
 				_ = response.Body.Close()
 			}
-			return fmt.Errorf("Failed to download %s (%d). Check your network and retry.", file.Name, response.StatusCode)
+			return errors.New(i18n.T("voice.downloadFailed", map[string]any{"file": file.Name, "status": response.StatusCode}))
 		}
 		out, err := os.Create(part)
 		if err != nil {
@@ -286,7 +287,7 @@ func DownloadVoiceModel(id string, options *DownloadVoiceModelOptions) error {
 		}
 		if received != file.Bytes {
 			_ = os.Remove(part)
-			return fmt.Errorf("Downloaded %s has %d bytes, expected %d. Retry.", file.Name, received, file.Bytes)
+			return errors.New(i18n.T("voice.downloadSizeMismatch", map[string]any{"file": file.Name, "received": received, "expected": file.Bytes}))
 		}
 		if err := os.Rename(part, target); err != nil {
 			return err

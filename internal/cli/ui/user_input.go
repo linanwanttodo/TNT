@@ -762,7 +762,7 @@ func AttachFileContent(onFileAttached func(filePath, content string), filePath s
 		}
 		rel, err := filepath.Rel(cwd, abs)
 		if err != nil || strings.HasPrefix(rel, "..") {
-			fmt.Fprintf(os.Stderr, "@%s is outside the workspace; reading it requires TNT_ALLOW_ANY_ATTACHMENT_PATH=1\n", filePath)
+			fmt.Fprintln(os.Stderr, i18n.T("ui.attachmentOutsideWorkspace", map[string]any{"path": filePath}))
 			return
 		}
 		absolutePath = abs

@@ -38,7 +38,7 @@ func LoadAndSetSession(
 	// append to the conversation on screen.
 	loaded := session.SelectSession(sessionID)
 	if loaded == nil {
-		util.Logger.Error(fmt.Sprintf("Session %s could not be loaded.", sessionID))
+		util.Logger.Error(i18n.T("ui.sessionLoadFailed", map[string]any{"session": sessionID}))
 		return
 	}
 

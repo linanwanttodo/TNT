@@ -7,6 +7,8 @@ package ui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 // TeamTaskView 是任务选择器展示的任务视图（对应 core 的 TeamTaskView）。
@@ -183,45 +185,45 @@ func (s *TeamTasksSelector) summary() string {
 			active++
 		}
 	}
-	return fmt.Sprintf("%d/%d completed, %d active", completed, len(s.tasks), active)
+	return i18n.T("teamTasks.summary", map[string]any{"completed": completed, "total": len(s.tasks), "active": active})
 }
 
 // Lines 返回当前帧的逐行文本（颜色由调用方主题渲染）。
 func (s *TeamTasksSelector) Lines() []string {
 	if s.opts.RunID == "" {
-		return []string{"Team Tasks", "No active team run.", "Esc to return"}
+		return []string{i18n.T("teamTasks.title", nil), i18n.T("teamTasks.noRun", nil), i18n.T("teamTasks.escReturn", nil)}
 	}
 	if len(s.tasks) == 0 {
-		return []string{"Team Tasks", "No tasks in this team run.", "r to refresh, Esc to return"}
+		return []string{i18n.T("teamTasks.title", nil), i18n.T("teamTasks.empty", nil), i18n.T("teamTasks.refreshHint", nil)}
 	}
 	if s.detail && s.selected() != nil {
 		sel := s.selected()
 		lines := []string{
-			"Team Task",
+			i18n.T("teamTasks.detailTitle", nil),
 			s.summary(),
 			" ",
 			sel.Subject,
-			"ID: " + sel.TaskID,
+			i18n.T("teamTasks.idLine", map[string]any{"id": sel.TaskID}),
 			sel.Status,
 		}
 		if sel.Blocked {
-			lines[len(lines)-1] += " (blocked)"
+			lines[len(lines)-1] += i18n.T("teamTasks.blockedSuffix", nil)
 		}
 		owner := sel.Owner
 		if owner == "" {
-			owner = "unassigned"
+			owner = i18n.T("teamTasks.unassigned", nil)
 		}
-		lines = append(lines, "Owner: "+owner)
+		lines = append(lines, i18n.T("teamTasks.owner", map[string]any{"owner": owner}))
 		if len(sel.DependsOn) > 0 {
-			lines = append(lines, "Depends on: "+strings.Join(sel.DependsOn, ", "))
+			lines = append(lines, i18n.T("teamTasks.dependsOn", map[string]any{"deps": strings.Join(sel.DependsOn, ", ")}))
 		}
 		if sel.Description != "" {
-			lines = append(lines, "Description", sel.Description)
+			lines = append(lines, i18n.T("teamTasks.description", nil), sel.Description)
 		}
-		lines = append(lines, "Act as: "+s.owner()+" (left/right to choose)")
-		lines = append(lines, "Space to claim, c to complete, b/Esc to return")
+		lines = append(lines, i18n.T("teamTasks.actAs", map[string]any{"actor": s.owner()}))
+		lines = append(lines, i18n.T("teamTasks.detailHint", nil))
 		if sel.Blocked {
-			lines = append(lines, "Complete the dependencies before changing this task.")
+			lines = append(lines, i18n.T("teamTasks.blockedHint", nil))
 		}
 		if s.message != "" {
 			lines = append(lines, s.message)
@@ -230,9 +232,9 @@ func (s *TeamTasksSelector) Lines() []string {
 	}
 
 	lines := []string{
-		"Team Tasks",
+		i18n.T("teamTasks.title", nil),
 		s.summary(),
-		"Up/Down to navigate, Enter for details, r to refresh, Esc to return",
+		i18n.T("teamTasks.listHint", nil),
 		" ",
 	}
 	for i, task := range s.tasks {
@@ -245,7 +247,7 @@ func (s *TeamTasksSelector) Lines() []string {
 			row += " @" + task.Owner
 		}
 		if task.Blocked {
-			row += " blocked"
+			row += i18n.T("teamTasks.blockedTag", nil)
 		}
 		lines = append(lines, row)
 	}

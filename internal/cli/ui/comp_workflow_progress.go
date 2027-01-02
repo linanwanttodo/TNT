@@ -208,9 +208,9 @@ func FormatWorkflowOverflowLine(hiddenRunning []WorkflowProgressRun) string {
 	for _, run := range hiddenRunning {
 		agents += WorkflowRunningAgents(run)
 	}
-	line := fmt.Sprintf("Workflow · +%d more running", len(hiddenRunning))
+	line := i18n.T("ui.workflowMoreRunning", map[string]any{"count": len(hiddenRunning)})
 	if agents > 0 {
-		line += fmt.Sprintf(" · %d agents", agents)
+		line += i18n.T("ui.workflowAgents", map[string]any{"count": agents})
 	}
 	return line
 }

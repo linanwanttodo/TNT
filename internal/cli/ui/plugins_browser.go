@@ -642,7 +642,7 @@ func (b *PluginsBrowser) View() string {
 		addLine(tuiStyle(b.catalogNote, th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	if len(rows) == 0 && b.catalogLoaded {
-		addLine(tuiStyle("No plugins installed.", th.Text.Secondary, false, false, true), pluginsHit{})
+		addLine(tuiStyle(i18n.T("plugin.none", nil), th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	windowStart := maxInt(0, minInt(b.selected-(pluginsMaxVisibleRows-1), len(rows)-pluginsMaxVisibleRows))
 	visible := rows

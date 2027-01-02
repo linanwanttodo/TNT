@@ -273,7 +273,7 @@ func (m *teamTasksNavModel) Render() string {
 		columns = CurrentTerminalSize().Columns
 	}
 	return strings.Join(RenderScreenShell(ScreenShellProps{
-		Title:   "Team Tasks",
+		Title:   i18n.T("teamTasks.title", nil),
 		Body:    m.selector.Lines(),
 		Footer:  i18n.T("session.pressEsc", nil),
 		Columns: columns,

@@ -176,11 +176,10 @@ func resumeHintLine(sessionID, dir string) string {
 	if dir == "" {
 		dir, _ = os.Getwd()
 	}
-	line := "Resume: tnt --resume " + sessionID
-	if dir != "" {
-		line += "  (cd " + dir + " to return to the original directory)"
+	if dir == "" {
+		return i18n.T("ui.resumeHint", map[string]any{"session": sessionID})
 	}
-	return line
+	return i18n.T("ui.resumeHintDir", map[string]any{"session": sessionID, "dir": dir})
 }
 
 func printResumeHint() {
@@ -209,8 +208,7 @@ func isTerminalFile(file *os.File) bool {
 func StartTUIChat(options StartTUIChatOptions) (*TUIView, error) {
 	// Critical safeguard: Prevent TUI initialization in headless mode
 	if isHeadlessModeFn() {
-		return nil, errors.New("Cannot start TUI in headless mode. This is a programming error - " +
-			"startTUIChat should not be called when -p/--print flag is used.")
+		return nil, errors.New(i18n.T("ui.headlessTUIError", nil))
 	}
 
 	// Critical safeguard: Prevent TUI initialization in TTY-less environment

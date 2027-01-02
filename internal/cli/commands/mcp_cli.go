@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/mcp"
 )
 
@@ -23,38 +24,7 @@ type mcpCLIServer struct {
 }
 
 func mcpCLIUsage() string {
-	return `Manage MCP servers in mcp.json (changes apply to the next session)
-
-Usage:
-  tnt mcp <verb> [name] [options]
-
-Verbs:
-  list, ls            List configured MCP servers
-  get <name>          Show one MCP server
-  add <name> [cmd [args...]]
-                      Add a server (command or --url, plus --env/--concurrency)
-  remove, rm <name>   Remove a server from writable mcp.json files
-  enable <name>       Enable a disabled server
-  disable <name>      Disable a server without removing it
-  status              Show counts and effective concurrency per server
-
-Options:
-  --json                      Machine-readable output
-  -q, --quiet                 Print only server names
-  --command <cmd>             Stdio server command
-  --arg <value>               Stdio server argument (repeatable)
-  --env KEY=VALUE             Environment variable (repeatable)
-  --url <url>                 Remote server URL
-  --type <type>               Remote transport type (sse, streamable-http)
-  --cwd <dir>                 Stdio server working directory
-  --concurrency serial|parallel
-                              Force serial or parallel tool calls for this server
-
-Examples:
-  tnt mcp list --json
-  tnt mcp add github --command npx --arg -y --arg @modelcontextprotocol/server-github
-  tnt mcp remove github
-`
+	return i18n.T("mcpCli.usage", nil)
 }
 
 func mcpCLICwd() string {
@@ -122,7 +92,7 @@ func mcpCLIHasJSON(args []string) (bool, string) {
 		case "--json":
 			jsonOut = true
 		default:
-			return jsonOut, fmt.Sprintf("unexpected argument %q", arg)
+			return jsonOut, i18n.T("mcpCli.unexpectedArg", map[string]any{"arg": arg})
 		}
 	}
 	return jsonOut, ""
@@ -150,7 +120,7 @@ func mcpCLIList(args []string, stdout, stderr io.Writer, flags output.Flags) int
 		return 0
 	}
 	if len(servers) == 0 {
-		fmt.Fprintln(stdout, "no MCP servers configured")
+		fmt.Fprintln(stdout, i18n.T("mcpCli.noServers", nil))
 		return 0
 	}
 	for _, server := range servers {
@@ -171,17 +141,17 @@ func mcpCLIGet(args []string, stdout, stderr io.Writer) int {
 		case arg == "--json":
 			jsonOut = true
 		case strings.HasPrefix(arg, "-"):
-			fmt.Fprintf(stderr, "unexpected option %q\n", arg)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.unexpectedOption", map[string]any{"option": arg}))
 			return 2
 		case name == "":
 			name = arg
 		default:
-			fmt.Fprintln(stderr, "usage: tnt mcp get <name> [--json]")
+			fmt.Fprintln(stderr, i18n.T("mcpCli.usageGet", nil))
 			return 2
 		}
 	}
 	if name == "" {
-		fmt.Fprintln(stderr, "usage: tnt mcp get <name> [--json]")
+		fmt.Fprintln(stderr, i18n.T("mcpCli.usageGet", nil))
 		return 2
 	}
 	for _, server := range mcpCLILoadServers(mcpCLICwd()) {
@@ -195,11 +165,13 @@ func mcpCLIGet(args []string, stdout, stderr io.Writer) int {
 			}
 			return 0
 		}
-		fmt.Fprintf(stdout, "name: %s\nenabled: %t\ntransport: %s\nconcurrency: %s\ntarget: %s\n",
-			server.Name, server.Enabled, server.Transport, server.Concurrency, server.Target)
+		fmt.Fprint(stdout, i18n.T("mcpCli.detailBlock", map[string]any{
+			"name": server.Name, "enabled": server.Enabled, "transport": server.Transport,
+			"concurrency": server.Concurrency, "target": server.Target,
+		}))
 		return 0
 	}
-	fmt.Fprintf(stderr, "no MCP server named %q\n", name)
+	fmt.Fprintln(stderr, i18n.T("mcpCli.noSuchServer", map[string]any{"name": name}))
 	return 1
 }
 
@@ -229,7 +201,7 @@ func mcpCLIStatus(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	fmt.Fprintf(stdout, "total: %d\nenabled: %d\ndisabled: %d\n", len(servers), enabled, len(servers)-enabled)
+	fmt.Fprint(stdout, i18n.T("mcpCli.statusCounts", map[string]any{"total": len(servers), "enabled": enabled, "disabled": len(servers) - enabled}))
 	for _, server := range servers {
 		state := "enabled"
 		if !server.Enabled {
@@ -248,17 +220,17 @@ func mcpCLIEdit(action string, args []string, stdout, stderr io.Writer) int {
 		case arg == "--json":
 			jsonOut = true
 		case strings.HasPrefix(arg, "-"):
-			fmt.Fprintf(stderr, "unexpected option %q\n", arg)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.unexpectedOption", map[string]any{"option": arg}))
 			return 2
 		case name == "":
 			name = arg
 		default:
-			fmt.Fprintf(stderr, "usage: tnt mcp %s <name> [--json]\n", action)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.usageEdit", map[string]any{"action": action}))
 			return 2
 		}
 	}
 	if strings.TrimSpace(name) == "" {
-		fmt.Fprintf(stderr, "usage: tnt mcp %s <name> [--json]\n", action)
+		fmt.Fprintln(stderr, i18n.T("mcpCli.usageEdit", map[string]any{"action": action}))
 		return 2
 	}
 	var result mcp.McpServerEditResult
@@ -278,9 +250,9 @@ func mcpCLIEdit(action string, args []string, stdout, stderr io.Writer) int {
 	if result.Status != "done" {
 		switch result.Status {
 		case "missing":
-			fmt.Fprintf(stderr, "no MCP server named %q\n", name)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.noSuchServer", map[string]any{"name": name}))
 		case "read-only":
-			fmt.Fprintf(stderr, "MCP server %q is declared in read-only %s\n", name, result.Path)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.readOnly", map[string]any{"name": name, "path": result.Path}))
 		}
 		return 1
 	}
@@ -296,8 +268,8 @@ func mcpCLIEdit(action string, args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	past := map[string]string{"remove": "removed", "enable": "enabled", "disable": "disabled"}[action]
-	fmt.Fprintf(stdout, "%s MCP server %q in %s\n", past, name, result.Path)
+	pastKey := map[string]string{"remove": "mcpCli.editRemoved", "enable": "mcpCli.editEnabled", "disable": "mcpCli.editDisabled"}[action]
+	fmt.Fprintln(stdout, i18n.T("mcpCli.editDone", map[string]any{"action": i18n.T(pastKey, nil), "name": name, "path": result.Path}))
 	return 0
 }
 
@@ -326,7 +298,7 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 			jsonOut = true
 		case arg == "--command" || arg == "--url" || arg == "--type" || arg == "--cwd" || arg == "--concurrency" || arg == "--env" || arg == "--arg":
 			if index+1 >= len(args) {
-				fmt.Fprintf(stderr, "mcp add: %s needs a value\n", arg)
+				fmt.Fprintln(stderr, i18n.T("mcpCli.addNeedsValue", map[string]any{"option": arg}))
 				return 2
 			}
 			index++
@@ -365,11 +337,11 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 			case "--arg":
 				cmdArgs = append(cmdArgs, parts[1])
 			default:
-				fmt.Fprintf(stderr, "mcp add: unknown option %q\n", parts[0])
+				fmt.Fprintln(stderr, i18n.T("mcpCli.addUnknownOption", map[string]any{"option": parts[0]}))
 				return 2
 			}
 		case strings.HasPrefix(arg, "-"):
-			fmt.Fprintf(stderr, "mcp add: unknown option %q\n", arg)
+			fmt.Fprintln(stderr, i18n.T("mcpCli.addUnknownOption", map[string]any{"option": arg}))
 			return 2
 		case name == "":
 			name = arg
@@ -378,7 +350,7 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if strings.TrimSpace(name) == "" {
-		fmt.Fprintln(stderr, "usage: tnt mcp add <name> [--command cmd [--arg arg]... | --url url] [options]")
+		fmt.Fprintln(stderr, i18n.T("mcpCli.addUsage", nil))
 		return 2
 	}
 	if command == "" && len(positional) > 0 {
@@ -387,16 +359,16 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 	}
 	cmdArgs = append(cmdArgs, positional...)
 	if command == "" && url == "" {
-		fmt.Fprintln(stderr, "mcp add: provide a command or --url")
+		fmt.Fprintln(stderr, i18n.T("mcpCli.addProvide", nil))
 		return 2
 	}
 	if command != "" && url != "" {
-		fmt.Fprintln(stderr, "mcp add: provide either a command or --url, not both")
+		fmt.Fprintln(stderr, i18n.T("mcpCli.addBoth", nil))
 		return 2
 	}
 	normalized, ok := mcp.NormalizeConcurrency(concurrency)
 	if !ok {
-		fmt.Fprintf(stderr, "mcp add: --concurrency must be serial or parallel, got %q\n", concurrency)
+		fmt.Fprintln(stderr, i18n.T("mcpCli.addBadConcurrency", map[string]any{"value": concurrency}))
 		return 2
 	}
 	entry := map[string]any{}
@@ -423,7 +395,7 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 		for _, pair := range envPairs {
 			key, value, found := strings.Cut(pair, "=")
 			if !found || strings.TrimSpace(key) == "" {
-				fmt.Fprintf(stderr, "mcp add: --env expects KEY=VALUE, got %q\n", pair)
+				fmt.Fprintln(stderr, i18n.T("mcpCli.addBadEnv", map[string]any{"value": pair}))
 				return 2
 			}
 			env[key] = value
@@ -436,7 +408,7 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if result.Status == "exists" {
-		fmt.Fprintf(stderr, "MCP server %q is already configured; remove it first\n", name)
+		fmt.Fprintln(stderr, i18n.T("mcpCli.addExists", map[string]any{"name": name}))
 		return 1
 	}
 	if jsonOut {
@@ -451,7 +423,7 @@ func mcpCLIAdd(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	fmt.Fprintf(stdout, "added MCP server %q to %s\n", name, result.Path)
+	fmt.Fprintln(stdout, i18n.T("mcpCli.added", map[string]any{"name": name, "path": result.Path}))
 	return 0
 }
 
@@ -484,7 +456,7 @@ func RunMcpCommand(args []string, stdout, stderr io.Writer) int {
 	case "disable":
 		return mcpCLIEdit("disable", rest, stdout, stderr)
 	}
-	fmt.Fprintf(stderr, "unknown mcp subcommand %q\n\n", args[0])
+	fmt.Fprintf(stderr, "%s\n\n", i18n.T("mcpCli.unknownSubcommand", map[string]any{"sub": args[0]}))
 	fmt.Fprint(stderr, mcpCLIUsage())
 	return 1
 }

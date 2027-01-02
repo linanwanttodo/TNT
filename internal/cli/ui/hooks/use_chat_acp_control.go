@@ -7,8 +7,8 @@ import (
 	"strings"
 
 	acp "github.com/linanwanttodo/TNT/internal/cli/acp"
-	"github.com/linanwanttodo/TNT/internal/core/util"
 	coreSession "github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
 // setupACPControl 启动内置 ACP 控制端；TNT_ACP_CONTROL=0/false/off 时关闭。返回清理函数。

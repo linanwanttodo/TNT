@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
 )
 
@@ -113,7 +114,7 @@ func clipLongStrings(value any) any {
 			if keep > len(runes) {
 				keep = len(runes)
 			}
-			return fmt.Sprintf("%s… (%d more characters)", string(runes[:keep]), length-FULL_INPUT_STRING_LIMIT)
+			return i18n.T("ui.moreCharacters", map[string]any{"text": string(runes[:keep]), "count": length - FULL_INPUT_STRING_LIMIT})
 		}
 		return typed
 	case map[string]any:

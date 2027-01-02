@@ -281,9 +281,9 @@ func defaultTUIChatCommands(includeVoice bool) []SlashCommandUIItem {
 	}
 	if includeVoice {
 		items = append(items, SlashCommandUIItem{
-			Name:        "voice",
-			Description: "Voice input: record speech and insert the transcript (Ctrl+Q)",
-			Category:    "system",
+			Name:           "voice",
+			DescriptionKey: "cmd.voice",
+			Category:       "system",
 		})
 	}
 	return items
@@ -1553,7 +1553,7 @@ func slashCommandsFromUIItems(items []SlashCommandUIItem) []SlashCommand {
 	for _, item := range items {
 		out = append(out, SlashCommand{
 			Name:         item.Name,
-			Description:  item.Description,
+			Description:  item.resolvedDescription(),
 			Category:     item.Category,
 			RunsDirectly: item.RunsDirectly,
 			Subcommands:  slashCommandsFromUIItems(item.Subcommands),

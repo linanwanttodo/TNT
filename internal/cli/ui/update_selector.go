@@ -138,4 +138,4 @@ func (u *UpdateSelector) HandleSelect(option UpdateOption) {
 }
 
 // Title 返回帧标题。
-func (u *UpdateSelector) Title() string { return "Update TNT" }
+func (u *UpdateSelector) Title() string { return i18n.T("ui.updateTitle", nil) }

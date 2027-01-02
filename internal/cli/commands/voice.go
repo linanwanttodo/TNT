@@ -48,7 +48,7 @@ func VoiceCommand(action string, modelID string) error {
 				"state":       state,
 				"recommended": recommended,
 			}))
-			fmt.Println("    " + model.Label)
+			fmt.Println("    " + i18n.T(model.LabelKey, nil))
 		}
 		fmt.Println("\n" + i18n.T("voice.selected", map[string]any{"model": selected}))
 		return nil

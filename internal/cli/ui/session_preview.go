@@ -162,7 +162,7 @@ func formatMessageContentText(content any) string {
 				}
 			}
 		}
-		return "(multimodal message)"
+		return i18n.T("ui.multimodalMessage", nil)
 	default:
 		return i18n.T("session.unknownContent", nil)
 	}

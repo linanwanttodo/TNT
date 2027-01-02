@@ -631,7 +631,7 @@ func RenderColoredDiff(untrustedDiffContent string, opts *ColoredDiffOptions) st
 			footer += " "
 		}
 		if hiddenBelow > 0 {
-			footer += fmt.Sprintf("... (%d more lines)", hiddenBelow)
+			footer += i18n.T("ui.moreLines", map[string]any{"count": hiddenBelow})
 		}
 		rows = append(rows, uiStyle(footer, theme.TextSecondary, "", false, false, false, false, true))
 	}

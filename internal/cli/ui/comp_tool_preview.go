@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 
@@ -54,11 +53,11 @@ func RenderToolPreview(props ToolPreviewProps) string {
 		argCount = len(record)
 	}
 	if argCount > 0 {
-		suffix := "s"
+		key := "ui.toolArgsPlural"
 		if argCount == 1 {
-			suffix = ""
+			key = "ui.toolArgsSingular"
 		}
-		message += fmt.Sprintf(" with %d argument%s", argCount, suffix)
+		message += i18n.T(key, map[string]any{"count": argCount})
 	}
 	return utils.SanitizeTerminalText(message)
 }

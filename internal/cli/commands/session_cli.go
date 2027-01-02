@@ -10,14 +10,15 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
 
 // RunSessionCLI 是 session 子命令的入口处理器。
 func RunSessionCLI(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = io.WriteString(stderr, "Usage: tnt session <list|export|import|delete|search> ...\n")
-		output.Hintf(stderr, "tnt session list --json  # list sessions")
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.usage", nil)+"\n")
+		output.Hintf(stderr, i18n.T("sessionCli.hintList", map[string]any{"hash": "#"}))
 		return 1
 	}
 	switch args[0] {
@@ -32,7 +33,7 @@ func RunSessionCLI(args []string, stdout, stderr io.Writer) int {
 	case "search":
 		return runSessionSearch(args[1:], stdout, stderr)
 	default:
-		_, _ = io.WriteString(stderr, fmt.Sprintf("Unknown session command: %s\n", args[0]))
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.unknownCommand", map[string]any{"command": args[0]})+"\n")
 		return 1
 	}
 }
@@ -79,7 +80,7 @@ func runSessionList(args []string, stdout, stderr io.Writer) int {
 		return writeSessionJSON(stdout, document)
 	}
 	if len(metas) == 0 {
-		_, _ = io.WriteString(stdout, "No sessions.\n")
+		_, _ = io.WriteString(stdout, i18n.T("sessionCli.noSessions", nil)+"\n")
 		return 0
 	}
 	for _, meta := range metas {
@@ -109,7 +110,7 @@ func runSessionExport(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(positional) == 0 {
-		_, _ = io.WriteString(stderr, "Usage: tnt session export <session-id> [--sanitize] [--output file] [--json]\n")
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.usageExport", nil)+"\n")
 		return 1
 	}
 	doc, err := session.ExportSession(positional[0], session.ExportSessionOptions{Sanitize: sanitize})
@@ -134,7 +135,7 @@ func runSessionExport(args []string, stdout, stderr io.Writer) int {
 				"sanitized": doc.Sanitized,
 			})
 		}
-		_, _ = io.WriteString(stdout, fmt.Sprintf("Exported session %s to %s\n", doc.SessionID, output))
+		_, _ = io.WriteString(stdout, i18n.T("sessionCli.exported", map[string]any{"session": doc.SessionID, "output": output})+"\n")
 		return 0
 	}
 	if jsonOutput {
@@ -168,7 +169,7 @@ func runSessionImport(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(positional) == 0 {
-		_, _ = io.WriteString(stderr, "Usage: tnt session import <file|-> [--workspace dir] [--id session-id] [--json]\n")
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.usageImport", nil)+"\n")
 		return 1
 	}
 	var data []byte
@@ -198,7 +199,7 @@ func runSessionImport(args []string, stdout, stderr io.Writer) int {
 			"entries":   meta.EntryCount,
 		})
 	}
-	_, _ = io.WriteString(stdout, fmt.Sprintf("Imported session %s (%d entries)\n", meta.SessionID, meta.EntryCount))
+	_, _ = io.WriteString(stdout, i18n.T("sessionCli.imported", map[string]any{"session": meta.SessionID, "count": meta.EntryCount})+"\n")
 	return 0
 }
 
@@ -214,19 +215,19 @@ func runSessionDelete(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(positional) == 0 {
-		_, _ = io.WriteString(stderr, "Usage: tnt session delete <session-id> [--json]\n")
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.usageDelete", nil)+"\n")
 		return 1
 	}
 	sessionID := positional[0]
 	if session.SessionStoreSingleton.GetMeta(sessionID) == nil {
-		_, _ = io.WriteString(stderr, fmt.Sprintf("Session %s not found\n", sessionID))
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.notFound", map[string]any{"session": sessionID})+"\n")
 		return 1
 	}
 	session.SessionStoreSingleton.Delete(sessionID, false)
 	if jsonOutput {
 		return writeSessionJSON(stdout, map[string]any{"id": sessionID, "deleted": true})
 	}
-	_, _ = io.WriteString(stdout, fmt.Sprintf("Deleted session %s\n", sessionID))
+	_, _ = io.WriteString(stdout, i18n.T("sessionCli.deleted", map[string]any{"session": sessionID})+"\n")
 	return 0
 }
 
@@ -253,7 +254,7 @@ func runSessionSearch(args []string, stdout, stderr io.Writer) int {
 	}
 	query := strings.TrimSpace(strings.Join(words, " "))
 	if query == "" {
-		_, _ = io.WriteString(stderr, "Usage: tnt session search <query> [--limit N] [--json]\n")
+		_, _ = io.WriteString(stderr, i18n.T("sessionCli.usageSearch", nil)+"\n")
 		return 1
 	}
 	hits, err := session.SearchSessions(query, limit)

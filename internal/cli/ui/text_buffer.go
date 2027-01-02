@@ -777,9 +777,9 @@ func (b *TextBuffer) createPlaceholderLocked(originalText string) string {
 	b.pasteCounter++
 	lineCount := pasteLineCount(originalText)
 	if lineCount == 1 {
-		return fmt.Sprintf("[Pasted Text #%d · %d chars]", b.pasteCounter, utf8.RuneCountInString(originalText))
+		return i18n.T("ui.pastedCharsInline", map[string]any{"hash": "#", "index": b.pasteCounter, "count": utf8.RuneCountInString(originalText)})
 	}
-	return fmt.Sprintf("[Pasted Text #%d · %d lines]", b.pasteCounter, lineCount)
+	return i18n.T("ui.pastedLinesInline", map[string]any{"hash": "#", "index": b.pasteCounter, "count": lineCount})
 }
 
 func (b *TextBuffer) armRapidTimerLocked(delay time.Duration) {

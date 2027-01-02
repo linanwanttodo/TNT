@@ -13,29 +13,10 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
-
-const configCLIUsage = `Usage: tnt config <action> [options]
-
-Actions:
-  list                       List common settings with values and sources
-  get <key>                  Show one setting (any dot path) and its source
-  set <key> <value>          Write a setting (common fields are validated)
-  unset <key>                Remove a setting from a layer
-
-Options:
-  --layer <name>             user (default), project or local
-  --json                     Emit machine-readable JSON
-  -q, --quiet                Print only setting keys (list)
-  -h, --help                 Show this help
-
-Examples:
-  tnt config list -q
-  tnt config get model
-  tnt config set readonly true --layer project
-`
 
 func cliFormatError(format string, args ...any) error {
 	return fmt.Errorf("%s", fmt.Sprintf(format, args...))
@@ -70,7 +51,7 @@ func parseConfigCLIArgs(args []string) (configCLIOptions, error) {
 				continue
 			case arg == "--layer":
 				if i+1 >= len(args) {
-					return opts, cliFormatError("error: option '--layer' argument missing")
+					return opts, cliFormatError("%s", i18n.T("configCli.optionLayerMissing", nil))
 				}
 				i++
 				opts.layer = args[i]
@@ -88,13 +69,13 @@ func parseConfigCLIArgs(args []string) (configCLIOptions, error) {
 				opts.layer = "local"
 				continue
 			case strings.HasPrefix(arg, "-"):
-				return opts, cliFormatError("error: unknown option '%s'", arg)
+				return opts, cliFormatError("%s", i18n.T("configCli.unknownOption", map[string]any{"option": arg}))
 			}
 		}
 		positional = append(positional, arg)
 	}
 	if opts.layer != "user" && opts.layer != "project" && opts.layer != "local" {
-		return opts, cliFormatError("--layer expects user|project|local, got %q", opts.layer)
+		return opts, cliFormatError("%s", i18n.T("configCli.invalidLayer", map[string]any{"value": opts.layer}))
 	}
 	if len(positional) > 0 {
 		opts.action = positional[0]
@@ -134,7 +115,7 @@ func parseConfigCLIValue(field *settings.CommonSettingField, raw string) (any, e
 			return raw, nil
 		}
 		if value == nil {
-			return nil, cliFormatError("value cannot be null; use `tnt config unset` to remove a setting")
+			return nil, cliFormatError("%s", i18n.T("configCli.valueNull", nil))
 		}
 		return value, nil
 	}
@@ -146,11 +127,11 @@ func parseConfigCLIValue(field *settings.CommonSettingField, raw string) (any, e
 		case "false", "off", "no", "0":
 			return false, nil
 		}
-		return nil, cliFormatError("%s expects true or false, got %q", field.Key, raw)
+		return nil, cliFormatError("%s", i18n.T("configCli.expectBoolean", map[string]any{"key": field.Key, "value": raw}))
 	case "number":
 		value, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
 		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
-			return nil, cliFormatError("%s expects a number, got %q", field.Key, raw)
+			return nil, cliFormatError("%s", i18n.T("configCli.expectNumber", map[string]any{"key": field.Key, "value": raw}))
 		}
 		if field.Key == "context.contextWindow" {
 			if problem := settings.ContextWindowValueError(value); problem != "" {
@@ -158,10 +139,10 @@ func parseConfigCLIValue(field *settings.CommonSettingField, raw string) (any, e
 			}
 		}
 		if field.Min != nil && value < *field.Min {
-			return nil, cliFormatError("%s must be at least %v, got %v", field.Key, *field.Min, value)
+			return nil, cliFormatError("%s", i18n.T("configCli.atLeast", map[string]any{"key": field.Key, "min": *field.Min, "value": value}))
 		}
 		if field.Max != nil && value > *field.Max {
-			return nil, cliFormatError("%s must be at most %v, got %v", field.Key, *field.Max, value)
+			return nil, cliFormatError("%s", i18n.T("configCli.atMost", map[string]any{"key": field.Key, "max": *field.Max, "value": value}))
 		}
 		return value, nil
 	case "enum":
@@ -170,7 +151,7 @@ func parseConfigCLIValue(field *settings.CommonSettingField, raw string) (any, e
 				return raw, nil
 			}
 		}
-		return nil, cliFormatError("%s expects one of %s, got %q", field.Key, strings.Join(field.Options, "|"), raw)
+		return nil, cliFormatError("%s", i18n.T("configCli.expectEnum", map[string]any{"key": field.Key, "options": strings.Join(field.Options, "|"), "value": raw}))
 	default:
 		return raw, nil
 	}
@@ -234,7 +215,7 @@ func configCLIList(opts configCLIOptions, cwd string, stdout io.Writer) int {
 
 func configCLIGet(opts configCLIOptions, cwd string, stdout io.Writer) int {
 	if len(opts.args) == 0 || strings.TrimSpace(opts.args[0]) == "" {
-		_, _ = fmt.Fprintln(stdout, "Usage: tnt config get <key>")
+		_, _ = fmt.Fprintln(stdout, i18n.T("configCli.usageGet", nil))
 		return 2
 	}
 	key := opts.args[0]
@@ -261,13 +242,13 @@ func configCLIGet(opts configCLIOptions, cwd string, stdout io.Writer) int {
 
 func configCLISet(opts configCLIOptions, cwd string, stdout, stderr io.Writer) int {
 	if len(opts.args) < 2 {
-		_, _ = fmt.Fprintln(stderr, "Usage: tnt config set <key> <value> [--layer user|project|local]")
+		_, _ = fmt.Fprintln(stderr, i18n.T("configCli.usageSet", nil))
 		return 2
 	}
 	key := opts.args[0]
 	raw := strings.TrimSpace(strings.Join(opts.args[1:], " "))
 	if key == "" || raw == "" {
-		_, _ = fmt.Fprintln(stderr, "Usage: tnt config set <key> <value> [--layer user|project|local]")
+		_, _ = fmt.Fprintln(stderr, i18n.T("configCli.usageSet", nil))
 		return 2
 	}
 	value, err := parseConfigCLIValue(configCommonField(key), raw)
@@ -288,7 +269,7 @@ func configCLISet(opts configCLIOptions, cwd string, stdout, stderr io.Writer) i
 
 func configCLIUnset(opts configCLIOptions, cwd string, stdout, stderr io.Writer) int {
 	if len(opts.args) == 0 || strings.TrimSpace(opts.args[0]) == "" {
-		_, _ = fmt.Fprintln(stderr, "Usage: tnt config unset <key> [--layer user|project|local]")
+		_, _ = fmt.Fprintln(stderr, i18n.T("configCli.usageUnset", nil))
 		return 2
 	}
 	key := opts.args[0]
@@ -302,9 +283,9 @@ func configCLIUnset(opts configCLIOptions, cwd string, stdout, stderr io.Writer)
 		return writeConfigCLIJSON(stdout, map[string]any{"key": key, "layer": opts.layer, "removed": removed})
 	}
 	if removed {
-		_, _ = fmt.Fprintf(stdout, "Removed %s from the %s layer.\n", key, opts.layer)
+		_, _ = fmt.Fprintln(stdout, i18n.T("configCli.removed", map[string]any{"key": key, "layer": opts.layer}))
 	} else {
-		_, _ = fmt.Fprintf(stdout, "%s was not set in the %s layer.\n", key, opts.layer)
+		_, _ = fmt.Fprintln(stdout, i18n.T("configCli.notSet", map[string]any{"key": key, "layer": opts.layer}))
 	}
 	return 0
 }
@@ -315,7 +296,7 @@ func RunConfigCLI(args []string, stdout, stderr io.Writer) int {
 	opts, err := parseConfigCLIArgs(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err.Error())
-		output.Hintf(stderr, "tnt config --help  # actions, flags and examples")
+		output.Hintf(stderr, i18n.T("configCli.helpHint", map[string]any{"hash": "#"}))
 		return 2
 	}
 	if outFlags.Effective() == output.JSON {
@@ -325,7 +306,7 @@ func RunConfigCLI(args []string, stdout, stderr io.Writer) int {
 		opts.quiet = true
 	}
 	if opts.help {
-		_, _ = fmt.Fprint(stdout, configCLIUsage)
+		_, _ = fmt.Fprint(stdout, i18n.T("configCli.usage", nil))
 		return 0
 	}
 	cwd, err := os.Getwd()
@@ -343,14 +324,14 @@ func RunConfigCLI(args []string, stdout, stderr io.Writer) int {
 	case "unset":
 		return configCLIUnset(opts, cwd, stdout, stderr)
 	case "help":
-		_, _ = fmt.Fprint(stdout, configCLIUsage)
+		_, _ = fmt.Fprint(stdout, i18n.T("configCli.usage", nil))
 		return 0
 	case "":
-		_, _ = fmt.Fprint(stderr, configCLIUsage)
+		_, _ = fmt.Fprint(stderr, i18n.T("configCli.usage", nil))
 		return 2
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown config action '%s'\n", opts.action)
-		_, _ = fmt.Fprint(stderr, configCLIUsage)
+		_, _ = fmt.Fprintln(stderr, i18n.T("configCli.unknownAction", map[string]any{"action": opts.action}))
+		_, _ = fmt.Fprint(stderr, i18n.T("configCli.usage", nil))
 		return 2
 	}
 }

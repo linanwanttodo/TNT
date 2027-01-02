@@ -7,9 +7,9 @@ package voice
 import (
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -65,18 +65,18 @@ func TranscribeLocal(wav []byte, options LocalTranscribeOptions) LocalTranscribe
 	model := findModel(options.ModelID)
 	if model == nil {
 		return LocalTranscribeResult{
-			Error: fmt.Sprintf("Unknown local voice model: %s. Available: %s", options.ModelID, strings.Join(ModelIDs(), ", ")),
+			Error: i18n.T("voice.unknownLocalModel", map[string]any{"model": options.ModelID, "models": strings.Join(ModelIDs(), ", ")}),
 		}
 	}
 	if !IsModelDownloaded(model.ID) {
 		return LocalTranscribeResult{
-			Error: fmt.Sprintf("Local voice model %s (%d MB) is not downloaded. Run: tnt voice download %s", model.ID, model.SizeMb, model.ID),
+			Error: i18n.T("voice.localModelMissing", map[string]any{"model": model.ID, "sizeMb": model.SizeMb}),
 		}
 	}
 	encoded := base64.StdEncoding.EncodeToString(wav)
 	decoded := util.DecodeWav(encoded)
 	if decoded == nil {
-		return LocalTranscribeResult{Error: "Could not decode the recorded audio."}
+		return LocalTranscribeResult{Error: i18n.T("voice.decodeFailed", nil)}
 	}
 	language := PickLanguage(*model, options.Locale)
 	// shortcut: Go 侧还没有 sherpa-onnx-node 的绑定；复用 core/util/voice.go 的
@@ -90,10 +90,9 @@ func TranscribeLocal(wav []byte, options LocalTranscribeOptions) LocalTranscribe
 	})
 	if err != nil {
 		if errors.Is(err, util.ErrSpeechRuntimeUnavailable) {
-			return LocalTranscribeResult{Error: "Local transcription failed: " + err.Error() +
-				". Set TNT_TRANSCRIPTION_API_BASE (and TNT_TRANSCRIPTION_API_KEY if the endpoint requires it) to use a remote Whisper-compatible endpoint."}
+			return LocalTranscribeResult{Error: i18n.T("voice.localFailedWithRemoteHint", map[string]any{"message": err.Error()})}
 		}
-		return LocalTranscribeResult{Error: "Local transcription failed: " + err.Error()}
+		return LocalTranscribeResult{Error: i18n.T("voice.localFailed", map[string]any{"message": err.Error()})}
 	}
 	return LocalTranscribeResult{Text: strings.TrimSpace(text)}
 }

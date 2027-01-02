@@ -17,11 +17,12 @@ const slashMaxVisibleCommands = 5
 
 // SlashCommandUIItem 是面板需要的一条命令（对应 TS 从 commands/index 取的 SlashCommand）。
 type SlashCommandUIItem struct {
-	Name         string
-	Description  string
-	Category     string
-	Subcommands  []SlashCommandUIItem
-	RunsDirectly bool
+	Name           string
+	Description    string
+	DescriptionKey string
+	Category       string
+	Subcommands    []SlashCommandUIItem
+	RunsDirectly   bool
 }
 
 // SlashCommandUIProps 是面板属性。
@@ -43,6 +44,14 @@ type SlashCommandUI struct {
 // NewSlashCommandUI 创建面板。
 func NewSlashCommandUI(props SlashCommandUIProps) *SlashCommandUI {
 	return &SlashCommandUI{Props: props}
+}
+
+// resolvedDescription 优先按 i18n key 取当前语言的描述，切换语言后立即生效。
+func (item SlashCommandUIItem) resolvedDescription() string {
+	if item.DescriptionKey != "" {
+		return i18n.T(item.DescriptionKey, nil)
+	}
+	return item.Description
 }
 
 func truncateDescription(description string) string {
@@ -87,17 +96,19 @@ func builtinSlashCommands() []SlashCommandUIItem {
 			description = i18n.T(descriptor.DescriptionKey, nil)
 		}
 		item := SlashCommandUIItem{
-			Name:        descriptor.Name,
-			Description: description,
-			Category:    descriptor.Kind,
+			Name:           descriptor.Name,
+			Description:    description,
+			DescriptionKey: descriptor.DescriptionKey,
+			Category:       descriptor.Kind,
 			// 面板命令在裸命令上打开全屏，子命令仍可通过空格/Tab 展开。
 			RunsDirectly: descriptor.Name == "config" || descriptor.Name == "plugins" || descriptor.Name == "skills" || descriptor.Name == "effort" || descriptor.Name == "language",
 		}
 		for _, subcommand := range descriptor.Subcommands {
 			sub := SlashCommandUIItem{
-				Name:        subcommand.Name,
-				Description: slashSubcommandDescription(descriptor.Name, subcommand),
-				Category:    "system",
+				Name:           subcommand.Name,
+				Description:    slashSubcommandDescription(descriptor.Name, subcommand),
+				DescriptionKey: subcommand.DescriptionKey,
+				Category:       "system",
 			}
 			if descriptor.Name == "permissions" && subcommand.Name == "mode" {
 				sub.Subcommands = slashPermissionModeItems()
@@ -196,7 +207,7 @@ func (s *SlashCommandUI) View() string {
 	for index, command := range visible {
 		isSelected := windowStart+index == s.Props.SelectedIndex
 		label := "/" + command.Name
-		description := truncateDescription(command.Description)
+		description := truncateDescription(command.resolvedDescription())
 		pointer := "  "
 		nameColor := th.Text.Primary
 		descColor := th.Text.Secondary

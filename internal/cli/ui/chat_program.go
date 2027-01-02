@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbletea/v2"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
@@ -248,7 +249,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, tea.Quit
 			}
 			m.lastCtrlC = time.Now()
-			m.chat.SetStatusMessage("Press Ctrl+C again to exit")
+			m.chat.SetStatusMessage(i18n.T("ui.pressCtrlCAgain", nil))
 			return m, m.scheduleTick()
 		}
 		input, key := keyMsgToLo18(msg)

@@ -429,14 +429,14 @@ func (m *ModelSelectorModel) render() string {
 	}
 
 	addLine(tuiStyle(i18n.T("models.title", nil), th.Accent, true, false, false), modelHit{})
-	search := tuiStyle("(type to search)", th.Text.Secondary, false, false, true) + tuiStyle("▋", th.Accent, false, false, false)
+	search := tuiStyle(i18n.T("ui.typeToSearch", nil), th.Text.Secondary, false, false, true) + tuiStyle("▋", th.Accent, false, false, false)
 	if m.query != "" {
 		search = tuiStyle(m.query, th.Text.Primary, false, false, false) + tuiStyle("▋", th.Accent, false, false, false)
 	}
 	for _, line := range renderFixedInput(search, inner, th.Accent) {
 		addLine(line, modelHit{})
 	}
-	addLine(ScreenHint("Tab toggle provider · ↑↓ navigate · Enter select · Alt+S session-only · Esc cancel"), modelHit{})
+	addLine(ScreenHint(i18n.T("ui.modelSelectorHint", nil)), modelHit{})
 
 	tabParts := make([]string, 0, len(m.tabLabels))
 	tabSpans := make([]modelSpan, 0, len(m.tabLabels))
@@ -528,7 +528,7 @@ func (m *ModelSelectorModel) render() string {
 		addLine(line, modelHit{kind: hitModelRow, index: index})
 	}
 	if len(m.options) == 0 && !m.loading {
-		addLine(tuiStyle("   No matching models", th.Text.Secondary, false, false, true), modelHit{})
+		addLine(tuiStyle("   "+i18n.T("ui.noMatchingModels", nil), th.Text.Secondary, false, false, true), modelHit{})
 	}
 
 	addLine("", modelHit{})

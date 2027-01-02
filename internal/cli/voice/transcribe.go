@@ -17,7 +17,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"io"
 	"math"
 	"mime/multipart"
@@ -28,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -88,7 +88,7 @@ func VoiceLocalHint() string {
 			break
 		}
 	}
-	return fmt.Sprintf("Local voice input is not set up. Download a model first: tnt voice download %s (%d MB). Run `tnt voice list` for smaller options.", id, sizeMb)
+	return i18n.T("voice.localHint", map[string]any{"model": id, "sizeMb": sizeMb})
 }
 
 func defaultLocalTranscribe(wav []byte, options LocalTranscribeOptions) (TranscribeResult, error) {
@@ -135,11 +135,11 @@ func transcribeLocally(deps VoiceTranscribeDeps, wav []byte, env map[string]stri
 	select {
 	case out := <-done:
 		if out.err != nil {
-			return TranscribeResult{Error: "Local transcription failed: " + out.err.Error()}
+			return TranscribeResult{Error: i18n.T("voice.localFailed", map[string]any{"message": out.err.Error()})}
 		}
 		return out.result
 	case <-timer.C:
-		return TranscribeResult{Error: fmt.Sprintf("Local transcription failed: Local transcription timed out after %dms", timeoutMs)}
+		return TranscribeResult{Error: i18n.T("voice.localTimedOut", map[string]any{"ms": timeoutMs})}
 	}
 }
 
@@ -194,7 +194,7 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
-		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
+		return TranscribeResult{Error: i18n.T("voice.requestFailed", map[string]any{"message": err.Error()})}
 	}
 	request.Header.Set("Content-Type", contentType)
 	if apiKey != "" {
@@ -202,12 +202,12 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 	}
 	response, err := fetchFn(ctx, request)
 	if err != nil {
-		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
+		return TranscribeResult{Error: i18n.T("voice.requestFailed", map[string]any{"message": err.Error()})}
 	}
 	defer response.Body.Close()
 	data, err := io.ReadAll(response.Body)
 	if err != nil {
-		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
+		return TranscribeResult{Error: i18n.T("voice.requestFailed", map[string]any{"message": err.Error()})}
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		text := string(data)
@@ -221,13 +221,13 @@ func transcribeRemote(deps VoiceTranscribeDeps, wav []byte, env map[string]strin
 		if runes := []rune(text); len(runes) > 200 {
 			text = string(runes[:200])
 		}
-		return TranscribeResult{Error: fmt.Sprintf("Transcription failed (%d): %s", response.StatusCode, text)}
+		return TranscribeResult{Error: i18n.T("voice.transcriptionFailed", map[string]any{"status": response.StatusCode, "message": text})}
 	}
 	var parsed struct {
 		Text string `json:"text"`
 	}
 	if err := json.Unmarshal(data, &parsed); err != nil {
-		return TranscribeResult{Error: "Transcription request failed: " + err.Error()}
+		return TranscribeResult{Error: i18n.T("voice.requestFailed", map[string]any{"message": err.Error()})}
 	}
 	return TranscribeResult{Text: strings.TrimSpace(parsed.Text)}
 }
@@ -244,8 +244,7 @@ func TranscribeWav(deps VoiceTranscribeDeps, wav []byte) TranscribeResult {
 	}
 	if len(wav) > maxBytes {
 		return TranscribeResult{
-			Error: fmt.Sprintf("Recording is too large to transcribe (limit %d MB). Record a shorter segment.",
-				int(math.Round(float64(maxBytes)/(1024*1024)))),
+			Error: i18n.T("voice.tooLarge", map[string]any{"limit": int(math.Round(float64(maxBytes) / (1024 * 1024)))}),
 		}
 	}
 	timeoutMs := deps.TimeoutMs
@@ -270,7 +269,7 @@ func TranscribeWav(deps VoiceTranscribeDeps, wav []byte) TranscribeResult {
 	}
 	remote := transcribeRemote(deps, wav, env, timeoutMs)
 	if remote.Error != "" {
-		return TranscribeResult{Error: local.Error + " (remote fallback: " + remote.Error + ")"}
+		return TranscribeResult{Error: i18n.T("voice.remoteFallback", map[string]any{"local": local.Error, "remote": remote.Error})}
 	}
 	return remote
 }

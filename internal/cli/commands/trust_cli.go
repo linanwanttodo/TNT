@@ -13,30 +13,9 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
-
-const trustCLIUsage = `Usage: tnt trust [action] [path] [options]
-
-Actions:
-  list                       List trusted directories (default)
-  trust [path]               Trust a directory and approve the programs it declares (default path: cwd)
-  untrust [path]             Revoke directory trust and its program approvals
-  programs [path]            Show approved and pending programs for a directory
-
-Options:
-  --dir <path>               Directory to inspect or trust
-  -y, --yes                  Approve without prompting
-  --revoke                   Same as untrust
-  --json                     Emit machine-readable JSON
-  -q, --quiet                Print only project paths (list) or program names (programs)
-  -h, --help                 Show this help
-
-Examples:
-  tnt trust list --json
-  tnt trust --yes
-  tnt trust programs --json
-`
 
 type trustCLIOptions struct {
 	action string
@@ -61,7 +40,7 @@ func parseTrustCLIArgs(args []string) (trustCLIOptions, error) {
 			opts.action = "untrust"
 		case arg == "--dir":
 			if i+1 >= len(args) {
-				return opts, cliFormatError("error: option '--dir' argument missing")
+				return opts, cliFormatError("%s", i18n.T("trust.optionDirMissing", nil))
 			}
 			i++
 			opts.path = args[i]
@@ -70,7 +49,7 @@ func parseTrustCLIArgs(args []string) (trustCLIOptions, error) {
 		case arg == "--help" || arg == "-h":
 			opts.help = true
 		case strings.HasPrefix(arg, "-"):
-			return opts, cliFormatError("error: unknown option '%s'", arg)
+			return opts, cliFormatError("%s", i18n.T("trust.unknownOption", map[string]any{"option": arg}))
 		default:
 			positionals = append(positionals, arg)
 		}
@@ -102,7 +81,7 @@ func parseTrustCLIArgs(args []string) (trustCLIOptions, error) {
 		positionals = positionals[1:]
 	}
 	if len(positionals) > 0 {
-		return opts, cliFormatError("unexpected argument %q", positionals[0])
+		return opts, cliFormatError("%s", i18n.T("trust.unexpectedArg", map[string]any{"arg": positionals[0]}))
 	}
 	if opts.action == "" {
 		opts.action = "list"
@@ -130,7 +109,7 @@ func trustCLIResolvePath(raw string) (string, error) {
 		return "", err
 	}
 	if !info.IsDir() {
-		return "", cliFormatError("%s is not a directory", abs)
+		return "", cliFormatError("%s", i18n.T("trust.notDirectory", map[string]any{"path": abs}))
 	}
 	return abs, nil
 }
@@ -184,20 +163,20 @@ func trustCLIList(opts trustCLIOptions, stdout io.Writer) int {
 		}
 		_, _ = fmt.Fprintf(stdout, "%s  [%s]\n", project.Path, project.Status)
 		for _, file := range project.ConfigFiles {
-			_, _ = fmt.Fprintf(stdout, "  config: %s\n", file)
+			_, _ = fmt.Fprintln(stdout, i18n.T("trust.configLine", map[string]any{"file": file}))
 		}
 		for _, program := range view.ApprovedPrograms {
-			_, _ = fmt.Fprintf(stdout, "  approved %s %s  %s\n", program.Kind, program.Name, program.Detail)
+			_, _ = fmt.Fprintln(stdout, i18n.T("trust.approvedLine", map[string]any{"kind": program.Kind, "name": program.Name, "detail": program.Detail}))
 		}
 		for _, program := range view.PendingPrograms {
-			_, _ = fmt.Fprintf(stdout, "  pending %s %s  %s\n", program.Kind, program.Name, program.Detail)
+			_, _ = fmt.Fprintln(stdout, i18n.T("trust.pendingLine", map[string]any{"kind": program.Kind, "name": program.Name, "detail": program.Detail}))
 		}
 	}
 	if opts.json {
 		return trustCLIWriteJSON(stdout, map[string]any{"globalDir": globalDir, "projects": views})
 	}
 	if len(views) == 0 {
-		_, _ = fmt.Fprintln(stdout, "No trusted directories.")
+		_, _ = fmt.Fprintln(stdout, i18n.T("trust.noTrusted", nil))
 	}
 	return 0
 }
@@ -225,7 +204,7 @@ func trustCLITrust(opts trustCLIOptions, stdout, stderr io.Writer) int {
 	configFiles := trustCLIRelativeFiles(cwd, coreconfig.ProjectConfigFiles(cwd))
 	programs := coreconfig.ProjectPrograms(cwd)
 	if len(configFiles) == 0 && len(programs) == 0 {
-		message := fmt.Sprintf("No project config files found in %s; nothing to trust.", cwd)
+		message := i18n.T("trust.noConfigFound", map[string]any{"path": cwd})
 		if opts.json {
 			return trustCLIWriteJSON(stdout, map[string]any{"path": cwd, "trusted": false, "configFiles": []string{}, "programs": []coreconfig.ProjectProgram{}})
 		}
@@ -234,21 +213,21 @@ func trustCLITrust(opts trustCLIOptions, stdout, stderr io.Writer) int {
 	}
 	if !opts.yes {
 		if opts.json {
-			_, _ = fmt.Fprintln(stderr, "confirmation required: pass --yes to approve non-interactively")
+			_, _ = fmt.Fprintln(stderr, i18n.T("trust.confirmRequired", nil))
 			return 1
 		}
-		_, _ = fmt.Fprintf(stdout, "Trusting %s lets project settings, hooks and MCP servers run.\n", cwd)
+		_, _ = fmt.Fprintln(stdout, i18n.T("trust.warning", map[string]any{"path": cwd}))
 		for _, file := range configFiles {
-			_, _ = fmt.Fprintf(stdout, "  config: %s\n", file)
+			_, _ = fmt.Fprintln(stdout, i18n.T("trust.configLine", map[string]any{"file": file}))
 		}
 		for _, program := range programs {
-			_, _ = fmt.Fprintf(stdout, "  program: [%s] %s  %s\n", program.Kind, program.Name, program.Detail)
+			_, _ = fmt.Fprintln(stdout, i18n.T("trust.programLine", map[string]any{"kind": program.Kind, "name": program.Name, "detail": program.Detail}))
 		}
-		if !trustCLIConfirm("Trust this folder and approve what it declares, as it is now?") {
+		if !trustCLIConfirm(i18n.T("trust.confirmPrompt", nil)) {
 			if !(stdStreamIsTTY(os.Stdin) && stdStreamIsTTY(os.Stdout)) {
-				_, _ = fmt.Fprintln(stdout, "Nothing approved. Run `tnt trust --yes` here to approve.")
+				_, _ = fmt.Fprintln(stdout, i18n.T("trust.nothingApprovedHint", nil))
 			} else {
-				_, _ = fmt.Fprintln(stdout, "Nothing approved.")
+				_, _ = fmt.Fprintln(stdout, i18n.T("trust.nothingApproved", nil))
 			}
 			return 1
 		}
@@ -267,7 +246,7 @@ func trustCLITrust(opts trustCLIOptions, stdout, stderr io.Writer) int {
 			"path": cwd, "trusted": true, "configFiles": configFiles, "programs": approved,
 		})
 	}
-	_, _ = fmt.Fprintf(stdout, "Trusted %s (%d config files, %d programs approved).\n", cwd, len(configFiles), len(approved))
+	_, _ = fmt.Fprintln(stdout, i18n.T("trust.trustedSummary", map[string]any{"path": cwd, "files": len(configFiles), "programs": len(approved)}))
 	return 0
 }
 
@@ -290,7 +269,7 @@ func trustCLIUntrust(opts trustCLIOptions, stdout, stderr io.Writer) int {
 	if opts.json {
 		return trustCLIWriteJSON(stdout, map[string]any{"path": cwd, "untrusted": removed})
 	}
-	_, _ = fmt.Fprintf(stdout, "Revoked the folder trust and every program approval for %s.\n", cwd)
+	_, _ = fmt.Fprintln(stdout, i18n.T("trust.revokedSummary", map[string]any{"path": cwd}))
 	return 0
 }
 
@@ -314,16 +293,16 @@ func trustCLIPrograms(opts trustCLIOptions, stdout, stderr io.Writer) int {
 			"path": cwd, "approved": approved, "pending": pending,
 		})
 	}
-	_, _ = fmt.Fprintf(stdout, "Programs for %s\n", cwd)
+	_, _ = fmt.Fprintln(stdout, i18n.T("trust.programsHeader", map[string]any{"path": cwd}))
 	if len(approved) == 0 && len(pending) == 0 {
-		_, _ = fmt.Fprintln(stdout, "  none")
+		_, _ = fmt.Fprintln(stdout, i18n.T("trust.none", nil))
 		return 0
 	}
 	for _, program := range approved {
-		_, _ = fmt.Fprintf(stdout, "  approved [%s] %s  %s\n", program.Kind, program.Name, program.Detail)
+		_, _ = fmt.Fprintln(stdout, i18n.T("trust.approvedBracketLine", map[string]any{"kind": program.Kind, "name": program.Name, "detail": program.Detail}))
 	}
 	for _, program := range pending {
-		_, _ = fmt.Fprintf(stdout, "  pending  [%s] %s  %s\n", program.Kind, program.Name, program.Detail)
+		_, _ = fmt.Fprintln(stdout, i18n.T("trust.pendingBracketLine", map[string]any{"kind": program.Kind, "name": program.Name, "detail": program.Detail}))
 	}
 	return 0
 }
@@ -334,7 +313,7 @@ func RunTrustCLI(args []string, stdout, stderr io.Writer) int {
 	opts, err := parseTrustCLIArgs(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err.Error())
-		output.Hintf(stderr, "tnt trust --help  # actions, flags and examples")
+		output.Hintf(stderr, i18n.T("trust.helpHint", map[string]any{"hash": "#"}))
 		return 2
 	}
 	if outFlags.Effective() == output.JSON {
@@ -344,7 +323,7 @@ func RunTrustCLI(args []string, stdout, stderr io.Writer) int {
 		opts.quiet = true
 	}
 	if opts.help {
-		_, _ = fmt.Fprint(stdout, trustCLIUsage)
+		_, _ = fmt.Fprint(stdout, i18n.T("trust.usage", nil))
 		return 0
 	}
 	switch opts.action {
@@ -357,11 +336,11 @@ func RunTrustCLI(args []string, stdout, stderr io.Writer) int {
 	case "programs":
 		return trustCLIPrograms(opts, stdout, stderr)
 	case "help":
-		_, _ = fmt.Fprint(stdout, trustCLIUsage)
+		_, _ = fmt.Fprint(stdout, i18n.T("trust.usage", nil))
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "unknown trust action '%s'\n", opts.action)
-		_, _ = fmt.Fprint(stderr, trustCLIUsage)
+		_, _ = fmt.Fprintln(stderr, i18n.T("trust.unknownAction", map[string]any{"action": opts.action}))
+		_, _ = fmt.Fprint(stderr, i18n.T("trust.usage", nil))
 		return 2
 	}
 }

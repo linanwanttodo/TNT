@@ -227,10 +227,10 @@ func (m *reportNavModel) Render() string {
 	for _, line := range m.lines[m.offset:end] {
 		body = append(body, ScreenDim(line))
 	}
-	footer := "↑/↓ page · Esc close"
+	footer := corei18n.T("ui.reportFooter", nil)
 	if pages > 1 {
 		page := m.offset/reportPageRows + 1
-		footer = "↑/↓ page · Esc close " + itoa(page) + "/" + itoa(pages)
+		footer = corei18n.T("ui.reportFooterPaged", map[string]any{"page": page, "pages": pages})
 	}
 	return strings.Join(RenderScreenShell(ScreenShellProps{
 		Title:   m.title,

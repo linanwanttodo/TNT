@@ -9,19 +9,8 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
-
-const modelsCLIUsage = `Usage: tnt models [options]
-
-Options:
-  --json                     Emit machine-readable JSON
-  -q, --quiet                Print only model names
-  -h, --help                 Show this help
-
-Examples:
-  tnt models -q
-  tnt models --json
-`
 
 type cliModelEntry struct {
 	Name          string   `json:"name"`
@@ -97,11 +86,11 @@ func RunModelsCLI(args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			jsonOut = true
 		case "--help", "-h":
-			_, _ = fmt.Fprint(stdout, modelsCLIUsage)
+			_, _ = fmt.Fprint(stdout, i18n.T("modelsCli.usage", nil))
 			return 0
 		default:
 			if strings.HasPrefix(arg, "-") {
-				_, _ = fmt.Fprintf(stderr, "error: unknown option '%s'\n", arg)
+				_, _ = fmt.Fprintln(stderr, i18n.T("modelsCli.unknownOption", map[string]any{"option": arg}))
 				return 2
 			}
 		}
@@ -117,7 +106,7 @@ func RunModelsCLI(args []string, stdout, stderr io.Writer) int {
 		return writeDebugJSON(stdout, doc)
 	}
 	if len(doc.Models) == 0 {
-		_, _ = fmt.Fprintln(stdout, "No models configured.")
+		_, _ = fmt.Fprintln(stdout, i18n.T("modelsCli.none", nil))
 		return 0
 	}
 	for _, model := range doc.Models {
@@ -140,7 +129,7 @@ func RunModelsCLI(args []string, stdout, stderr io.Writer) int {
 			line += "  [" + strings.Join(model.Roles, ",") + "]"
 		}
 		if !model.APIKeySet {
-			line += "  (no apiKey)"
+			line += i18n.T("modelsCli.noApiKey", nil)
 		}
 		_, _ = fmt.Fprintln(stdout, line)
 	}
