@@ -13,26 +13,8 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/auth"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
-
-const authCLIUsage = `Usage: tnt auth <action> [options]
-
-Actions:
-  list                       Show the saved login account and stored credentials
-  switch <provider> <id>     Select a stored credential as active
-  export [provider]          Print credential metadata as JSON (no secrets)
-  import <file>              Import credential metadata from a JSON file
-
-Options:
-  --json                     Emit machine-readable JSON
-  -q, --quiet                Print only credential ids
-  -h, --help                 Show this help
-
-Examples:
-  tnt auth list
-  tnt auth list -q
-  tnt auth switch <provider> <id>
-`
 
 type authAccountView struct {
 	Email     string `json:"email,omitempty"`
@@ -72,11 +54,11 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			jsonOut = true
 		case "--help", "-h":
-			_, _ = fmt.Fprint(stdout, authCLIUsage)
+			_, _ = fmt.Fprint(stdout, i18n.T("authCli.usage", nil))
 			return 0
 		default:
 			if strings.HasPrefix(arg, "-") {
-				_, _ = fmt.Fprintf(stderr, "error: unknown option '%s'\n", arg)
+				_, _ = fmt.Fprintln(stderr, i18n.T("authCli.unknownOption", map[string]any{"option": arg}))
 				return 2
 			}
 			if action == "" {
@@ -87,7 +69,7 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if action == "" {
-		_, _ = fmt.Fprint(stderr, authCLIUsage)
+		_, _ = fmt.Fprint(stderr, i18n.T("authCli.usage", nil))
 		return 2
 	}
 	store, loadErr := auth.LoadCredentials("")
@@ -106,7 +88,7 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 		return authListShow(store, jsonOut, stdout)
 	case "switch":
 		if len(positionals) != 2 {
-			_, _ = fmt.Fprintln(stderr, "error: usage: tnt auth switch <provider> <id>")
+			_, _ = fmt.Fprintln(stderr, i18n.T("authCli.usageSwitch", nil))
 			return 2
 		}
 		if err := store.Switch(positionals[0], positionals[1]); err != nil {
@@ -117,7 +99,7 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 			return 1
 		}
-		_, _ = fmt.Fprintf(stdout, "Switched %s to %s\n", positionals[0], positionals[1])
+		_, _ = fmt.Fprintln(stdout, i18n.T("authCli.switched", map[string]any{"provider": positionals[0], "id": positionals[1]}))
 		return 0
 	case "export":
 		provider := ""
@@ -127,7 +109,7 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 		return writeDebugJSON(stdout, store.Export(provider))
 	case "import":
 		if len(positionals) != 1 {
-			_, _ = fmt.Fprintln(stderr, "error: usage: tnt auth import <file>")
+			_, _ = fmt.Fprintln(stderr, i18n.T("authCli.usageImport", nil))
 			return 2
 		}
 		raw, err := os.ReadFile(positionals[0])
@@ -145,12 +127,12 @@ func RunAuthCLI(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "error: %v\n", err)
 			return 1
 		}
-		_, _ = fmt.Fprintf(stdout, "Imported %d credentials, skipped %d already present\n", added, skipped)
+		_, _ = fmt.Fprintln(stdout, i18n.T("authCli.imported", map[string]any{"added": added, "skipped": skipped}))
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "error: unknown auth action '%s'\n", action)
-		_, _ = fmt.Fprint(stderr, authCLIUsage)
-		output.Hintf(stderr, "tnt auth list  # show saved accounts and credentials")
+		_, _ = fmt.Fprintln(stderr, i18n.T("authCli.unknownAction", map[string]any{"action": action}))
+		_, _ = fmt.Fprint(stderr, i18n.T("authCli.usage", nil))
+		output.Hintf(stderr, i18n.T("authCli.listHint", map[string]any{"hash": "#"}))
 		return 2
 	}
 }
@@ -193,13 +175,13 @@ func authListShow(store *auth.CredentialStore, jsonOut bool, stdout io.Writer) i
 		return writeDebugJSON(stdout, doc)
 	}
 	if !doc.LoggedIn && len(doc.Accounts) == 0 {
-		_, _ = fmt.Fprintln(stdout, "Not logged in.")
+		_, _ = fmt.Fprintln(stdout, i18n.T("authCli.notLoggedIn", nil))
 		return 0
 	}
 	if doc.LoggedIn {
-		_, _ = fmt.Fprintf(stdout, "Logged in as %s (%s) on %s\n", doc.Account.Email, doc.Account.AccountID, doc.Account.Server)
+		_, _ = fmt.Fprintln(stdout, i18n.T("authCli.loggedInAs", map[string]any{"email": doc.Account.Email, "account": doc.Account.AccountID, "server": doc.Account.Server}))
 		if doc.Account.Expired {
-			_, _ = fmt.Fprintln(stdout, "Token expired.")
+			_, _ = fmt.Fprintln(stdout, i18n.T("authCli.tokenExpired", nil))
 		}
 	}
 	for _, account := range doc.Accounts {

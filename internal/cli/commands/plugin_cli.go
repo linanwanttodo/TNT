@@ -9,22 +9,23 @@ import (
 	"os"
 
 	"github.com/linanwanttodo/TNT/internal/cli/output"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/plugins"
 )
 
 // pluginActionSummaries 是各 action 的帮助文案，顺序与 TS 一致。
 var pluginActionSummaries = []struct {
-	action  string
-	summary string
+	action string
+	key    string
 }{
-	{"install", "Install a plugin from a marketplace (asks before fetching)"},
-	{"uninstall", "Uninstall a plugin"},
-	{"update", "Update an installed plugin to the latest version"},
-	{"list", "List installed plugins and their enabled state"},
-	{"search", "Search registered marketplaces"},
-	{"enable", "Enable an installed plugin"},
-	{"disable", "Disable an installed plugin without uninstalling it"},
-	{"marketplace", "Manage plugin marketplaces (add, list, update, remove)"},
+	{"install", "pluginCli.summaryInstall"},
+	{"uninstall", "pluginCli.summaryUninstall"},
+	{"update", "pluginCli.summaryUpdate"},
+	{"list", "pluginCli.summaryList"},
+	{"search", "pluginCli.summarySearch"},
+	{"enable", "pluginCli.summaryEnable"},
+	{"disable", "pluginCli.summaryDisable"},
+	{"marketplace", "pluginCli.summaryMarketplace"},
 }
 
 // canonicalPluginAction 接受与参考客户端一致的短名和别名。
@@ -51,12 +52,12 @@ func canonicalPluginAction(action string) (string, bool) {
 }
 
 func pluginUsage() string {
-	out := "Manage plugins (same actions as the /plugins slash command)\n\nUsage:\n  tnt plugin <action> [name] [options]\n\nActions:\n"
+	out := i18n.T("pluginCli.usageHeader", nil)
 	for _, entry := range pluginActionSummaries {
-		out += fmt.Sprintf("  %-10s %s\n", entry.action, entry.summary)
+		out += fmt.Sprintf("  %-10s %s\n", entry.action, i18n.T(entry.key, nil))
 	}
-	out += "\nOptions:\n  --yes, -y   Confirm the install without the interactive source prompt\n  --json      Machine-readable JSON (list)\n  -q, --quiet Print only plugin ids (list)\n"
-	out += "\nExamples:\n  tnt plugin list --json\n  tnt plugin list -q\n  tnt plugin install <name> --yes\n  tnt plugin marketplace list\n"
+	out += i18n.T("pluginCli.usageOptions", nil)
+	out += i18n.T("pluginCli.usageExamples", nil)
 	return out
 }
 
@@ -97,9 +98,9 @@ func RunPluginCommand(args []string) int {
 	}
 	action, ok := canonicalPluginAction(args[0])
 	if !ok {
-		fmt.Fprintf(os.Stderr, "unknown command '%s'\n", args[0])
+		fmt.Fprintln(os.Stderr, i18n.T("pluginCli.unknownCommand", map[string]any{"command": args[0]}))
 		fmt.Fprint(os.Stderr, pluginUsage())
-		output.Hintf(os.Stderr, "tnt plugin list  # see installed plugins")
+		output.Hintf(os.Stderr, i18n.T("pluginCli.listHint", map[string]any{"hash": "#"}))
 		return 1
 	}
 	if action == "list" {

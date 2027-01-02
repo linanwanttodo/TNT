@@ -10,10 +10,10 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/storage"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -59,8 +59,8 @@ func padEnd(text string, width int) string {
 // FormatStorageReport 把用量报表渲染为供终端阅读的多行文本。
 func FormatStorageReport(report storage.StorageUsageReport) string {
 	lines := []string{
-		"TNT storage: " + report.Root,
-		"Total: " + storage.FormatStorageBytes(report.TotalBytes),
+		i18n.T("storageCli.header", map[string]any{"root": report.Root}),
+		i18n.T("storageCli.total", map[string]any{"size": storage.FormatStorageBytes(report.TotalBytes)}),
 		"",
 	}
 	width := 8
@@ -74,12 +74,12 @@ func FormatStorageReport(report storage.StorageUsageReport) string {
 			continue
 		}
 		size := padStart(storage.FormatStorageBytes(category.SizeBytes), 10)
-		files := "(" + strconv.Itoa(category.FileCount) + " files)"
+		files := i18n.T("storageCli.files", map[string]any{"count": category.FileCount})
 		capText := ""
 		if category.MaxBytes != nil {
-			capText = "  cap " + storage.FormatStorageBytes(*category.MaxBytes)
+			capText = i18n.T("storageCli.cap", map[string]any{"size": storage.FormatStorageBytes(*category.MaxBytes)})
 			if category.SizeBytes > *category.MaxBytes {
-				capText += "  OVER CAP"
+				capText += i18n.T("storageCli.overCap", nil)
 			}
 		}
 		lines = append(lines, "  "+padEnd(category.Label, width)+"  "+size+"  "+files+capText)
@@ -89,31 +89,26 @@ func FormatStorageReport(report storage.StorageUsageReport) string {
 		}
 		lines = append(lines, description)
 	}
-	lines = append(lines, "", "Config files:")
+	lines = append(lines, "", i18n.T("storageCli.configFiles", nil))
 	for _, file := range report.ConfigFiles {
 		lines = append(lines, "  "+file)
 	}
 	lines = append(lines, "")
-	lines = append(lines,
-		"Caps: index "+storage.FormatStorageBytes(report.Limits.IndexMaxBytes)+
-			" ("+string(report.LimitSources.Index)+"), cache "+
-			storage.FormatStorageBytes(report.Limits.CacheMaxBytes)+
-			" ("+string(report.LimitSources.Cache)+")",
-	)
-	lines = append(lines,
-		`Change caps in settings.json: "storage": { "indexMaxBytes": ..., "cacheMaxBytes": ... } `+
-			"or TNT_INDEX_MAX_BYTES / TNT_CACHE_MAX_BYTES.",
-	)
+	lines = append(lines, i18n.T("storageCli.caps", map[string]any{
+		"index":       storage.FormatStorageBytes(report.Limits.IndexMaxBytes),
+		"indexSource": string(report.LimitSources.Index),
+		"cache":       storage.FormatStorageBytes(report.Limits.CacheMaxBytes),
+		"cacheSource": string(report.LimitSources.Cache),
+	}))
+	lines = append(lines, i18n.T("storageCli.capHint", nil))
 	if len(report.Warnings) > 0 {
-		lines = append(lines, "", "Warnings:")
+		lines = append(lines, "", i18n.T("storageCli.warnings", nil))
 		for _, warning := range report.Warnings {
 			lines = append(lines, "  - "+warning)
 		}
 	}
 	lines = append(lines, "")
-	lines = append(lines,
-		"Delete categories with: tnt storage --clean <sessions,index,cache,logs,models,plugins,config|all>",
-	)
+	lines = append(lines, i18n.T("storageCli.deleteHint", nil))
 	return strings.Join(lines, "\n")
 }
 
@@ -126,7 +121,7 @@ func parseCleanSelection(raw string) ([]storage.StorageCategoryID, string) {
 		}
 	}
 	if len(tokens) == 0 {
-		return nil, "no categories named for --clean"
+		return nil, i18n.T("storageCli.noCategories", nil)
 	}
 	for _, token := range tokens {
 		if token == "all" {
@@ -153,7 +148,7 @@ func parseCleanSelection(raw string) ([]storage.StorageCategoryID, string) {
 			}
 		}
 		if !known {
-			return nil, fmt.Sprintf("unknown storage category: %s (expected %s)", token, strings.Join(categoryIDs, ", "))
+			return nil, i18n.T("storageCli.unknownCategory", map[string]any{"category": token, "expected": strings.Join(categoryIDs, ", ")})
 		}
 		var definition *storage.StorageCategoryDef
 		for i := range storage.StorageCategories {
@@ -163,7 +158,7 @@ func parseCleanSelection(raw string) ([]storage.StorageCategoryID, string) {
 			}
 		}
 		if definition == nil || !definition.Deletable {
-			return nil, fmt.Sprintf("storage category %q cannot be deleted here", token)
+			return nil, i18n.T("storageCli.cannotDelete", map[string]any{"category": token})
 		}
 		duplicate := false
 		for _, existing := range categories {
@@ -264,8 +259,7 @@ func StorageCommand(options StorageOptions) (StorageOutcome, error) {
 		if !interactive {
 			outcome.NeedsConfirmation = true
 			write(FormatStorageReport(report))
-			write("\nRefusing to delete " + selectionText + " without confirmation: " +
-				"stdin is not a TTY. Re-run with --yes to delete it.")
+			write(i18n.T("storageCli.refuseDelete", map[string]any{"selection": selectionText}))
 			return outcome, nil
 		}
 		write(FormatStorageReport(report))
@@ -273,13 +267,13 @@ func StorageCommand(options StorageOptions) (StorageOutcome, error) {
 		if ask == nil {
 			ask = promptLine
 		}
-		answer, err := ask("\nDelete " + selectionText + " (" + storage.FormatStorageBytes(selectedBytes) + ")? [y/N] ")
+		answer, err := ask(i18n.T("storageCli.confirmDelete", map[string]any{"selection": selectionText, "size": storage.FormatStorageBytes(selectedBytes)}))
 		if err != nil {
 			return outcome, err
 		}
 		if !yesAnswerPattern.MatchString(strings.TrimSpace(answer)) {
 			outcome.NeedsConfirmation = true
-			write("Aborted; nothing was changed.")
+			write(i18n.T("storageCli.aborted", nil))
 			return outcome, nil
 		}
 	}
@@ -307,13 +301,9 @@ func StorageCommand(options StorageOptions) (StorageOutcome, error) {
 	for _, id := range selection {
 		idParts = append(idParts, string(id))
 	}
-	write(fmt.Sprintf("Deleted %s: %s freed; now %s total.",
-		strings.Join(idParts, ", "),
-		storage.FormatStorageBytes(result.FreedBytes),
-		storage.FormatStorageBytes(after.TotalBytes),
-	))
+	write(i18n.T("storageCli.deleted", map[string]any{"categories": strings.Join(idParts, ", "), "freed": storage.FormatStorageBytes(result.FreedBytes), "total": storage.FormatStorageBytes(after.TotalBytes)}))
 	for _, deleteError := range result.Errors {
-		write("  error: " + deleteError.Path + ": " + deleteError.Message)
+		write(i18n.T("storageCli.errorLine", map[string]any{"path": deleteError.Path, "message": deleteError.Message}))
 	}
 	return outcome, nil
 }
@@ -328,15 +318,15 @@ func ScheduleAutoStorageCaps() {
 		}
 		report := result.Report
 		if len(report.Actions) > 0 {
-			message := fmt.Sprintf("Storage caps: removed %d entr(ies), freed %s.", len(report.Actions), storage.FormatStorageBytes(report.FreedBytes))
+			message := i18n.T("storageCli.capsApplied", map[string]any{"count": len(report.Actions), "size": storage.FormatStorageBytes(report.FreedBytes)})
 			if report.Degraded {
-				message += " The code index was dropped and needs reindexing."
+				message += i18n.T("storageCli.capsIndexDropped", nil)
 			}
-			message += " Raise storage.indexMaxBytes / storage.cacheMaxBytes in settings.json to keep more."
+			message += i18n.T("storageCli.capsKeepMore", nil)
 			coreutil.SessionLog.Info(message)
 		}
 		for _, warning := range report.Warnings {
-			coreutil.SessionLog.Warn("Storage caps: " + warning)
+			coreutil.SessionLog.Warn(i18n.T("storageCli.capsWarning", map[string]any{"warning": warning}))
 		}
 	}()
 }

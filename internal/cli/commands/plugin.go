@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
@@ -67,7 +68,7 @@ func PluginCommand(args []string, io PluginCommandIO) int {
 	confirm := io.Confirm
 	if confirm == nil && interactive {
 		confirm = func(disclosure string) (bool, error) {
-			answer, err := utils.Question(fmt.Sprintf("%s\nInstall this plugin? [y/N] ", disclosure))
+			answer, err := utils.Question(fmt.Sprintf("%s\n%s", disclosure, i18n.T("pluginCli.installPrompt", nil)))
 			if err != nil {
 				return false, err
 			}

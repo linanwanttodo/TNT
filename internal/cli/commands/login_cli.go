@@ -21,16 +21,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
-const loginCLIUsage = `Usage: tnt login [--server <url>] [--no-browser]
-
-Opens the TNT web page in your browser. Sign in there and confirm the device;
-this terminal keeps polling until the token arrives and then saves it locally.
-
-Options:
-  --server <url>   Server to log in to (default: $TNT_API_BASE or the public server)
-  --no-browser     Print the URL instead of opening a browser
-  -h, --help       Show this help`
-
 // loginPollInterval 是轮询令牌的基础间隔，测试可调小。
 var loginPollInterval = 5 * time.Second
 
@@ -60,13 +50,13 @@ func RunLoginCLI(args []string, stdout, stderr io.Writer) int {
 		arg := args[i]
 		switch {
 		case arg == "--help" || arg == "-h":
-			fmt.Fprintln(stdout, loginCLIUsage)
+			fmt.Fprintln(stdout, i18n.T("loginCli.usage", nil))
 			return 0
 		case arg == "--no-browser":
 			noBrowser = true
 		case arg == "--server":
 			if i+1 >= len(args) {
-				fmt.Fprintln(stderr, "error: option '--server' argument missing")
+				fmt.Fprintln(stderr, i18n.T("loginCli.optionServerMissing", nil))
 				return 1
 			}
 			server = args[i+1]
@@ -74,7 +64,7 @@ func RunLoginCLI(args []string, stdout, stderr io.Writer) int {
 		case strings.HasPrefix(arg, "--server="):
 			server = strings.TrimPrefix(arg, "--server=")
 		default:
-			fmt.Fprintf(stderr, "error: unknown option '%s'\n", arg)
+			fmt.Fprintln(stderr, i18n.T("loginCli.unknownOption", map[string]any{"option": arg}))
 			return 1
 		}
 	}
@@ -91,7 +81,7 @@ func RunLoginCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Open this link to sign in and confirm the device:\n  %s\nUser code: %s\n", code.VerificationURL, code.UserCode)
+	fmt.Fprintln(stdout, i18n.T("loginCli.openLink", map[string]any{"url": code.VerificationURL, "code": code.UserCode}))
 	if !noBrowser {
 		openBrowser(code.VerificationURL)
 	}
@@ -104,7 +94,7 @@ func RunLoginCLI(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "error: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "Signed in as %s on %s\nCredentials saved to %s\n", session.Email, base, auth.OpenCodeLoginPath(""))
+	fmt.Fprintln(stdout, i18n.T("loginCli.signedIn", map[string]any{"email": session.Email, "server": base, "path": auth.OpenCodeLoginPath("")}))
 	return 0
 }
 

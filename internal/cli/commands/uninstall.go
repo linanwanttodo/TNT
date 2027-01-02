@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/storage"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -64,8 +65,7 @@ func UninstallCommand(options UninstallCommandOptions) (UninstallOutcome, error)
 		if !interactive {
 			outcome.NeedsConfirmation = true
 			write(storage.FormatUninstallPlan(plan))
-			write("\nRefusing to uninstall without confirmation: stdin is not a TTY. " +
-				"Re-run with --yes to apply this plan.")
+			write(i18n.T("uninstall.refuseNonTTY", nil))
 			return outcome, nil
 		}
 		ask := options.Confirm
@@ -73,9 +73,9 @@ func UninstallCommand(options UninstallCommandOptions) (UninstallOutcome, error)
 			ask = promptLine
 		}
 		write(storage.FormatUninstallPlan(plan))
-		firstQuestion := "\nUninstall the TNT CLI program (keeping your data)? [y/N] "
+		firstQuestion := i18n.T("uninstall.confirmProgram", nil)
 		if purge {
-			firstQuestion = "\nUninstall TNT and delete all local data? [y/N] "
+			firstQuestion = i18n.T("uninstall.confirmPurge", nil)
 		}
 		first, err := ask(firstQuestion)
 		if err != nil {
@@ -83,21 +83,17 @@ func UninstallCommand(options UninstallCommandOptions) (UninstallOutcome, error)
 		}
 		if !yesAnswerPattern.MatchString(strings.TrimSpace(first)) {
 			outcome.NeedsConfirmation = true
-			write("Aborted; nothing was changed.")
+			write(i18n.T("uninstall.aborted", nil))
 			return outcome, nil
 		}
 		if purge {
-			second, err := ask(fmt.Sprintf(
-				"This permanently deletes %s (%d files, %d bytes), including "+
-					"settings, API keys, sessions and the index. Type 'delete' to continue: ",
-				plan.DataRoot, plan.DataFileCount, plan.DataBytes,
-			))
+			second, err := ask(i18n.T("uninstall.confirmTypeDelete", map[string]any{"root": plan.DataRoot, "files": plan.DataFileCount, "bytes": plan.DataBytes}))
 			if err != nil {
 				return outcome, err
 			}
 			if strings.ToLower(strings.TrimSpace(second)) != "delete" {
 				outcome.NeedsConfirmation = true
-				write("Aborted; nothing was changed.")
+				write(i18n.T("uninstall.aborted", nil))
 				return outcome, nil
 			}
 		}
@@ -119,22 +115,19 @@ func UninstallCommand(options UninstallCommandOptions) (UninstallOutcome, error)
 		return outcome, nil
 	}
 	if len(result.Removed) == 0 && len(result.Errors) == 0 {
-		write("Nothing to uninstall: no installed CLI program or data was found.")
+		write(i18n.T("uninstall.nothing", nil))
 	} else {
 		for _, removed := range result.Removed {
-			write("removed " + removed.Kind + ": " + removed.Path)
+			write(i18n.T("uninstall.removed", map[string]any{"kind": removed.Kind, "path": removed.Path}))
 		}
 	}
 	for _, uninstallError := range result.Errors {
-		write("error: " + uninstallError.Path + ": " + uninstallError.Message)
+		write(i18n.T("uninstall.errorLine", map[string]any{"path": uninstallError.Path, "message": uninstallError.Message}))
 	}
 	if plan.Purge {
-		write("Purged all local data under " + plan.DataRoot + ".")
+		write(i18n.T("uninstall.purged", map[string]any{"root": plan.DataRoot}))
 	} else {
-		write(fmt.Sprintf(
-			"Kept local data under %s (%d files, %d bytes). Run `tnt uninstall --purge` to delete it.",
-			plan.DataRoot, plan.DataFileCount, plan.DataBytes,
-		))
+		write(i18n.T("uninstall.kept", map[string]any{"root": plan.DataRoot, "files": plan.DataFileCount, "bytes": plan.DataBytes}))
 	}
 	return outcome, nil
 }
