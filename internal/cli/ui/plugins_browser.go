@@ -979,7 +979,7 @@ func (b *PluginsBrowser) renderInstalledRow(row ListRow, selected bool, check st
 		line := prefix + mark + " " + padRightDisplay(displayName, nameCol) + padRightDisplay(typeLabel, typeCol) + "  " + strings.Join(meta, " · ")
 		return []string{ScreenBlock(line, b.frameColumns())}
 	}
-	markColor := th.Status.Success
+	markColor := th.Accent
 	if !enabled {
 		markColor = th.Status.Idle
 	}
@@ -1007,7 +1007,7 @@ func (b *PluginsBrowser) renderDetailRow(row ListRow, selected bool, check strin
 		lines = append(lines, ScreenBlock(first, b.frameColumns()))
 	} else {
 		lines = append(lines, tuiStyle(prefix, th.Accent, false, false, false)+
-			tuiStyle(mark, th.Status.Success, false, false, false)+" "+
+			tuiStyle(mark, th.Accent, false, false, false)+" "+
 			tuiStyle(row.Name, th.Text.Primary, false, false, false))
 	}
 	if row.Detail != "" {

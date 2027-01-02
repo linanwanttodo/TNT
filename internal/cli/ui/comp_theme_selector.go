@@ -291,7 +291,7 @@ func (s *ThemeSelector) View() []string {
 		}
 		checkColor := th.Background.Composer
 		if isCurrent {
-			checkColor = th.Status.Success
+			checkColor = th.Accent
 		}
 		content = append(content,
 			tuiStyle(marker+check, checkColor, isCurrent, false, false)+

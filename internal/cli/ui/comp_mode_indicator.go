@@ -18,7 +18,7 @@ type modeBadgeSpec struct {
 var modeBadgeTable = map[permissions.PermissionMode]modeBadgeSpec{
 	permissions.PermissionModeDefault:           {label: "mode.manual", color: func(theme compTheme) string { return theme.Text.Primary }},
 	permissions.PermissionModePlan:              {label: "mode.plan", color: func(theme compTheme) string { return theme.Accent }},
-	permissions.PermissionModeAuto:              {label: "mode.auto", color: func(theme compTheme) string { return theme.Status.Success }},
+	permissions.PermissionModeAuto:              {label: "mode.auto", color: func(theme compTheme) string { return theme.Accent }},
 	permissions.PermissionModeBypassPermissions: {label: "mode.bypassPermissions", color: func(theme compTheme) string { return theme.Status.Error }},
 	// dontAsk 是 headless/serve 语义，不会进入 TUI；若调用方仍渲染它，标签保持诚实。
 	permissions.PermissionModeDontAsk: {label: "mode.dontAsk", color: func(theme compTheme) string { return theme.Text.Secondary }},

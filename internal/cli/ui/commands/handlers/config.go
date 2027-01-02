@@ -1,5 +1,5 @@
-// /config 处理器：无参数打开 TUI 配置面板，list/get/set 直接走 core 的
-// executeConfigCommand，并注入设置读写端口。
+// /config 处理器：直接打开 TUI 配置面板（不再暴露二级命令），
+// 并注入设置读写端口供面板读取与写入。
 //
 // 来源：extensions/cli/src/ui/commands/handlers/config.ts
 package handlers
@@ -48,18 +48,7 @@ func ConfigCommandPorts() settings.ConfigCommandPorts {
 	}
 }
 
-// HandleConfig 处理 /config（TS 的 ports 参数默认取 ConfigCommandPorts()）。
+// HandleConfig 处理 /config：无论输入是否带参数都直接打开配置面板。
 func HandleConfig(args []string, ports ...settings.ConfigCommandPorts) SlashCommandResult {
-	var active settings.ConfigCommandPorts
-	if len(ports) > 0 {
-		active = ports[0]
-	}
-	if active.Load == nil && active.Write == nil {
-		active = ConfigCommandPorts()
-	}
-	result := settings.ExecuteConfigCommand(args, active, i18n.GetLocale() == i18n.LocaleZhCN)
-	if result.OpenPanel {
-		return SlashCommandResult{OpenConfigSelector: true}
-	}
-	return SlashCommandResult{Output: result.Output, LocalOnly: true}
+	return SlashCommandResult{OpenConfigSelector: true}
 }

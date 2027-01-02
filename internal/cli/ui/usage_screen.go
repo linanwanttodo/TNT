@@ -38,8 +38,6 @@ var usageTabs = []UsageTab{
 	UsageTabQuota,
 }
 
-const usagePageRows = 24
-
 // usageChartRows 是柱状图高度，每格再分八级方块（▁▂▃▄▅▆▇█）。
 const usageChartRows = 5
 
@@ -616,9 +614,13 @@ func (u *UsageScreen) bodyLines() []string {
 	return nil
 }
 
+func usagePageRowsFor() int {
+	return shellBodyCapacity(CurrentTerminalSize().Rows, true, true, true)
+}
+
 func (u *UsageScreen) pageCount() int {
 	lines := u.bodyLines()
-	count := int(math.Ceil(float64(len(lines)) / float64(usagePageRows)))
+	count := int(math.Ceil(float64(len(lines)) / float64(maxInt(1, usagePageRowsFor()))))
 	if count < 1 {
 		count = 1
 	}
@@ -699,8 +701,9 @@ func (u *UsageScreen) Lines() []string {
 	if currentPage < 0 {
 		currentPage = 0
 	}
-	start := currentPage * usagePageRows
-	end := start + usagePageRows
+	pageRows := maxInt(1, usagePageRowsFor())
+	start := currentPage * pageRows
+	end := start + pageRows
 	if end > len(body) {
 		end = len(body)
 	}

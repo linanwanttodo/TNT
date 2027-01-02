@@ -49,12 +49,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	builtin("clear", "cmd.clear", withImmediate()),
 	builtin("update", "cmd.update"),
 	builtin("theme", "cmd.theme", withSurfaces("cli")),
-	builtin("config", "cmd.config", withSurfaces("cli"), withSubcommands(
-		sub("list", "config.sub.list"),
-		sub("get", "config.sub.get"),
-		sub("set", "config.sub.set"),
-		sub("unset", "config.sub.unset"),
-	)),
+	builtin("config", "cmd.config", withSurfaces("cli")),
 	builtin("info", "cmd.info"),
 	builtin("model", "cmd.model"),
 	builtin("brief", "cmd.brief"),

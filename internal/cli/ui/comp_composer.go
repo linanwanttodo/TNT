@@ -253,7 +253,7 @@ func (c *Composer) Render() string {
 	lines = append(lines, strings.Repeat(" ", pad)+compStyle(hint, theme.Accent, "", false, false, false, false, false))
 
 	if c.Props.StatusMessage != "" {
-		lines = append(lines, " "+compStyle(c.Props.StatusMessage, "green", "", false, false, false, false, false)+" ")
+		lines = append(lines, " "+compStyle(c.Props.StatusMessage, theme.Accent, "", false, false, false, false, false)+" ")
 	}
 	if screen := c.renderScreen(); screen != "" {
 		lines = append(lines, strings.Split(screen, "\n")...)

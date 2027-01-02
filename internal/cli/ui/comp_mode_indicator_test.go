@@ -47,7 +47,7 @@ func TestModeIndicator(t *testing.T) {
 			cases := map[permissions.PermissionMode]string{
 				permissions.PermissionModeDefault:           DarkTheme.Text.Primary,
 				permissions.PermissionModePlan:              DarkTheme.Accent,
-				permissions.PermissionModeAuto:              DarkTheme.Status.Success,
+				permissions.PermissionModeAuto:              DarkTheme.Accent,
 				permissions.PermissionModeBypassPermissions: DarkTheme.Status.Error,
 			}
 			for mode, want := range cases {

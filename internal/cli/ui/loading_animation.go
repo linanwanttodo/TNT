@@ -74,7 +74,7 @@ func NewLoadingAnimationModel(opts LoadingAnimationOptions) *LoadingAnimationMod
 	}
 	color := opts.Color
 	if color == "" {
-		color = "green"
+		color = tuiBaseTheme().Accent
 	}
 	reduced := PrefersReducedMotion(nil)
 	if opts.ReducedMotion != nil {

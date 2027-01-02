@@ -4,14 +4,13 @@
 package handlers
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 )
 
-func TestHandleConfigOpensPanelAndListsText(t *testing.T) {
+func TestHandleConfigAlwaysOpensPanel(t *testing.T) {
 	ports := settings.ConfigCommandPorts{
 		Load: func() settings.ConfigCommandLoadResult {
 			return settings.ConfigCommandLoadResult{
@@ -21,16 +20,11 @@ func TestHandleConfigOpensPanelAndListsText(t *testing.T) {
 		},
 		Write: func(key string, value any, layer settings.SettingsWriteLayerName) error { return nil },
 	}
-	panel := HandleConfig(nil, ports)
-	if !panel.OpenConfigSelector {
+	if panel := HandleConfig(nil, ports); !panel.OpenConfigSelector {
 		t.Fatalf("expected openConfigSelector")
 	}
-	listed := HandleConfig([]string{"list"}, ports)
-	if !listed.LocalOnly {
-		t.Fatalf("expected localOnly")
-	}
-	if !strings.Contains(listed.Output, "language = en") {
-		t.Fatalf("unexpected output: %q", listed.Output)
+	if panel := HandleConfig([]string{"list"}, ports); !panel.OpenConfigSelector {
+		t.Fatalf("expected bare /config to open the panel even with arguments")
 	}
 }
 

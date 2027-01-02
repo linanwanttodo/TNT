@@ -491,13 +491,13 @@ func (m *ModelSelectorModel) render() string {
 				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Accent, true, false, false) +
 					tuiStyle(providerText, th.Accent, false, false, false)
 				if isCurrent {
-					line += " " + tuiStyle(modelCurrentLabel, th.Status.Success, false, false, false)
+					line += " " + tuiStyle(modelCurrentLabel, th.Accent, false, false, false)
 				}
 			} else {
 				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Text.Primary, false, false, false) +
 					tuiStyle(providerText, th.Text.Secondary, false, false, false)
 				if isCurrent {
-					line += " " + tuiStyle(modelCurrentLabel, th.Status.Success, false, false, false)
+					line += " " + tuiStyle(modelCurrentLabel, th.Accent, false, false, false)
 				}
 			}
 		}

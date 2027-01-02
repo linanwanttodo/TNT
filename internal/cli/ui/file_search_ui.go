@@ -114,7 +114,7 @@ func (m *FileSearchUIModel) render() string {
 	lines := make([]string, 0, len(m.files)+2)
 	for index, file := range m.files {
 		isSelected := index == m.opts.SelectedIndex
-		name := uiStyle("@", "green", "", false, false, false, false, !isSelected) +
+		name := uiStyle("@", tuiBaseTheme().Accent, "", false, false, false, false, !isSelected) +
 			uiHighlightedName(file.DisplayName, file.Positions)
 		line := "  " + name
 		if isSelected {

@@ -8,11 +8,19 @@ import (
 )
 
 func TestScreenFrameRendersBodyAndFooter(t *testing.T) {
-	size := TerminalSizeOrDefault(80, 24)
-	frame := strings.Join(RenderScreenFrame([]string{"80x24"}, []string{"footer"}, size.Columns), "\n")
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "24")
+	frame := RenderScreenFrame([]string{"80x24"}, []string{"footer"}, 80)
+	joined := strings.Join(frame, "\n")
 	for _, want := range []string{"x", "footer", "╭", "╰"} {
-		if !strings.Contains(frame, want) {
-			t.Fatalf("frame missing %q:\n%s", want, frame)
+		if !strings.Contains(joined, want) {
+			t.Fatalf("frame missing %q:\n%s", want, joined)
 		}
+	}
+	if len(frame) != 24 {
+		t.Fatalf("frame lines = %d, want 24", len(frame))
+	}
+	if !strings.HasPrefix(strings.TrimSpace(frame[len(frame)-1]), "╰") {
+		t.Fatalf("frame bottom not on last row:\n%s", joined)
 	}
 }

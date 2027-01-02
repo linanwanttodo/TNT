@@ -204,15 +204,18 @@ type reportNavModel struct {
 	onCancel func()
 }
 
-const reportPageRows = 20
+func reportPageRows() int {
+	return shellBodyCapacity(CurrentTerminalSize().Rows, true, false, true)
+}
 
 func (m *reportNavModel) Render() string {
 	columns := m.columns
 	if columns <= 0 {
 		columns = CurrentTerminalSize().Columns
 	}
+	pageRows := reportPageRows()
 	total := len(m.lines)
-	pages := (total + reportPageRows - 1) / reportPageRows
+	pages := (total + pageRows - 1) / pageRows
 	if pages < 1 {
 		pages = 1
 	}
@@ -222,14 +225,14 @@ func (m *reportNavModel) Render() string {
 	if m.offset < 0 {
 		m.offset = 0
 	}
-	end := minInt(total, m.offset+reportPageRows)
+	end := minInt(total, m.offset+pageRows)
 	body := []string{}
 	for _, line := range m.lines[m.offset:end] {
 		body = append(body, ScreenDim(line))
 	}
 	footer := corei18n.T("ui.reportFooter", nil)
 	if pages > 1 {
-		page := m.offset/reportPageRows + 1
+		page := m.offset/pageRows + 1
 		footer = corei18n.T("ui.reportFooterPaged", map[string]any{"page": page, "pages": pages})
 	}
 	return strings.Join(RenderScreenShell(ScreenShellProps{
@@ -247,12 +250,12 @@ func (m *reportNavModel) HandleKey(input string, key lo18Key) {
 			m.onCancel()
 		}
 	case key.DownArrow || input == "j" || key.PageDown:
-		if m.offset+reportPageRows < len(m.lines) {
-			m.offset += reportPageRows
+		if pageRows := reportPageRows(); m.offset+pageRows < len(m.lines) {
+			m.offset += pageRows
 		}
 	case key.UpArrow || input == "k" || key.PageUp:
-		if m.offset > 0 {
-			m.offset = maxInt(0, m.offset-reportPageRows)
+		if pageRows := reportPageRows(); m.offset > 0 {
+			m.offset = maxInt(0, m.offset-pageRows)
 		}
 	}
 }

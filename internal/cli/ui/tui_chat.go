@@ -965,7 +965,7 @@ func (c *TUIChat) statusLines() []string {
 			}
 		}
 		if c.StatusMessage != "" {
-			lines = append(lines, tuiStyle("  "+c.StatusMessage, th.Status.Success, false, false, false))
+			lines = append(lines, tuiStyle("  "+c.StatusMessage, th.Accent, false, false, false))
 		}
 	}
 	return lines
@@ -1035,7 +1035,7 @@ func (c *TUIChat) composerLines() []string {
 				"current": index + 1,
 				"total":   total,
 			})
-			lines = append(lines, tuiStyle("── "+header+" ──", th.Text.Secondary, false, false, false))
+			lines = append(lines, tuiStyle(header, th.Accent, false, false, false))
 		}
 	}
 	inputLines := c.inputLines()
@@ -1281,6 +1281,19 @@ func (c *TUIChat) setInput(text string) {
 	c.syncSkillSearchState()
 }
 
+// setHistoryInput 回填历史条目：不触发补全层，避免历史文本把输入框锁进建议状态。
+func (c *TUIChat) setHistoryInput(text string) {
+	c.inputBuffer().SetText(text)
+	c.inputBuffer().SetCursor(len([]rune(text)))
+	c.InputBuffer = text
+	c.SlashSelected = 0
+	c.composerSelection = nil
+	c.showFileSearch = false
+	c.fileSearchFilter = ""
+	c.showSkillSearch = false
+	c.skillSearchFilter = ""
+}
+
 func (c *TUIChat) inputHistory() *coreutils.InputHistory {
 	if c.history == nil {
 		c.history = coreutils.NewInputHistory()
@@ -1336,8 +1349,13 @@ func (c *TUIChat) syncSkillSearchState() {
 		c.showSkillSearch = false
 		return
 	}
-	c.showSkillSearch = true
 	c.skillSearchFilter = token[len(cliutils.SkillContextPrefix):]
+	if len(SkillSuggestionItems(c.skillSources(), c.skillSearchFilter)) == 0 {
+		// 对不上任何已存在技能时当普通文本，不弹空列表。
+		c.showSkillSearch = false
+		return
+	}
+	c.showSkillSearch = true
 	c.selectedSkillIndex = 0
 }
 
@@ -1431,7 +1449,7 @@ func (c *TUIChat) skillSuggestionLines() []string {
 	items := c.skillSuggestions()
 	th := tuiTheme()
 	if len(items) == 0 {
-		return []string{tuiStyle(i18n.T("skills.none", nil), th.Text.Secondary, false, false, false)}
+		return nil
 	}
 	selected := clampInt(c.selectedSkillIndex, 0, len(items)-1)
 	start := maxInt(0, minInt(selected-maxVisibleSuggestions/2, len(items)-maxVisibleSuggestions))
@@ -1480,6 +1498,9 @@ func (c *TUIChat) handleSkillSuggestionKey(key lo18Key) bool {
 		return false
 	}
 	items := c.skillSuggestions()
+	if len(items) == 0 {
+		return false
+	}
 	switch {
 	case key.UpArrow:
 		if len(items) > 0 {
@@ -1589,7 +1610,7 @@ func slashCommandsFromUIItems(items []SlashCommandUIItem) []SlashCommand {
 
 // slashPaletteState 解析当前输入所在层级与过滤后的候选（支持子命令树）。
 func (c *TUIChat) slashPaletteState() (slashParse, []SlashCommand) {
-	if !startsWithSlashCommand(c.InputBuffer) {
+	if c.historyNavActive || !startsWithSlashCommand(c.InputBuffer) {
 		return slashParse{}, nil
 	}
 	tree := slashCommandsFromUIItems(c.SlashCommands)
@@ -1639,6 +1660,9 @@ func (c *TUIChat) slashPaletteMatches() []SlashCommand {
 
 // slashPaletteLines 返回输入框以 / 开头时的命令候选与导航提示，最多显示 5 条并跟随选中项滚动。
 func (c *TUIChat) slashPaletteLines() []string {
+	if c.historyNavActive {
+		return nil
+	}
 	parsed, filtered := c.slashPaletteState()
 	if len(filtered) == 0 {
 		if strings.HasPrefix(c.InputBuffer, "/") {
@@ -1807,10 +1831,10 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		c.handleEscape()
 		return
 	}
-	if c.handleSkillSuggestionKey(key) {
+	if !c.historyNavActive && c.handleSkillSuggestionKey(key) {
 		return
 	}
-	if c.handleFileSuggestionKey(key) {
+	if !c.historyNavActive && c.handleFileSuggestionKey(key) {
 		return
 	}
 	if c.Voice != nil && !c.IsRemoteMode && key.Ctrl && input == "q" {
@@ -1950,7 +1974,7 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 			if entry := c.inputHistory().NavigateUp(c.InputBuffer); entry != nil {
 				c.historyNavActive = true
 				c.HistoryIndex, _, _ = c.inputHistory().NavigationPosition()
-				c.setInput(*entry)
+				c.setHistoryInput(*entry)
 			}
 		}
 		return
@@ -1968,9 +1992,9 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		}
 		if !multiline || c.historyNavActive {
 			if entry := c.inputHistory().NavigateDown(); entry != nil {
-				c.setInput(*entry)
+				c.setHistoryInput(*entry)
 			} else {
-				c.setInput("")
+				c.setHistoryInput("")
 			}
 			if _, _, active := c.inputHistory().NavigationPosition(); active {
 				c.HistoryIndex, _, _ = c.inputHistory().NavigationPosition()
@@ -2031,6 +2055,12 @@ func (c *TUIChat) handleEscape() {
 	if c.EditSelectorOpen {
 		c.EditSelectorOpen = false
 		c.lastEscape = time.Time{}
+		return
+	}
+	if c.historyNavActive {
+		c.historyNavActive = false
+		c.HistoryIndex = 0
+		c.inputHistory().ResetNavigation()
 		return
 	}
 	if c.showSkillSearch {

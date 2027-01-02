@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+	"golang.org/x/term"
 )
 
 const (
@@ -35,8 +36,14 @@ func TerminalSizeOrDefault(columns, rows int) TerminalSize {
 	return TerminalSize{Columns: columns, Rows: rows}
 }
 
-// CurrentTerminalSize 返回当前终端尺寸；Go 侧读取 COLUMNS/LINES，缺省 80x24。
+// CurrentTerminalSize 返回当前终端尺寸：优先向 TTY 查询真实大小，
+// 不是 TTY（测试/重定向）时回退 COLUMNS/LINES，缺省 80x24。
 func CurrentTerminalSize() TerminalSize {
+	for _, fd := range []int{int(os.Stdout.Fd()), int(os.Stdin.Fd())} {
+		if columns, rows, err := term.GetSize(fd); err == nil && columns > 0 && rows > 0 {
+			return TerminalSize{Columns: columns, Rows: rows}
+		}
+	}
 	columns, _ := strconv.Atoi(os.Getenv("COLUMNS"))
 	rows, _ := strconv.Atoi(os.Getenv("LINES"))
 	return TerminalSizeOrDefault(columns, rows)
@@ -74,24 +81,41 @@ func renderScreenFrameRows(children []string, footer []string, columns int) ([]s
 	meta := make([]int, 0, len(children)+len(footer)+3)
 	lines = append(lines, lead+tuiStyle("╭"+border+"╮", accent, false, false, false))
 	meta = append(meta, -1)
+	body := make([]string, 0, len(children))
+	bodyMeta := make([]int, 0, len(children))
 	for index, child := range children {
 		parts := []string{child}
 		if inner > 0 && ansi.StringWidth(child) > inner {
 			parts = strings.Split(ansi.Wrap(child, inner, ""), "\n")
 		}
 		for _, part := range parts {
-			lines = append(lines, lead+side+" "+padRightDisplay(part, inner)+" "+side)
-			meta = append(meta, index)
+			body = append(body, lead+side+" "+padRightDisplay(part, inner)+" "+side)
+			bodyMeta = append(bodyMeta, index)
 		}
 	}
+	footerLines := make([]string, 0, len(footer)+1)
 	if len(footer) > 0 {
-		lines = append(lines, lead+side+" "+strings.Repeat(" ", inner)+" "+side)
-		meta = append(meta, -1)
+		footerLines = append(footerLines, lead+side+" "+strings.Repeat(" ", inner)+" "+side)
 		for _, line := range footer {
-			lines = append(lines, lead+side+" "+padRightDisplay(line, inner)+" "+side)
+			footerLines = append(footerLines, lead+side+" "+padRightDisplay(line, inner)+" "+side)
+		}
+	}
+	rows := CurrentTerminalSize().Rows
+	bodyBudget := rows - 1 - len(footerLines) - 1
+	if rows > 0 && bodyBudget >= 0 && len(body) > bodyBudget {
+		body = body[:bodyBudget]
+		bodyMeta = bodyMeta[:bodyBudget]
+	}
+	lines = append(lines, body...)
+	meta = append(meta, bodyMeta...)
+	if rows > 0 {
+		for len(lines)+len(footerLines) < rows-1 {
+			lines = append(lines, lead+side+" "+strings.Repeat(" ", inner)+" "+side)
 			meta = append(meta, -1)
 		}
 	}
+	lines = append(lines, footerLines...)
+	meta = append(meta, make([]int, len(footerLines))...)
 	lines = append(lines, lead+tuiStyle("╰"+border+"╯", accent, false, false, false))
 	meta = append(meta, -1)
 	return lines, meta

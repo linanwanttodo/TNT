@@ -37,6 +37,7 @@ func usageTestSummary() coreusage.UsageSummary {
 }
 
 func TestUsageScreenOverviewChartAndModelTable(t *testing.T) {
+	t.Setenv("LINES", "40")
 	previous := i18n.GetLocale()
 	i18n.SetLocale(i18n.LocaleEn)
 	t.Cleanup(func() { i18n.SetLocale(previous) })
