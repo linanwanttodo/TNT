@@ -23,8 +23,8 @@ TNT sends only what a task needs. The first two levels are the same mode and the
 
 | Level | Prompt | Tools attached | How it is used |
 |---|---|---|---|
-| 1. Core (default) | compact | Read, Write, Edit, Bash, Search, Glob, Todo, ToolSearch | Every request starts here. Withheld tools stay hidden until loaded. |
-| 2. Engineering tools | compact (no mode switch) | Core plus planning (EnterPlanMode, ExitPlanMode, UpdatePlan), subagents (Subagent, TaskCreate/TaskList/TaskUpdate/TaskOutput/TaskStop, SendMessage), background jobs (CheckBackgroundJob), codebase search, diff, checklist, web search, fetch, skills and similar | For complex tasks and big projects. Requests that are clearly large (refactor, migration, multi-file, rewrite, long description) upgrade automatically. Otherwise the model asks the user whether to load the engineering tools with ToolSearch. |
+| 1. Core (default) | compact | Read, Write, Edit, Bash, ToolSearch | Every request starts here. Withheld tools stay hidden until loaded. |
+| 2. Engineering tools | compact (no mode switch) | Core plus Search, Glob, Todo, planning (EnterPlanMode, ExitPlanMode, UpdatePlan), subagents (Subagent, TaskCreate/TaskList/TaskUpdate/TaskOutput/TaskStop, SendMessage), background jobs (CheckBackgroundJob), codebase search, diff, checklist, web search, fetch, skills and similar | For complex tasks and big projects. Requests that are clearly large (refactor, migration, multi-file, rewrite, long description) upgrade automatically. Otherwise the model asks the user whether to load the engineering tools with ToolSearch. |
 | 3. Full mode | full | All built-in tools (including GUI, LSP, notebook, computer) | Explicit opt-in for whole-repo work. Footer shows a red `Full-` prefix on the mode label. |
 
 `ToolSearch` is always attached: call it with a capability or `select:Name1,Name2` to get a withheld tool's schema, then call that tool by name. The engineering level is not a separate mode; it only means the engineering tools are attached or loaded on demand.
@@ -34,7 +34,7 @@ TNT sends only what a task needs. The first two levels are the same mode and the
 - `/full` toggles Full mode for this session; `/full on` and `/full off` set it explicitly.
 - `tnt --full` starts a session with Full mode on.
 - To make new sessions default to Full mode, set `"fullMode": true` in `~/.tnt/settings.json` or run `/config set fullMode true` (`/config unset fullMode` turns it off).
-- The switch takes effect from the next request: the system prompt and tool list are replaced, the conversation history is kept, and the prompt cache misses once. `/status` shows `Tools: full (all tools)` or `Tools: core (8 + ToolSearch)`.
+- The switch takes effect from the next request: the system prompt and tool list are replaced, the conversation history is kept, and the prompt cache misses once. `/status` shows `Tools: full (all tools)` or `Tools: core (5 + ToolSearch)`.
 - Suggest Full mode when the work is a whole-repo refactor, an architecture migration, or a long multi-step job that needs planning, subagents and verification. Tell the user how to switch and that it costs more tokens per step.
 
 ## Slash commands

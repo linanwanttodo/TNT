@@ -16,11 +16,10 @@ import (
 // ToolSearchName 是工具搜索目录工具的名字。
 const ToolSearchName = "ToolSearch"
 
-// coreBuiltinTools 是每个请求默认内联的最小工具集：读写、编辑、命令、搜索与待办。
-// 其余内置工具（计划、子代理、网络、图形界面等）由 ToolSearch 目录按需给出 schema。
+// coreBuiltinTools 是每个请求默认内联的最小工具集：读写、编辑、命令与按需检索。
+// 其余内置工具（搜索、待办、计划、子代理、网络、图形界面等）由 ToolSearch 目录按需给出 schema。
 var coreBuiltinTools = map[string]struct{}{
-	"Read": {}, "Write": {}, "Edit": {}, "Bash": {}, "Search": {},
-	"Glob": {}, "Todo": {}, ToolSearchName: {},
+	"Read": {}, "Write": {}, "Edit": {}, "Bash": {}, ToolSearchName: {},
 }
 
 // CoreBuiltinTools 暴露默认内联的核心工具集合（只读检查用）。
@@ -29,6 +28,7 @@ var CoreBuiltinTools = coreBuiltinTools
 // largeTaskBuiltinTools 是跨文件/重构/长流程任务额外内联的工程工具：
 // 计划、子代理、任务、后台检查、验证与代码库检索。
 var largeTaskBuiltinTools = map[string]struct{}{
+	"Search": {}, "Glob": {}, "Todo": {},
 	"EnterPlanMode": {}, "ExitPlanMode": {}, "UpdatePlan": {},
 	"Subagent": {}, "ListSubagents": {}, "SendMessage": {},
 	"TaskCreate": {}, "TaskGet": {}, "TaskList": {}, "TaskUpdate": {}, "TaskOutput": {}, "TaskStop": {},

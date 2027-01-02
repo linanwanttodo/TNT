@@ -163,8 +163,8 @@ func builtinTool(name, description string, padding int) tools.Tool {
 }
 
 func TestDeferredBuiltins(t *testing.T) {
-	situational := []string{"WebSearch", "Browser", "Computer", "NotebookEdit"}
-	core := []string{"Read", "Edit", "Bash", "Search"}
+	situational := []string{"WebSearch", "Browser", "Computer", "NotebookEdit", "Search", "Glob", "Todo"}
+	core := []string{"Read", "Edit", "Bash"}
 
 	t.Run("withholds the situational set behind the catalog", func(t *testing.T) {
 		items := []tools.Tool{}
@@ -243,6 +243,19 @@ func TestDeferredBuiltins(t *testing.T) {
 		}
 		if selection.IsDeferredTool(builtinTool("Read", "", 0)) {
 			t.Error("Read must not be deferred")
+		}
+	})
+
+	t.Run("attaches search, glob and todo at the engineering level", func(t *testing.T) {
+		items := []tools.Tool{}
+		for _, name := range []string{"Read", "Edit", "Bash", "Search", "Glob", "Todo"} {
+			items = append(items, builtinTool(name, "", 0))
+		}
+		items = append(items, selection.ToolSearchTool)
+		selected := toolNames(selection.SelectRequestTools(items, selection.DeferralOptions{LargeTask: true}))
+		want := []string{"Bash", "Edit", "Glob", "Read", "Search", "Todo"}
+		if !reflect.DeepEqual(selected, want) {
+			t.Fatalf("got %v, want %v", selected, want)
 		}
 	})
 

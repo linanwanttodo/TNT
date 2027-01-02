@@ -272,7 +272,7 @@ func MatchDeferredTools(items []tools.Tool, query string, limit int) []tools.Too
 var ToolSearchTool = tools.Tool{
 	Name:        ToolSearchName,
 	DisplayName: "Tool Search",
-	Description: `Find tools this request withheld and get their parameter schema. Only core tools are attached; plans, subagents, web, GUI, notebook, LSP and MCP tools live here.
+	Description: `Find tools this request withheld and get their parameter schema. Only core tools are attached (Read, Write, Edit, Bash, ToolSearch); search, todo, plans, subagents, web, GUI, notebook, LSP and MCP tools live here.
 Call this before using a tool that is not attached, and before concluding a capability is missing. Then call the returned name directly.
 Query with the capability you need, such as "search the web", "plan a refactor" or "delegate a task". Prefix with select: and comma-separate exact names to load those. An empty query lists the deferred tools by name. Results rank a name match above a description match.`,
 	Parameters: tools.ToolParametersSchema{
