@@ -13,8 +13,6 @@ import (
 	"sync"
 	"unicode/utf8"
 
-	"github.com/mattn/go-runewidth"
-
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
@@ -111,14 +109,18 @@ func mdFindTableBlocks(text string) []mdTableBlock {
 	return tables
 }
 
+func mdDisplayWidth(value string) int {
+	return uiutils.GetCachedStringWidth(value)
+}
+
 func mdTruncate(value string, width int) string {
-	if runewidth.StringWidth(value) <= width {
+	if mdDisplayWidth(value) <= width {
 		return value
 	}
 	var out strings.Builder
 	used := 0
 	for _, r := range value {
-		rw := runewidth.RuneWidth(r)
+		rw := mdDisplayWidth(string(r))
 		if used+rw > width-1 {
 			break
 		}
@@ -130,11 +132,36 @@ func mdTruncate(value string, width int) string {
 
 func mdPad(value string, width int) string {
 	truncated := mdTruncate(value, width)
-	padding := width - runewidth.StringWidth(truncated)
+	padding := width - mdDisplayWidth(truncated)
 	if padding < 0 {
 		padding = 0
 	}
 	return truncated + strings.Repeat(" ", padding)
+}
+
+// mdWrapCell 把单元格按显示宽度折成多行，CJK 占两列。
+func mdWrapCell(value string, width int) []string {
+	if width <= 0 {
+		return []string{""}
+	}
+	lines := make([]string, 0, 1)
+	var line strings.Builder
+	used := 0
+	for _, r := range value {
+		rw := mdDisplayWidth(string(r))
+		if rw > width {
+			continue
+		}
+		if used+rw > width && used > 0 {
+			lines = append(lines, line.String())
+			line.Reset()
+			used = 0
+		}
+		line.WriteRune(r)
+		used += rw
+	}
+	lines = append(lines, line.String())
+	return lines
 }
 
 func mdTerminalWidth() int {
@@ -164,30 +191,46 @@ func mdRenderTable(block mdTableBlock, theme uiThemeTokens) string {
 		}
 		return ""
 	}
-	overhead := 2*columns + columns + 1
+	// 边框与单元格内边距占用的列宽：每列两侧各一格外加分隔线。
 	available := mdTerminalWidth() - 4
 	if available < 12 {
 		available = 12
 	}
-	budget := (available - overhead) / columns
-	if budget < 2 {
-		budget = 2
+	maxContent := available - (3*columns + 1)
+	if maxContent < 2*columns {
+		maxContent = 2 * columns
 	}
 	widths := make([]int, columns)
 	for index := 0; index < columns; index++ {
-		widest := runewidth.StringWidth(cell(block.header, index))
+		widest := mdDisplayWidth(cell(block.header, index))
 		for _, row := range block.rows {
-			if w := runewidth.StringWidth(cell(row, index)); w > widest {
+			if w := mdDisplayWidth(cell(row, index)); w > widest {
 				widest = w
 			}
 		}
 		if widest < 2 {
 			widest = 2
 		}
-		if widest > budget {
-			widest = budget
-		}
 		widths[index] = widest
+	}
+	for total := 0; ; {
+		total = 0
+		for _, width := range widths {
+			total += width
+		}
+		if total <= maxContent {
+			break
+		}
+		widest := -1
+		for index, width := range widths {
+			if width > 2 && (widest < 0 || width > widths[widest]) {
+				widest = index
+			}
+		}
+		if widest < 0 {
+			break
+		}
+		widths[widest]--
 	}
 	rule := func(left, mid, right string) string {
 		parts := make([]string, 0, columns)
@@ -196,19 +239,35 @@ func mdRenderTable(block mdTableBlock, theme uiThemeTokens) string {
 		}
 		return left + strings.Join(parts, mid) + right
 	}
-	line := func(row []string) string {
-		cells := make([]string, 0, columns)
+	renderRow := func(row []string) []string {
+		wrapped := make([][]string, columns)
+		height := 1
 		for index := 0; index < columns; index++ {
-			cells = append(cells, " "+mdPad(cell(row, index), widths[index])+" ")
+			wrapped[index] = mdWrapCell(cell(row, index), widths[index])
+			if len(wrapped[index]) > height {
+				height = len(wrapped[index])
+			}
 		}
-		return "│" + strings.Join(cells, "│") + "│"
+		out := make([]string, 0, height)
+		for lineIndex := 0; lineIndex < height; lineIndex++ {
+			cells := make([]string, 0, columns)
+			for index := 0; index < columns; index++ {
+				text := ""
+				if lineIndex < len(wrapped[index]) {
+					text = wrapped[index][lineIndex]
+				}
+				cells = append(cells, " "+text+strings.Repeat(" ", widths[index]-mdDisplayWidth(text))+" ")
+			}
+			out = append(out, "│"+strings.Join(cells, "│")+"│")
+		}
+		return out
 	}
 	lines := make([]string, 0, len(block.rows)+4)
 	lines = append(lines, rule("┌", "┬", "┐"))
-	lines = append(lines, line(block.header))
+	lines = append(lines, renderRow(block.header)...)
 	lines = append(lines, rule("├", "┼", "┤"))
 	for _, row := range block.rows {
-		lines = append(lines, line(row))
+		lines = append(lines, renderRow(row)...)
 	}
 	lines = append(lines, rule("└", "┴", "┘"))
 	_ = theme

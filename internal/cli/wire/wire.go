@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/commands"
 	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
@@ -491,6 +492,12 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 			}
 			chat.ChatHistory = controller.ChatHistory
 			chat.IsWaitingForResponse = controller.IsWaitingForResponse
+			if controller.ResponseStartTime != nil {
+				chat.ResponseStartTime = time.UnixMilli(*controller.ResponseStartTime)
+			} else {
+				chat.ResponseStartTime = time.Time{}
+			}
+			chat.UpdateTurnStats()
 			chat.IsCompacting = controller.IsCompacting
 			sessionUsage := session.GetSessionUsage()
 			chat.TotalCost = sessionUsage.TotalCost

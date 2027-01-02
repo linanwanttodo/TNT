@@ -76,17 +76,27 @@ type TUIChat struct {
 	StreamingReasoning   string
 	IsWaitingForResponse bool
 	ResponseStartTime    time.Time
-	IsCompacting         bool
-	CompactionStartTime  time.Time
-	IsBashToolRunning    bool
-	WasInterrupted       bool
-	InputMode            bool
-	ShowIntroMessage     bool
-	StatusMessage        string
-	DiffContent          string
-	NavScreen            string
-	IsRemoteMode         bool
-	RemoteStatus         string
+	// 本轮实时统计与结束后的汇总行（仅用于界面显示，不进入聊天历史）。
+	StreamInputTokens   int
+	StreamOutputTokens  int
+	StreamTokenRate     float64
+	TurnSummary         string
+	turnStatsActive     bool
+	turnStatsStart      time.Time
+	turnStatsBaseIn     int
+	turnStatsBaseOut    int
+	turnStatsHistory    int
+	IsCompacting        bool
+	CompactionStartTime time.Time
+	IsBashToolRunning   bool
+	WasInterrupted      bool
+	InputMode           bool
+	ShowIntroMessage    bool
+	StatusMessage       string
+	DiffContent         string
+	NavScreen           string
+	IsRemoteMode        bool
+	RemoteStatus        string
 
 	InputBuffer      string
 	Mode             string
@@ -591,6 +601,7 @@ func (c *TUIChat) transcriptHash() uint64 {
 	}
 	writeStr(c.StreamingText)
 	writeStr(c.StreamingReasoning)
+	writeStr(c.TurnSummary)
 	writeBool(c.EditSelectorOpen)
 	writeBool(IsReasoningExpanded())
 	writeBool(IsToolOutputExpanded())
@@ -725,6 +736,11 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		if lines := streamProps.RenderLines(); len(lines) > 0 {
 			items = append(items, virtualItemFor("streaming", lines))
 		}
+	}
+	if c.TurnSummary != "" {
+		items = append(items, virtualItemFor("turn-summary", []tuiTranscriptLine{{
+			text: tuiStyle(c.TurnSummary, th.Text.Secondary, false, false, false),
+		}}))
 	}
 	if c.EditSelectorOpen {
 		items = append(items, virtualItemFor("edit-selector", []tuiTranscriptLine{{
@@ -955,6 +971,8 @@ func (c *TUIChat) statusLines() []string {
 			StartTime:    start,
 			Columns:      c.Props.Columns,
 			LoadingColor: "gray",
+			TokenSummary: FormatTokenArrows(c.StreamInputTokens, c.StreamOutputTokens),
+			TokenRate:    c.StreamTokenRate,
 		}, nowMs)
 		if status != "" {
 			lines = append(lines, status)

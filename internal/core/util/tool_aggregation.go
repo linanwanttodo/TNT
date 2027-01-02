@@ -165,7 +165,7 @@ func AggregateToolCalls(states []AggregatableToolCall) ToolAggregate {
 	return aggregate
 }
 
-// FormatThinkingDuration 格式化思考时长：`45s`、`3m 36s`、`1h 2m`；10 秒内保留一位小数。
+// FormatThinkingDuration 格式化思考时长：`0.4s`、`45s`、`3m 36s`、`1h 2m`；1 秒内保留一位小数。
 func FormatThinkingDuration(ms int64, locale string) string {
 	if ms < 0 {
 		ms = 0
@@ -173,8 +173,8 @@ func FormatThinkingDuration(ms int64, locale string) string {
 	seconds := float64(ms) / 1000
 	if seconds < 60 {
 		var value string
-		if seconds < 10 {
-			value = strings.TrimSuffix(fmt.Sprintf("%.1f", seconds), ".0")
+		if ms < 1000 {
+			value = fmt.Sprintf("%.1f", seconds)
 		} else {
 			value = strconv.FormatInt(int64(math.Round(seconds)), 10)
 		}

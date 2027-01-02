@@ -25,6 +25,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf16"
+
+	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
 // MaxExpressionLength 之外的长表达式原样返回；一段话不是公式。
@@ -456,6 +458,9 @@ func (p *latexParser) parseCommand() (string, error) {
 	if _, ok := NamedOperators[command]; ok {
 		return p.parseNamedOperator(command)
 	}
+	if command == "begin" {
+		return p.parseEnvironment()
+	}
 	if structure, ok, err := p.parseStructureCommand(command); err != nil {
 		return "", err
 	} else if ok {
@@ -496,6 +501,18 @@ func has(set map[string]struct{}, key string) bool {
 // parseLiteralCommand 处理打印固定字符串且不再消费参数的命令。
 func (p *latexParser) parseLiteralCommand(command string) (string, bool) {
 	if command == "\\" {
+		// `\\*` 与 `\\[4pt]` 的行距参数一并吃掉。
+		if p.position < len(p.source) && p.source[p.position] == '*' {
+			p.position++
+		}
+		if p.position < len(p.source) && p.source[p.position] == '[' {
+			for position := p.position + 1; position < len(p.source); position++ {
+				if p.source[position] == ']' {
+					p.position = position + 1
+					break
+				}
+			}
+		}
 		return "\n", true
 	}
 	if has(SpacingCommands, command) {
@@ -719,6 +736,200 @@ func (p *latexParser) parseNamedOperator(name string) (string, error) {
 		body += formatScript(strings.ReplaceAll(upper, " ", ""), "sup")
 	}
 	return namedOperatorStart + body + namedOperatorEnd, nil
+}
+
+// parseEnvironment 读取 `\\begin{name} ... \\end{name}` 并逐行渲染（aligned、cases、矩阵等）。
+func (p *latexParser) parseEnvironment() (string, error) {
+	name, err := p.parseEnvironmentName()
+	if err != nil {
+		return "", err
+	}
+	closing := []rune("\\end{" + name + "}")
+	end := -1
+	for i := p.position; i+len(closing) <= len(p.source); i++ {
+		matched := true
+		for j := range closing {
+			if p.source[i+j] != closing[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			end = i
+			break
+		}
+	}
+	if end < 0 {
+		return "", errUnsupportedExpression
+	}
+	body := string(p.source[p.position:end])
+	p.position = end + len(closing)
+	return renderLatexEnvironment(name, body)
+}
+
+func (p *latexParser) parseEnvironmentName() (string, error) {
+	p.skipSpaces()
+	if p.position >= len(p.source) || p.source[p.position] != '{' {
+		return "", errUnsupportedExpression
+	}
+	start := p.position + 1
+	for position := start; position < len(p.source); position++ {
+		if p.source[position] == '}' {
+			p.position = position + 1
+			return string(p.source[start:position]), nil
+		}
+	}
+	return "", errUnsupportedExpression
+}
+
+// splitLatexRows 按顶层 `\\\\` 切行，并去掉行尾的 `[4pt]` 行距参数。
+func splitLatexRows(body string) []string {
+	runes := []rune(body)
+	rows := make([]string, 0, 4)
+	var current strings.Builder
+	depth := 0
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == '{' {
+			depth++
+		} else if r == '}' && depth > 0 {
+			depth--
+		}
+		if r == '\\' && i+1 < len(runes) && runes[i+1] == '\\' && depth == 0 {
+			i++
+			if i+1 < len(runes) && runes[i+1] == '*' {
+				i++
+			}
+			if i+1 < len(runes) && runes[i+1] == '[' {
+				for j := i + 1; j < len(runes); j++ {
+					if runes[j] == ']' {
+						i = j
+						break
+					}
+				}
+			}
+			rows = append(rows, current.String())
+			current.Reset()
+			continue
+		}
+		current.WriteRune(r)
+	}
+	rows = append(rows, current.String())
+	for len(rows) > 0 && strings.TrimSpace(rows[0]) == "" {
+		rows = rows[1:]
+	}
+	for len(rows) > 0 && strings.TrimSpace(rows[len(rows)-1]) == "" {
+		rows = rows[:len(rows)-1]
+	}
+	return rows
+}
+
+// splitLatexCells 按顶层 `&` 切分对齐列。
+func splitLatexCells(row string) []string {
+	runes := []rune(row)
+	cells := make([]string, 0, 2)
+	var current strings.Builder
+	depth := 0
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r == '{' {
+			depth++
+		} else if r == '}' && depth > 0 {
+			depth--
+		}
+		if r == '&' && depth == 0 {
+			cells = append(cells, current.String())
+			current.Reset()
+			continue
+		}
+		current.WriteRune(r)
+	}
+	cells = append(cells, current.String())
+	return cells
+}
+
+func renderLatexEnvironment(name, body string) (string, error) {
+	base := strings.TrimSuffix(name, "*")
+	rows := splitLatexRows(body)
+	rendered := make([][]string, 0, len(rows))
+	for _, row := range rows {
+		cells := splitLatexCells(row)
+		out := make([]string, 0, len(cells))
+		for _, cell := range cells {
+			trimmed := strings.TrimSpace(cell)
+			if trimmed == "" {
+				out = append(out, "")
+				continue
+			}
+			value, err := newLatexParser(trimmed).render()
+			if err != nil {
+				return "", err
+			}
+			out = append(out, strings.TrimSpace(value))
+		}
+		rendered = append(rendered, out)
+	}
+	switch base {
+	case "aligned", "align", "split", "eqnarray":
+		// 第一列右对齐到 `=`，后续列左对齐。
+		maxFirst := 0
+		for _, cells := range rendered {
+			if len(cells) > 1 {
+				if w := uiutils.GetCachedStringWidth(cells[0]); w > maxFirst {
+					maxFirst = w
+				}
+			}
+		}
+		lines := make([]string, 0, len(rendered))
+		for _, cells := range rendered {
+			if len(cells) == 1 {
+				lines = append(lines, cells[0])
+				continue
+			}
+			padding := maxFirst - uiutils.GetCachedStringWidth(cells[0])
+			if padding < 0 {
+				padding = 0
+			}
+			lines = append(lines, strings.Repeat(" ", padding)+cells[0]+" "+strings.Join(cells[1:], " "))
+		}
+		return strings.Join(lines, "\n"), nil
+	case "cases":
+		lines := make([]string, 0, len(rendered))
+		for index, cells := range rendered {
+			prefix := "  "
+			if index == 0 {
+				prefix = "{ "
+			}
+			lines = append(lines, prefix+strings.Join(cells, "  "))
+		}
+		return strings.Join(lines, "\n"), nil
+	case "matrix", "pmatrix", "bmatrix", "vmatrix", "Bmatrix", "Vmatrix", "smallmatrix":
+		left, right := "", ""
+		switch base {
+		case "pmatrix":
+			left, right = "(", ")"
+		case "bmatrix":
+			left, right = "[", "]"
+		case "vmatrix":
+			left, right = "|", "|"
+		case "Bmatrix":
+			left, right = "{", "}"
+		case "Vmatrix":
+			left, right = "‖", "‖"
+		}
+		lines := make([]string, 0, len(rendered))
+		for _, cells := range rendered {
+			lines = append(lines, left+strings.Join(cells, "  ")+right)
+		}
+		return strings.Join(lines, "\n"), nil
+	case "equation", "gather", "multline":
+		lines := make([]string, 0, len(rendered))
+		for _, cells := range rendered {
+			lines = append(lines, strings.Join(cells, " "))
+		}
+		return strings.Join(lines, "\n"), nil
+	}
+	return "", errUnsupportedExpression
 }
 
 // RenderLatex 把一个 LaTeX 表达式（分隔符之间的部分）渲染成 Unicode 文本；

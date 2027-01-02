@@ -61,12 +61,13 @@ var latexSupported = [][2]string{
 	{"x \\not\\in S", "x \u2209 S"},
 	{"a^{2} + b^{2} = c^{2}", "a\u00b2 + b\u00b2 = c\u00b2"},
 	{"\\text{\u4e2d\u6587}", "\u4e2d\u6587"},
+	{"\\begin{matrix} 1 & 2 \\\\ 3 & 4 \\end{matrix}", "1 2\n3 4"},
+	{"\\begin{cases} x & x > 0 \\end{cases}", "{ x x > 0"},
+	{"\\begin{aligned} x &= 1 \\\\ y &= 2 \\end{aligned}", "x = 1\ny = 2"},
+	{"\\begin{eqnarray} a &= b \\\\[4pt] c &= d \\end{eqnarray}", "a = b\nc = d"},
 }
 
 var latexOutside = []string{
-	"\\begin{matrix} 1 & 2 \\\\ 3 & 4 \\end{matrix}",
-	"\\begin{cases} x & x > 0 \\end{cases}",
-	"\\begin{aligned} x &= 1 \\end{aligned}",
 	"\\foo{x}",
 	"\\foo",
 	"\\frac{\\foo}{2}",

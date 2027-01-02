@@ -151,7 +151,7 @@ func TestFormatToolAggregateThinkingUnknownDuration(t *testing.T) {
 	if got := FormatToolAggregate(aggregate, FormatToolAggregateOptions{
 		ThinkingActive: true,
 		ThinkingMs:     int64Ptr(4200),
-	}); got != "Thinking for 4.2s, read 1 file" {
+	}); got != "Thinking for 4s, read 1 file" {
 		t.Errorf("active thinking = %q", got)
 	}
 }
@@ -187,7 +187,8 @@ func TestFormatThinkingDuration(t *testing.T) {
 		locale string
 		want   string
 	}{
-		{3200, "", "3.2s"},
+		{400, "", "0.4s"},
+		{3200, "", "3s"},
 		{45_000, "", "45s"},
 		{216_000, "", "3m 36s"},
 		{3_720_000, "", "1h 2m"},

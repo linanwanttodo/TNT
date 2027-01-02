@@ -47,3 +47,31 @@ func TestTNT250MarkdownTables(t *testing.T) {
 		}
 	})
 }
+
+func TestMarkdownTableBordersAlign(t *testing.T) {
+	content := strings.Join([]string{
+		"| 项目 | 类型 | 典型用途 | 特点 |",
+		"|---|---|---|---|",
+		"| Python | 解释型、动态类型 | 脚本、数据分析、AI | 上手快，生态丰富 |",
+		"| TypeScript | 编译到 JS、静态类型 | Web 前端、Node.js | 类型系统弥补 JS 不足 |",
+	}, "\n")
+	frame := tnt250MDPlain(tnt250MDOf(content))
+	lines := strings.Split(frame, "\n")
+	width := -1
+	for _, line := range lines {
+		if !strings.Contains(line, "│") && !strings.Contains(line, "┌") {
+			continue
+		}
+		if w := mdDisplayWidth(line); width < 0 {
+			width = w
+		} else if w != width {
+			t.Fatalf("line width %d != %d:\n%s", w, width, frame)
+		}
+		if strings.Contains(line, "…") && !strings.Contains(line, "… ") {
+			t.Fatalf("truncated cell leaks width: %q", line)
+		}
+	}
+	if !strings.Contains(frame, "类型系统弥补 JS 不") || !strings.Contains(frame, "足") {
+		t.Fatalf("table wrapped text lost:\n%s", frame)
+	}
+}

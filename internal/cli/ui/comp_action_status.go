@@ -5,7 +5,6 @@ package ui
 
 import (
 	"fmt"
-	"math"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -81,7 +80,9 @@ func TurnConsumptionLabel(progress *TurnProgress, compact bool, cacheLabel strin
 
 // ActionStatusProps 是状态行渲染的全部输入。
 type ActionStatusProps struct {
-	TokenCount   *int
+	TokenCount *int
+	// TokenSummary 是调用方已格式化好的本轮 token 组（如 `↑ 12.4k ↓ 320`），优先于默认的 `↓ n tokens`。
+	TokenSummary string
 	TurnProgress *TurnProgress
 	// LastOutputAt 是最近一次输出时间（毫秒）；nil 时按开始时间算。
 	LastOutputAt   *int64
@@ -134,7 +135,7 @@ func RenderActionStatus(props ActionStatusProps, now int64) string {
 	}
 	speedLabel := ""
 	if props.TokenRate > 0 {
-		speedLabel = fmt.Sprintf("~%.0f tok/s", math.Round(props.TokenRate))
+		speedLabel = fmt.Sprintf("%.1f tok/s", props.TokenRate)
 	}
 	consumptionLabel := TurnConsumptionLabel(props.TurnProgress, props.Columns < 100, i18n.T("status.cache", nil))
 	toolLabel := ""
@@ -146,6 +147,9 @@ func RenderActionStatus(props ActionStatusProps, now int64) string {
 		stepLabel = fmt.Sprintf("%d %s", props.TurnProgress.Steps, i18n.T("status.steps", nil))
 	}
 	tokenGroup := consumptionLabel
+	if tokenGroup == "" {
+		tokenGroup = props.TokenSummary
+	}
 	if tokenGroup == "" {
 		tokenGroup = tokenLabel
 	}
