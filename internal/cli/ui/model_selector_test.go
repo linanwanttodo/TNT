@@ -226,3 +226,30 @@ func TestModelSelectorInitialSelection(t *testing.T) {
 		t.Fatalf("new model should be highlighted:\n%s", model.View().Content)
 	}
 }
+
+func TestModelSelectorSearchLineHasNoBox(t *testing.T) {
+	previous := i18n.GetLocale()
+	i18n.SetLocale(i18n.LocaleEn)
+	t.Cleanup(func() { i18n.SetLocale(previous) })
+
+	model := NewModelSelectorModel(ModelSelectorOptions{
+		Provider: &tnt250FakeModelProvider{
+			models:  []coreservices.ChatModelInfo{{Provider: "openai", Name: "gpt-4.1", Index: 0}},
+			current: 0,
+		},
+		Columns:  90,
+		OnSelect: func(ModelOption) {},
+		OnAdd:    func() {},
+		OnCancel: func() {},
+	})
+	frame := model.View().Content
+	if strings.Count(frame, "╭") != 1 || strings.Count(frame, "╰") != 1 {
+		t.Fatalf("search line should not draw its own box:\n%s", frame)
+	}
+	for _, line := range strings.Split(frame, "\n") {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "(type to search)") && strings.Contains(plain, "╭") {
+			t.Fatalf("search line still boxed: %s", plain)
+		}
+	}
+}

@@ -387,27 +387,6 @@ func padLeftDisplay(text string, width int) string {
 	return strings.Repeat(" ", gap) + text
 }
 
-// renderFixedInput 画一个固定宽度的圆角输入框，内容再短也不收缩，
-// 长内容按框宽截断，框宽不随输入变化。
-func renderFixedInput(text string, width int, borderColor string) []string {
-	if width < 6 {
-		width = 6
-	}
-	inner := width - 2
-	contentWidth := inner - 2
-	shown := ansi.Truncate(text, contentWidth, "…")
-	gap := contentWidth - ansi.StringWidth(shown)
-	if gap < 0 {
-		gap = 0
-	}
-	border := func(value string) string { return tuiStyle(value, borderColor, false, false, false) }
-	return []string{
-		border("╭" + strings.Repeat("─", inner) + "╮"),
-		border("│") + " " + shown + strings.Repeat(" ", gap) + " " + border("│"),
-		border("╰" + strings.Repeat("─", inner) + "╯"),
-	}
-}
-
 func (m *ModelSelectorModel) currentOption() *ModelOption {
 	for index := range m.models {
 		if m.models[index].Index == m.currentModelIndex {
@@ -433,10 +412,7 @@ func (m *ModelSelectorModel) render() string {
 	if m.query != "" {
 		search = tuiStyle(m.query, th.Text.Primary, false, false, false) + tuiStyle("▋", th.Accent, false, false, false)
 	}
-	for _, line := range renderFixedInput(search, inner, th.Accent) {
-		addLine(line, modelHit{})
-	}
-	addLine(ScreenHint(i18n.T("ui.modelSelectorHint", nil)), modelHit{})
+	addLine(search, modelHit{})
 
 	tabParts := make([]string, 0, len(m.tabLabels))
 	tabSpans := make([]modelSpan, 0, len(m.tabLabels))
@@ -548,7 +524,7 @@ func (m *ModelSelectorModel) render() string {
 	status := fmt.Sprintf("%s · %s effort:%s  %s", modelName, providerName, thinkingDepthLabel(effort), dir)
 	addLine(ScreenDim(status), modelHit{})
 
-	frame, meta := renderScreenShellRows(ScreenShellProps{Body: lines, Columns: columns})
+	frame, meta := renderScreenShellRows(ScreenShellProps{Body: lines, Footer: i18n.T("ui.modelSelectorHint", nil), Columns: columns})
 	m.hits = map[int]modelHit{}
 	for rowIndex, childIndex := range meta {
 		if childIndex < 0 || childIndex >= len(bodyHits) {

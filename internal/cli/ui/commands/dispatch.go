@@ -60,7 +60,7 @@ func HandleSlashCommands(input string, assistant sdk.AssistantConfig) *SlashComm
 		namespace := strings.ToLower(command[:colon])
 		colonWidth := len(string([]rune(command[colon:])[0]))
 		member := command[colon+colonWidth:]
-		if namespace == "skills" && member != "" {
+		if (namespace == "skills" || namespace == "skill") && member != "" {
 			if handler, ok := commandHandlers["skills"]; ok {
 				result := handler([]string{member}, assistant)
 				return &result

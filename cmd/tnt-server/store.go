@@ -7,6 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -132,6 +133,35 @@ func writeFileAtomic(path string, b []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// 旧版兼容 JSONL 日志：SQLite 已是权威存储，这些文件只按大小轮转兜底。
+const (
+	legacyJSONLMaxBytes = 25 * 1024 * 1024
+	legacyJSONLMaxFiles = 2
+)
+
+func appendLegacyJSONL(name string, line []byte) error {
+	if err := ensureDataDir(); err != nil {
+		return err
+	}
+	path := dataPath(name)
+	if info, err := os.Stat(path); err == nil && info.Size() > 0 && info.Size()+int64(len(line)) > legacyJSONLMaxBytes {
+		_ = os.Remove(fmt.Sprintf("%s.%d", path, legacyJSONLMaxFiles-1))
+		if legacyJSONLMaxFiles > 1 {
+			_ = os.Rename(path, path+".1")
+		}
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.Write(line)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	return closeErr
 }
 
 // loadUsersFromDisk 从 SQLite 存储加载账号（首次打开会自动导入旧 users.json）。

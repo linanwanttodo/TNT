@@ -135,3 +135,17 @@ func TestTUIChatSlashPaletteListsSkillEntries(t *testing.T) {
 		t.Fatalf("InputBuffer = %q, want %q", chat.InputBuffer, "skill:demo ")
 	}
 }
+
+func TestTUIChatSlashPaletteGroupsSkillEntries(t *testing.T) {
+	t18SetLocale(t, i18n.LocaleEn)
+	setupSkillSuggestionTest(t)
+	chat := t18Chat("")
+	chat.SlashCommands = []SlashCommandUIItem{{Name: "help", Description: "Help", Category: "system"}}
+
+	chat.InputBuffer = "/ski"
+	chat.SlashSelected = 0
+	joined := strings.Join(chat.slashPaletteLines(), "\n")
+	if !strings.Contains(joined, "Skills") || !strings.Contains(joined, "→ skill:demo") {
+		t.Fatalf("slash palette missing grouped skill entries:\n%s", joined)
+	}
+}

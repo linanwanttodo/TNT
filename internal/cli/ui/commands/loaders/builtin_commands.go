@@ -11,7 +11,6 @@ package loaders
 import (
 	"github.com/linanwanttodo/TNT/internal/core/commands/registry"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
-	"github.com/linanwanttodo/TNT/internal/core/utils"
 	sdk "github.com/linanwanttodo/TNT/internal/packages/sdk"
 )
 
@@ -135,23 +134,6 @@ func (BuiltinCommandLoader) LoadCommands(_ CommandLoadContext) ([]SlashCommand, 
 		switch commands[i].Name {
 		case "plugins", "skills", "effort", "language":
 			commands[i].RunsDirectly = true
-		}
-	}
-	// `/skills` 现在是内置描述符（list/enable/disable），补全仍在动词后提供已安装
-	// 技能名，让 `/skills <name>` 可发现；技能加载器不再声明父命令，这里合流。
-	for i := range commands {
-		if commands[i].Name != "skills" {
-			continue
-		}
-		installed := utils.LoadMarkdownSkills().Skills
-		for _, skill := range installed {
-			if skill.Enabled != nil && !*skill.Enabled {
-				continue
-			}
-			commands[i].Subcommands = append(commands[i].Subcommands, SlashSubcommand{
-				Name:        utils.GetSkillSlashCommandName(skill),
-				Description: skill.Description,
-			})
 		}
 	}
 	return commands, nil

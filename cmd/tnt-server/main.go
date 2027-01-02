@@ -108,12 +108,8 @@ func handleTelemetryBatch(w http.ResponseWriter, r *http.Request) {
 		receivedAt, _ := clean["receivedAt"].(int64)
 		_ = db.InsertTelemetry(installationID, string(cleanPayload), receivedAt)
 	}
-	// 追加写入旧版 JSONL 文件供兼容读取。
-	f, err := os.OpenFile(dataPath("telemetry.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		_, _ = f.Write(append(cleanPayload, '\n'))
-		_ = f.Close()
-	}
+	// 追加写入旧版 JSONL 文件供兼容读取，超过上限自动轮转。
+	_ = appendLegacyJSONL("telemetry.jsonl", append(cleanPayload, '\n'))
 	// 累计已接收并入库的遥测批次指标。
 	obs.AddTelemetryBatch()
 	writeJSON(w, map[string]any{"ok": true})

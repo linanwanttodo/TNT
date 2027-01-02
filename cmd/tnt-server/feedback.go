@@ -4,7 +4,6 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -70,16 +69,9 @@ func handleFeedback(w http.ResponseWriter, r *http.Request) {
 			Device:     entry["device"].(string),
 		})
 	}
-	// 追加写入旧版 JSONL 文件供兼容读取。
-	f, err := os.OpenFile(dataPath("feedback.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, "storage unavailable")
-		return
-	}
+	// 追加写入旧版 JSONL 文件供兼容读取，超过上限自动轮转。
 	b, _ := json.Marshal(entry)
-	_, err = f.Write(append(b, '\n'))
-	_ = f.Close()
-	if err != nil {
+	if err := appendLegacyJSONL("feedback.jsonl", append(b, '\n')); err != nil {
 		writeErr(w, http.StatusInternalServerError, "storage failed")
 		return
 	}

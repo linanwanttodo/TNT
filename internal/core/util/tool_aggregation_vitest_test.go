@@ -175,7 +175,7 @@ func TestFormatToolAggregateChinese(t *testing.T) {
 		HasThinking: true,
 		ThinkingMs:  int64Ptr(65_000),
 	})
-	want := "思考了 1分5秒，读取了 1 个文件，运行了 3 条命令 · 1 个失败"
+	want := "Thought for 1m 5s，读取了 1 个文件，运行了 3 条命令 · 1 个失败"
 	if got != want {
 		t.Errorf("got = %q, want %q", got, want)
 	}

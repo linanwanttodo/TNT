@@ -256,8 +256,8 @@ func TestBuiltinDescriptorsSubcommands(t *testing.T) {
 	if got := subNames(m["hooks"]); !reflect.DeepEqual(got, []string{"list", "enable", "disable"}) {
 		t.Fatalf("hooks subcommands = %v", got)
 	}
-	if got := subNames(m["skills"]); !reflect.DeepEqual(got, []string{"list", "enable", "disable"}) {
-		t.Fatalf("skills subcommands = %v", got)
+	if got := subNames(m["skills"]); len(got) != 0 {
+		t.Fatalf("skills should not expose subcommands, got %v", got)
 	}
 	wantLanguage := []CommandSubcommand{{Name: "en"}, {Name: "zh-CN"}}
 	if !reflect.DeepEqual(m["language"].Subcommands, wantLanguage) {

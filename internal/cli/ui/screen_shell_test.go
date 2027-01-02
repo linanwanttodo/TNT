@@ -77,3 +77,22 @@ func TestReportScreenUsesSharedShell(t *testing.T) {
 		t.Fatalf("escape did not close report screen")
 	}
 }
+
+func TestScreenShellFillsTerminalHeightAndScrolls(t *testing.T) {
+	t.Setenv("COLUMNS", "80")
+	t.Setenv("LINES", "20")
+	body := make([]string, 40)
+	for i := range body {
+		body[i] = "body-row-" + itoa(i)
+	}
+	frame := RenderScreenShell(ScreenShellProps{Title: "Demo", Body: body, Footer: "esc close"})
+	lines := strings.Split(strings.Join(frame, "\n"), "\n")
+	if len(lines) != 20 {
+		t.Fatalf("shell lines = %d, want 20", len(lines))
+	}
+	scrolled := RenderScreenShell(ScreenShellProps{Title: "Demo", Body: body, Footer: "esc close", Scroll: 20})
+	joined := strings.Join(scrolled, "\n")
+	if strings.Contains(joined, body[0]) || !strings.Contains(joined, body[20]) {
+		t.Fatalf("scroll did not move the window:\n%s", joined)
+	}
+}

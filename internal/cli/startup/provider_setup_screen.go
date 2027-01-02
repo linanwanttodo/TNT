@@ -20,6 +20,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 
 	cliconfig "github.com/linanwanttodo/TNT/internal/cli/config"
+	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 )
 
 // SetupStep 是向导当前所处的步骤。
@@ -57,6 +58,9 @@ var (
 	}
 	providerLoginOpenCode = func(ctx context.Context, options auth.LoginOptions) (auth.OpenCodeLoginSession, error) {
 		return auth.LoginOpenCodeConsole(ctx, options)
+	}
+	providerReadClipboardText = func() (string, bool) {
+		return cliutils.ReadClipboardText(cliutils.ReadClipboardOptions{})
 	}
 )
 
@@ -210,6 +214,9 @@ func (s *ProviderSetupScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return s, nil
 		}
 		return s, s.handleKey(key)
+	case tea.PasteMsg:
+		s.insertText(m.Content)
+		return s, nil
 	case modelsLoadedMsg:
 		s.loadingModels = false
 		if len(m.ids) > 0 {
@@ -261,6 +268,26 @@ func (s *ProviderSetupScreen) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return s, s.modelFetchCmd()
 	}
 	return s, nil
+}
+
+// singleLine 去掉粘贴文本里的换行，单行输入框只保留一行内容。
+func singleLine(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", " ")
+	text = strings.ReplaceAll(text, "\r", " ")
+	text = strings.ReplaceAll(text, "\n", " ")
+	return text
+}
+
+// insertText 把粘贴进来的整段文本追加到当前步骤的输入值。
+func (s *ProviderSetupScreen) insertText(text string) {
+	text = singleLine(text)
+	if text == "" || s.step == StepProtocol || s.step == StepWireProtocol {
+		return
+	}
+	s.setValueFor(s.step, s.valueFor(s.step)+text)
+	if s.step == StepModel {
+		s.modelIndex = 0
+	}
 }
 
 func (s *ProviderSetupScreen) valueFor(step SetupStep) string {
@@ -661,6 +688,13 @@ func (s *ProviderSetupScreen) handleKey(key wizardKey) tea.Cmd {
 		}
 	}
 
+	if key.ctrl && key.name == "v" {
+		if text, ok := providerReadClipboardText(); ok && text != "" {
+			s.insertText(text)
+		}
+		return nil
+	}
+
 	if key.ctrl && key.name == "u" {
 		s.setValueFor(s.step, "")
 		if s.step == StepModel {
@@ -689,10 +723,7 @@ func (s *ProviderSetupScreen) handleKey(key wizardKey) tea.Cmd {
 
 	// 可插入的按键（单个字符或整段粘贴）追加到字段；控制键与 alt 永不写入。
 	if key.insertable && key.sequence != "" && !key.ctrl && !key.alt {
-		s.setValueFor(s.step, s.valueFor(s.step)+key.sequence)
-		if s.step == StepModel {
-			s.modelIndex = 0
-		}
+		s.insertText(key.sequence)
 	}
 	return nil
 }
@@ -823,10 +854,14 @@ func (s *ProviderSetupScreen) View() tea.View {
 		} else {
 			field = grayText.Render(s.placeholder()) + accent.Render("▋")
 		}
-		// 输入框占满可用宽度：内容再短也保持一个稳定的大输入框，便于看清与选中复制。
+		// 输入框固定铺满外框内宽：内容再短也保持同一宽度，便于看清与选中复制。
 		fieldWidth := 60
 		if s.width > 0 {
-			fieldWidth = max(20, s.width-8)
+			if s.opts.Embedded {
+				fieldWidth = max(20, s.width)
+			} else {
+				fieldWidth = max(20, s.width-6)
+			}
 		}
 		lines = append(lines, lipgloss.NewStyle().
 			Border(lipgloss.RoundedBorder()).
@@ -1016,7 +1051,7 @@ func (s *ProviderSetupScreen) View() tea.View {
 		Padding(1)
 	// 外框撑满终端，内容顶对齐，其余行留空（以后加更多厂商有地方放）；边框占 2 行 2 列，内边距在 Width/Height 之内。
 	if s.width > 0 && s.height > 0 {
-		box = box.Width(max(0, s.width-2)).Height(max(0, s.height-2))
+		box = box.Width(max(0, s.width)).Height(max(0, s.height))
 	}
 	return tea.NewView(box.Render(content))
 }

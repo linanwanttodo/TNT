@@ -68,6 +68,11 @@ func codeModeValue(env string, hasEnv bool, setting any, hasSetting bool) bool {
 	return true
 }
 
+const (
+	codeModeMetricsMaxBytes = 5 * 1024 * 1024
+	codeModeMetricsMaxFiles = 3
+)
+
 func recordCodeModeMetrics(result codemode.CodeModeResult) {
 	defer func() { _ = recover() }()
 	dir := filepath.Join(util.Env.ContinueHome(), "code-mode")
@@ -89,12 +94,7 @@ func recordCodeModeMetrics(result codemode.CodeModeResult) {
 	if err != nil {
 		return
 	}
-	file, err := os.OpenFile(filepath.Join(dir, "metrics.jsonl"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	_, _ = file.Write(append(encoded, '\n'))
+	_ = util.AppendRotatingFile(filepath.Join(dir, "metrics.jsonl"), append(encoded, '\n'), codeModeMetricsMaxBytes, codeModeMetricsMaxFiles, 0o644)
 }
 
 func formatCodeModeTime() string {

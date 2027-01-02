@@ -48,6 +48,7 @@ const (
 	hitTabs
 	hitRow
 	hitAction
+	hitSearch
 )
 
 // pluginsHit 描述一次点击命中的目标：标签栏、列表条目或详情页操作。
@@ -89,6 +90,7 @@ type PluginsBrowser struct {
 	contentLeft       int
 	lastClickRow      int
 	lastClickAt       time.Time
+	marketFilter      int
 }
 
 // NewPluginsBrowser 创建浏览器并立刻返回：目录、已安装快照与安装次数都在后台
@@ -96,7 +98,7 @@ type PluginsBrowser struct {
 func NewPluginsBrowser(props PluginsBrowserProps) *PluginsBrowser {
 	b := &PluginsBrowser{
 		Props:       props,
-		tab:         TabInstalled,
+		tab:         TabDiscover,
 		catalogNote: i18n.T("plugins.browser.loadingCatalog", nil),
 		loadResults: make(chan pluginsLoadResult, 2),
 	}
@@ -198,22 +200,45 @@ func (b *PluginsBrowser) errorRows(snapshot BrowserSnapshot) []ListRow {
 	return rows
 }
 
+// marketplaceNames 返回已加载市场的名字（含内置市场），用于 Discover 的市场过滤。
+func (b *PluginsBrowser) marketplaceNames() []string {
+	names := make([]string, 0, len(b.catalogs))
+	for _, catalog := range b.catalogs {
+		names = append(names, catalog.Marketplace)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// discoverCatalogs 按当前市场过滤返回 Discover 使用的目录。
+func (b *PluginsBrowser) discoverCatalogs() []coreplugins.CatalogEntry {
+	names := b.marketplaceNames()
+	if b.marketFilter <= 0 || b.marketFilter > len(names) {
+		return b.catalogs
+	}
+	filtered := make([]coreplugins.CatalogEntry, 0, 1)
+	for _, catalog := range b.catalogs {
+		if catalog.Marketplace == names[b.marketFilter-1] {
+			filtered = append(filtered, catalog)
+		}
+	}
+	return filtered
+}
+
 func (b *PluginsBrowser) allRows(snapshot BrowserSnapshot) []ListRow {
 	var source []ListRow
 	switch b.tab {
-	case TabInstalled:
+	case TabPlugins:
 		source = b.installedRows(snapshot)
+	case TabInstalled:
+		source = AggregatedInstalledRows(snapshot, b.catalogs)
 	case TabDiscover:
 		counts := b.getInstallCounts()
-		source = DiscoverRowsFor(b.catalogs, b.query, snapshot, &counts)
-	case TabOfficial:
+		source = DiscoverRowsFor(b.discoverCatalogs(), b.query, snapshot, &counts)
+	case TabBuiltin:
 		counts := b.getInstallCounts()
-		official, _ := splitPluginCatalogs(b.catalogs)
-		source = DiscoverRowsFor(official, b.query, snapshot, &counts)
-	case TabCurated:
-		counts := b.getInstallCounts()
-		_, curated := splitPluginCatalogs(b.catalogs)
-		source = DiscoverRowsFor(curated, b.query, snapshot, &counts)
+		builtin := coreplugins.GetBuiltinMarketplaceCatalog()
+		source = DiscoverRowsFor([]coreplugins.CatalogEntry{builtin}, b.query, snapshot, &counts)
 	case TabMarketplaces, TabCustom:
 		ids := make([]string, 0, len(snapshot.All))
 		for _, entry := range snapshot.All {
@@ -233,16 +258,29 @@ func (b *PluginsBrowser) allRows(snapshot BrowserSnapshot) []ListRow {
 		source = StatsRowsFor(len(snapshot.All), len(known), catalogCount)
 	}
 	needle := strings.ToLower(strings.TrimSpace(b.query))
-	if needle == "" || b.tab == TabDiscover || b.tab == TabOfficial || b.tab == TabCurated {
+	if needle == "" || b.tab == TabDiscover || b.tab == TabBuiltin || b.tab == TabOfficial || b.tab == TabCurated {
 		return source
 	}
 	filtered := make([]ListRow, 0, len(source))
+	var pendingHeader *ListRow
 	for _, row := range source {
+		if row.Header {
+			pendingHeader = &row
+			continue
+		}
 		sourceLine := row.SourceLine
-		if row.Kind == "add-marketplace" ||
+		scope := row.Scope
+		matched := row.Kind == "add-marketplace" ||
 			strings.Contains(strings.ToLower(row.Name), needle) ||
 			strings.Contains(strings.ToLower(row.Detail), needle) ||
-			strings.Contains(strings.ToLower(sourceLine), needle) {
+			strings.Contains(strings.ToLower(row.Type), needle) ||
+			strings.Contains(strings.ToLower(scope), needle) ||
+			strings.Contains(strings.ToLower(sourceLine), needle)
+		if matched {
+			if pendingHeader != nil {
+				filtered = append(filtered, *pendingHeader)
+				pendingHeader = nil
+			}
 			filtered = append(filtered, row)
 		}
 	}
@@ -266,8 +304,12 @@ func splitPluginCatalogs(catalogs []coreplugins.CatalogEntry) (official, curated
 
 func (b *PluginsBrowser) tabLabel(id BrowserTab, errorCount int) string {
 	switch id {
+	case TabPlugins:
+		return i18n.T("plugins.browser.tabPlugins", nil)
 	case TabInstalled:
-		return "Installed"
+		return i18n.T("plugins.browser.tabInstalled", nil)
+	case TabBuiltin:
+		return i18n.T("plugins.browser.tabBuiltin", nil)
 	case TabOfficial:
 		return "Official"
 	case TabCurated:
@@ -487,6 +529,11 @@ func (b *PluginsBrowser) HandleKey(input string, key lo18Key) {
 		b.handleDetailKey(input, key)
 		return
 	}
+	if key.Ctrl && input == "s" && b.tab == TabDiscover {
+		b.marketFilter = (b.marketFilter + 1) % (len(b.marketplaceNames()) + 1)
+		b.selected = 0
+		return
+	}
 	snapshot := b.snapshot()
 	detail := b.detail
 	ctx := b.listKeyContext(snapshot, &detail)
@@ -520,6 +567,8 @@ func (b *PluginsBrowser) HandleMouse(screenRow, col int, kind string) bool {
 				return true
 			}
 		}
+		return true
+	case hitSearch:
 		return true
 	case hitRow:
 		already := b.selected == hit.row
@@ -597,11 +646,9 @@ func (b *PluginsBrowser) View() string {
 	}
 	errorRows := b.errorRows(snapshot)
 	rows := b.allRows(snapshot)
-	if b.selected > len(rows)-1 {
-		b.selected = maxInt(0, len(rows)-1)
-	}
-	lines := make([]string, 0, 24)
-	lineHits := make([]pluginsHit, 0, 24)
+	b.normalizeSelection(rows)
+	lines := make([]string, 0, 32)
+	lineHits := make([]pluginsHit, 0, 32)
 	addLine := func(text string, hit pluginsHit) {
 		lines = append(lines, text)
 		lineHits = append(lineHits, hit)
@@ -623,13 +670,27 @@ func (b *PluginsBrowser) View() string {
 		column += width + 1
 	}
 	addLine(strings.Join(tabParts, " "), pluginsHit{kind: hitTabs})
+	addLine(tuiStyle(b.activeModsText(snapshot), th.Text.Secondary, false, false, true), pluginsHit{})
 	if b.addingMarketplace {
-		addLine(tuiStyle(i18n.T("plugins.browser.addMarketplaceLabel", nil)+b.marketplaceSource, th.Accent, false, false, false)+
+		addLine(tuiStyle(i18n.T("plugins.browser.addMarketplaceLabel", nil), th.Text.Secondary, false, false, false)+
+			tuiStyle(b.marketplaceSource, th.Text.Primary, false, false, false)+
 			tuiStyle("_", th.Accent, false, false, false), pluginsHit{})
-	} else if b.query != "" {
-		addLine(tuiStyle(i18n.T("plugins.browser.searchLabel", nil), th.Text.Secondary, false, false, false)+
-			tuiStyle(b.query, th.Text.Primary, false, false, false)+
-			tuiStyle("_", th.Accent, false, false, false), pluginsHit{})
+	}
+	placeholder := i18n.T("plugins.browser.searchPlugins", nil)
+	if b.tab == TabInstalled {
+		placeholder = i18n.T("plugins.browser.searchInstalled", nil)
+	}
+	var searchLine string
+	if b.query != "" {
+		searchLine = tuiStyle(b.query, th.Text.Primary, false, false, false) + tuiStyle("▋", th.Accent, false, false, false)
+	} else {
+		searchLine = tuiStyle(placeholder, th.Text.Secondary, false, false, true) + tuiStyle("▋", th.Accent, false, false, false)
+	}
+	addLine(searchLine, pluginsHit{kind: hitSearch})
+	addLine("", pluginsHit{})
+	if b.tab == TabDiscover {
+		addLine(b.marketFilterLine(), pluginsHit{})
+		addLine("", pluginsHit{})
 	}
 	if len(b.catalogFailures) > 0 {
 		addLine(tuiStyle(i18n.T("plugins.browser.catalogWarning", map[string]any{"names": strings.Join(b.catalogFailures, ", ")}), th.Status.Warning, false, false, false), pluginsHit{})
@@ -637,81 +698,58 @@ func (b *PluginsBrowser) View() string {
 	if b.tab == TabInstalled && len(snapshot.UnknownEnabled) > 0 {
 		addLine(tuiStyle(i18n.T("plugins.browser.unknownEnabledWarning", map[string]any{"names": strings.Join(snapshot.UnknownEnabled, ", ")}), th.Status.Warning, false, false, false), pluginsHit{})
 	}
-	addLine("", pluginsHit{})
 	if !b.catalogLoaded {
 		addLine(tuiStyle(b.catalogNote, th.Text.Secondary, false, false, true), pluginsHit{})
 	}
 	if len(rows) == 0 && b.catalogLoaded {
 		addLine(tuiStyle(i18n.T("plugin.none", nil), th.Text.Secondary, false, false, true), pluginsHit{})
 	}
-	windowStart := maxInt(0, minInt(b.selected-(pluginsMaxVisibleRows-1), len(rows)-pluginsMaxVisibleRows))
-	visible := rows
-	if len(rows) > pluginsMaxVisibleRows {
-		end := minInt(len(rows), windowStart+pluginsMaxVisibleRows)
-		visible = rows[windowStart:end]
+
+	rowHeight := func(row ListRow) int {
+		if row.Header {
+			return 1
+		}
+		switch b.tab {
+		case TabDiscover, TabBuiltin, TabPlugins:
+			return 2
+		}
+		return 1
 	}
+	capacity := shellBodyCapacity(CurrentTerminalSize().Rows, true, false, true)
+	budget := capacity - len(lines) - 3
+	if budget < 3 {
+		budget = 3
+	}
+	windowStart, windowEnd := pluginsVisibleWindow(rows, b.selected, budget, rowHeight)
 	check := CurrentSymbols().Check
-	for index, row := range visible {
-		isSelected := windowStart+index == b.selected
-		mark := " "
-		if row.Installed {
-			mark = check
+	for index := windowStart; index < windowEnd; index++ {
+		row := rows[index]
+		isSelected := index == b.selected
+		if row.Header {
+			addLine(tuiStyle(row.Name, th.Accent, true, false, false), pluginsHit{})
+			continue
 		}
-		prefix := "  "
-		if isSelected {
-			prefix = "> "
-		}
-		nameColor := th.Text.Primary
-		if isSelected {
-			nameColor = th.Accent
-		}
-		markColor := th.Status.Success
-		if !row.Installed {
-			markColor = nameColor
-		}
-		plain := prefix + mark + " " + row.Name
-		detailParts := make([]string, 0, 4)
-		if row.Marketplace != "" {
-			detailParts = append(detailParts, row.Marketplace+" · ")
-		}
-		if row.Installs != nil {
-			detailParts = append(detailParts, i18n.T("plugins.browser.installs", map[string]any{"count": coreplugins.FormatInstallCount(*row.Installs)})+" · ")
-		}
-		detailParts = append(detailParts, row.Detail)
-		if len(row.ComponentTypes) > 0 {
-			detailParts = append(detailParts, " ["+strings.Join(row.ComponentTypes, ", ")+"]")
-		}
-		var line string
-		if isSelected {
-			if b.tab == TabInstalled {
-				kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
-				plain += "  " + StatusLabel(kind)
+		hit := pluginsHit{kind: hitRow, row: index}
+		switch b.tab {
+		case TabDiscover, TabBuiltin, TabPlugins:
+			for _, line := range b.renderPluginRow(row, isSelected, check) {
+				addLine(line, hit)
 			}
-			line = ScreenBlock(plain, b.frameColumns())
-		} else {
-			line = tuiStyle(prefix, th.Accent, false, false, false) +
-				tuiStyle(mark, markColor, false, false, false) + " " +
-				tuiStyle(row.Name, nameColor, false, false, false)
-			if b.tab == TabInstalled {
-				kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
-				line += "  " + tuiStyle(StatusLabel(kind), pluginStatusColor(kind, th), false, false, false)
+		case TabInstalled:
+			for _, line := range b.renderInstalledRow(row, isSelected, check, th) {
+				addLine(line, hit)
 			}
-		}
-		hit := pluginsHit{kind: hitRow, row: windowStart + index}
-		addLine(line, hit)
-		detailText := strings.Join(detailParts, "")
-		if detailText != "" {
-			color := th.Text.Secondary
-			if isSelected {
-				color = th.Accent
+		default:
+			for _, line := range b.renderDetailRow(row, isSelected, check, th) {
+				addLine(line, hit)
 			}
-			addLine(tuiStyle("    "+detailText, color, false, false, true), hit)
-		}
-		if row.SourceLine != "" {
-			addLine(tuiStyle("      "+row.SourceLine, th.Text.Secondary, false, false, true), hit)
 		}
 	}
-	addLine("", pluginsHit{})
+	if len(rows) > windowEnd {
+		addLine(tuiStyle(i18n.T("plugins.browser.more", map[string]any{"count": len(rows) - windowEnd}), th.Text.Secondary, false, false, true), pluginsHit{})
+	} else {
+		addLine("", pluginsHit{})
+	}
 	if b.actions.Busy != "" {
 		addLine(tuiStyle(i18n.T("plugins.browser.busy", map[string]any{"id": b.actions.Busy}), th.Text.Secondary, false, false, true), pluginsHit{})
 	}
@@ -722,8 +760,16 @@ func (b *PluginsBrowser) View() string {
 		}
 		addLine(tuiStyle(b.actions.Status.Message, statusColor, false, false, false), pluginsHit{})
 	}
+	footer := i18n.T("plugins.browser.discoverHints", nil)
+	switch b.tab {
+	case TabInstalled:
+		footer = i18n.T("plugins.browser.installedHints", nil)
+	case TabMarketplaces:
+		footer = i18n.T("plugins.browser.marketplaceHints", nil)
+	case TabErrors:
+		footer = i18n.T("plugins.browser.hints", nil)
+	}
 	columns := b.frameColumns()
-	footer := i18n.T("plugins.browser.hints", nil) + " · " + itoa(len(snapshot.All)) + " installed"
 	frame, meta := renderScreenShellRows(ScreenShellProps{Title: "Plugins", Body: lines, Footer: footer, Columns: columns})
 	b.contentLeft = frameContentLeft(columns)
 	b.hits = map[int]pluginsHit{}
@@ -737,4 +783,244 @@ func (b *PluginsBrowser) View() string {
 		}
 	}
 	return strings.Join(frame, "\n")
+}
+
+// activeModsText 返回顶部状态行：启用中的插件数量与名字。
+func (b *PluginsBrowser) activeModsText(snapshot BrowserSnapshot) string {
+	names := make([]string, 0, len(snapshot.All))
+	for _, entry := range snapshot.All {
+		if entry.Enabled {
+			names = append(names, entry.Plugin.Name)
+		}
+	}
+	sort.Strings(names)
+	count := len(names)
+	joined := "none"
+	if len(names) > 0 {
+		joined = strings.Join(names, ", ")
+	}
+	return i18n.T("plugins.browser.modsActive", map[string]any{"count": count, "names": joined})
+}
+
+// marketFilterLine 渲染 Discover 顶部的市场过滤标识行。
+func (b *PluginsBrowser) marketFilterLine() string {
+	th := tuiTheme()
+	names := b.marketplaceNames()
+	details := map[string]int{}
+	total := 0
+	for _, catalog := range b.catalogs {
+		details[catalog.Marketplace] = len(catalog.Plugins)
+		total += len(catalog.Plugins)
+	}
+	parts := make([]string, 0, len(names)+1)
+	allLabel := "All " + itoa(total)
+	if b.marketFilter == 0 {
+		parts = append(parts, tuiStyle(allLabel, th.Accent, true, false, false))
+	} else {
+		parts = append(parts, tuiStyle(allLabel, th.Text.Secondary, false, false, false))
+	}
+	for index, name := range names {
+		label := name + " " + itoa(details[name])
+		if b.marketFilter == index+1 {
+			parts = append(parts, tuiStyle(label, th.Accent, true, false, false))
+		} else {
+			parts = append(parts, tuiStyle(label, th.Text.Secondary, false, false, false))
+		}
+	}
+	return strings.Join(parts, " · ") + " " + tuiStyle(i18n.T("plugins.browser.marketFilterHint", nil), th.Text.Subtle, false, false, true)
+}
+
+// normalizeSelection 保证选中项落在可选行上，不选中分组标题。
+func (b *PluginsBrowser) normalizeSelection(rows []ListRow) {
+	if len(rows) == 0 {
+		b.selected = 0
+		return
+	}
+	if b.selected < 0 {
+		b.selected = 0
+	}
+	if b.selected > len(rows)-1 {
+		b.selected = len(rows) - 1
+	}
+	if !rows[b.selected].Header {
+		return
+	}
+	for index := b.selected; index < len(rows); index++ {
+		if !rows[index].Header {
+			b.selected = index
+			return
+		}
+	}
+	for index := b.selected; index >= 0; index-- {
+		if !rows[index].Header {
+			b.selected = index
+			return
+		}
+	}
+}
+
+// pluginsVisibleWindow 计算给定预算下能显示的条目区间，始终包含当前选中项。
+func pluginsVisibleWindow(rows []ListRow, selected, budget int, height func(ListRow) int) (int, int) {
+	if len(rows) == 0 {
+		return 0, 0
+	}
+	if selected < 0 {
+		selected = 0
+	}
+	if selected >= len(rows) {
+		selected = len(rows) - 1
+	}
+	start := selected
+	used := height(rows[start])
+	for start > 0 {
+		next := height(rows[start-1])
+		if used+next > budget {
+			break
+		}
+		start--
+		used += next
+	}
+	end := selected + 1
+	for end < len(rows) {
+		next := height(rows[end])
+		if used+next > budget {
+			break
+		}
+		used += next
+		end++
+	}
+	return start, end
+}
+
+// renderPluginRow 渲染 Discover/Built-in/Plugins 的两行条目：名字与来源/安装量，下一行描述。
+func (b *PluginsBrowser) renderPluginRow(row ListRow, selected bool, check string) []string {
+	th := tuiTheme()
+	prefix := "  "
+	if selected {
+		prefix = "> "
+	}
+	box := "[ ]"
+	if row.Installed {
+		box = "[" + check + "]"
+	}
+	metaParts := make([]string, 0, 4)
+	if row.Marketplace != "" {
+		metaParts = append(metaParts, row.Marketplace)
+	}
+	if row.Installs != nil {
+		metaParts = append(metaParts, coreplugins.FormatInstallCount(*row.Installs)+" installs")
+	}
+	if len(row.ComponentTypes) > 0 {
+		metaParts = append(metaParts, "["+strings.Join(row.ComponentTypes, ", ")+"]")
+	}
+	if b.tab == TabPlugins {
+		kind := pluginRowStatus(row, b.actions.Busy, b.actions.Errors)
+		metaParts = append(metaParts, StatusLabel(kind))
+	}
+	rowMeta := strings.Join(metaParts, " · ")
+	nameCol := maxInt(10, frameInnerWidth(b.frameColumns())-6-ansi.StringWidth(rowMeta))
+	first := prefix + box + " " + padRightDisplay(row.Name, nameCol) + rowMeta
+	if selected {
+		lines := []string{ScreenBlock(first, b.frameColumns())}
+		if row.Detail != "" {
+			lines = append(lines, ScreenBlock("    "+row.Detail, b.frameColumns()))
+		}
+		return lines
+	}
+	plainFirst := prefix
+	line := tuiStyle(plainFirst, th.Accent, false, false, false) +
+		tuiStyle(box, th.Text.Secondary, false, false, false) + " " +
+		tuiStyle(padRightDisplay(row.Name, nameCol), th.Text.Primary, false, false, false) +
+		tuiStyle(rowMeta, th.Text.Secondary, false, false, true)
+	lines := []string{line}
+	if row.Detail != "" {
+		lines = append(lines, tuiStyle("    "+row.Detail, th.Text.Secondary, false, false, true))
+	} else {
+		lines = append(lines, "")
+	}
+	return lines
+}
+
+// renderInstalledRow 渲染聚合列表里的单行条目：状态、名字、类型、来源、tok 与最近使用。
+func (b *PluginsBrowser) renderInstalledRow(row ListRow, selected bool, check string, th theme.Theme) []string {
+	prefix := "  "
+	if selected {
+		prefix = "> "
+	}
+	enabled := row.Enabled == nil || *row.Enabled
+	mark := "○"
+	if enabled {
+		mark = check
+	}
+	displayName := row.Name
+	if row.Locked {
+		displayName = "🔒 " + displayName
+	}
+	typeLabel := row.Type
+	if typeLabel == "" {
+		typeLabel = "Plugin"
+	}
+	nameCol := maxInt(14, b.frameColumns()/3)
+	typeCol := 8
+	meta := make([]string, 0, 4)
+	if row.Scope != "" {
+		if row.Locked {
+			meta = append(meta, i18n.T("plugins.browser.userOnly", nil))
+		}
+		meta = append(meta, row.Scope)
+	}
+	if row.Tokens != nil {
+		meta = append(meta, i18n.T("plugins.browser.tokens", map[string]any{"tokens": *row.Tokens}))
+	}
+	if row.LastUsed != "" {
+		meta = append(meta, row.LastUsed)
+	}
+	if selected {
+		line := prefix + mark + " " + padRightDisplay(displayName, nameCol) + padRightDisplay(typeLabel, typeCol) + "  " + strings.Join(meta, " · ")
+		return []string{ScreenBlock(line, b.frameColumns())}
+	}
+	markColor := th.Status.Success
+	if !enabled {
+		markColor = th.Status.Idle
+	}
+	line := tuiStyle(prefix, th.Accent, false, false, false) +
+		tuiStyle(mark, markColor, false, false, false) + " " +
+		tuiStyle(padRightDisplay(displayName, nameCol), th.Text.Primary, false, false, false) +
+		tuiStyle(padRightDisplay(typeLabel, typeCol), th.Text.Secondary, false, false, false) + "  " +
+		tuiStyle(strings.Join(meta, " · "), th.Text.Secondary, false, false, true)
+	return []string{line}
+}
+
+// renderDetailRow 渲染市场/错误等两行条目：名字与选中指针，下一行详情与来源。
+func (b *PluginsBrowser) renderDetailRow(row ListRow, selected bool, check string, th theme.Theme) []string {
+	prefix := "  "
+	if selected {
+		prefix = "> "
+	}
+	mark := " "
+	if row.Installed {
+		mark = check
+	}
+	first := prefix + mark + " " + row.Name
+	var lines []string
+	if selected {
+		lines = append(lines, ScreenBlock(first, b.frameColumns()))
+	} else {
+		lines = append(lines, tuiStyle(prefix, th.Accent, false, false, false)+
+			tuiStyle(mark, th.Status.Success, false, false, false)+" "+
+			tuiStyle(row.Name, th.Text.Primary, false, false, false))
+	}
+	if row.Detail != "" {
+		detail := "    " + row.Detail
+		if selected {
+			lines = append(lines, ScreenBlock(detail, b.frameColumns()))
+		} else {
+			lines = append(lines, tuiStyle(detail, th.Text.Secondary, false, false, true))
+		}
+	}
+	if row.SourceLine != "" {
+		source := "      " + row.SourceLine
+		lines = append(lines, tuiStyle(source, th.Text.Secondary, false, false, true))
+	}
+	return lines
 }

@@ -564,12 +564,8 @@ func handleAdminPushTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pushLogMu.Lock()
-	f, err := os.OpenFile(dataPath("push.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		b, _ := json.Marshal(rec)
-		_, _ = f.Write(append(b, '\n'))
-		_ = f.Close()
-	}
+	b, _ := json.Marshal(rec)
+	err := appendLegacyJSONL("push.jsonl", append(b, '\n'))
 	pushLogMu.Unlock()
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, "failed to write push log")

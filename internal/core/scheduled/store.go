@@ -674,6 +674,12 @@ func (s *ScheduledStore) Patch(id string, patch ScheduledTaskPatch) (*ScheduledT
 	return target, nil
 }
 
+// scheduledHistoryMaxBytes / MaxFiles 给运行历史兜底：按大小轮转，避免常驻 daemon 无限增长。
+const (
+	scheduledHistoryMaxBytes = 4 * 1024 * 1024
+	scheduledHistoryMaxFiles = 3
+)
+
 // AppendHistory 追加一条运行记录。
 func (s *ScheduledStore) AppendHistory(record RunRecord) {
 	ensureDir(s.dir)
@@ -681,12 +687,7 @@ func (s *ScheduledStore) AppendHistory(record RunRecord) {
 	if err != nil {
 		return
 	}
-	file, err := os.OpenFile(historyFile(s.dir), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	defer file.Close()
-	_, _ = file.WriteString(string(encoded) + "\n")
+	_ = util.AppendRotatingFile(historyFile(s.dir), append(encoded, '\n'), scheduledHistoryMaxBytes, scheduledHistoryMaxFiles, 0o600)
 }
 
 // History 返回最近 limit 条历史（最新在前），可按 taskId 过滤。

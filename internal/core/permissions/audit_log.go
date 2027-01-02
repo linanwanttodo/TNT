@@ -53,6 +53,9 @@ type PermissionAuditEntry struct {
 const (
 	maxAuditArgumentChars = 4000
 	maxAuditReasonChars   = 1000
+	// 审计日志每次工具调用都可能追加一行，按大小轮转避免无上限增长。
+	auditLogMaxBytes = 10 * 1024 * 1024
+	auditLogMaxFiles = 3
 )
 
 func truncateWithMarker(value string, limit int) string {
@@ -215,16 +218,7 @@ func appendAuditEntry(record PermissionAuditEntry) {
 	}
 	func() {
 		defer func() { _ = recover() }()
-		file := PermissionAuditPath()
-		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-			return
-		}
-		f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-		if err != nil {
-			return
-		}
-		defer f.Close()
-		_, _ = f.Write(append(line, '\n'))
+		_ = util.AppendRotatingFile(PermissionAuditPath(), append(line, '\n'), auditLogMaxBytes, auditLogMaxFiles, 0o600)
 	}()
 }
 
@@ -241,8 +235,17 @@ var multipleLineBreak = strings.NewReplacer("\r\n", "\n")
 // ReadPermissionAudit 读取审计日志，按从旧到新返回，可按会话与闭区间时间戳过滤。
 func ReadPermissionAudit(query PermissionAuditQuery) []PermissionAuditEntry {
 	file := PermissionAuditPath()
-	data, err := os.ReadFile(file)
-	if err != nil {
+	data := []byte{}
+	// 轮转后的旧文件先读，保持从旧到新的顺序。
+	for i := auditLogMaxFiles - 1; i >= 1; i-- {
+		if part, err := os.ReadFile(fmt.Sprintf("%s.%d", file, i)); err == nil {
+			data = append(data, part...)
+		}
+	}
+	if part, err := os.ReadFile(file); err == nil {
+		data = append(data, part...)
+	}
+	if len(data) == 0 {
 		return []PermissionAuditEntry{}
 	}
 	entries := []PermissionAuditEntry{}

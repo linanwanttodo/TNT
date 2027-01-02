@@ -21,6 +21,10 @@ type ScreenShellProps struct {
 	Body    []string
 	Footer  string
 	Columns int
+	// Scroll 是正文窗口的第一行（按换行后的显示行计），越界时自动夹紧。
+	Scroll int
+	// Rows 是终端行数；0 时用当前终端尺寸。
+	Rows int
 }
 
 // ScreenTitle 渲染外壳标题（强调色 + 粗体）。
@@ -89,11 +93,41 @@ func ScreenTabLine(tabs []ScreenTab) string {
 	return strings.Join(parts, " ")
 }
 
+// shellChromeLines 返回外壳除正文外的固定行数（边框、标题、页签、底部提示）。
+func shellChromeLines(hasTitle bool, hasTabs bool, hasFooter bool) int {
+	count := 2 // 上下边框
+	if hasTitle {
+		count++
+	}
+	if hasTabs {
+		count += 2 // 页签行 + 分隔线
+	}
+	if hasTitle || hasTabs {
+		count++
+	}
+	if hasFooter {
+		count += 2 // 空行 + 提示行
+	}
+	return count
+}
+
+// shellBodyCapacity 返回外壳能容纳的正文显示行数。
+func shellBodyCapacity(rows int, hasTitle bool, hasTabs bool, hasFooter bool) int {
+	if rows <= 0 {
+		return maxInt(1, c192DefaultRows-shellChromeLines(hasTitle, hasTabs, hasFooter))
+	}
+	return maxInt(1, rows-shellChromeLines(hasTitle, hasTabs, hasFooter))
+}
+
 // renderScreenShellRows 渲染外壳并返回每行对应的正文序号（标题/页签/边框/提示为 -1）。
 func renderScreenShellRows(props ScreenShellProps) ([]string, []int) {
 	columns := props.Columns
 	if columns <= 0 {
 		columns = CurrentTerminalSize().Columns
+	}
+	rows := props.Rows
+	if rows <= 0 {
+		rows = CurrentTerminalSize().Rows
 	}
 	frameWidth := columns - 2
 	if frameWidth < 20 {
@@ -105,11 +139,36 @@ func renderScreenShellRows(props ScreenShellProps) ([]string, []int) {
 	th := tuiBaseTheme()
 	side := tuiStyle("│", th.Border.Default, false, false, false)
 	border := strings.Repeat("─", frameWidth-2)
-	lines := make([]string, 0, len(props.Body)+8)
-	meta := make([]int, 0, len(props.Body)+8)
-	lines = append(lines, lead+tuiStyle("╭"+border+"╮", th.Border.Default, false, false, false))
-	meta = append(meta, -1)
-	addBody := func(index int, text string) {
+	header := make([]string, 0, 6)
+	headerMeta := make([]int, 0, 6)
+	header = append(header, lead+tuiStyle("╭"+border+"╮", th.Border.Default, false, false, false))
+	headerMeta = append(headerMeta, -1)
+	addRaw := func(text string) {
+		header = append(header, lead+side+" "+padRightDisplay(text, inner)+" "+side)
+		headerMeta = append(headerMeta, -1)
+	}
+	if props.Title != "" {
+		addRaw(ScreenTitle(props.Title))
+	}
+	if len(props.Tabs) > 0 {
+		addRaw(ScreenTabLine(props.Tabs))
+		addRaw(tuiStyle(strings.Repeat("─", maxInt(inner, 1)), th.Border.Focus, false, false, false))
+	}
+	if props.Title != "" || len(props.Tabs) > 0 {
+		addRaw("")
+	}
+	footer := make([]string, 0, 2)
+	if props.Footer != "" {
+		footer = append(footer,
+			lead+side+" "+strings.Repeat(" ", inner)+" "+side,
+			lead+side+" "+padRightDisplay(ScreenHint(props.Footer), inner)+" "+side)
+	}
+	bottom := lead + tuiStyle("╰"+border+"╯", th.Border.Default, false, false, false)
+
+	// 先把正文按内容宽度换行，再按终端高度切片，保证内容放不下时在框内滚动。
+	bodyLines := make([]string, 0, len(props.Body)+4)
+	bodyMeta := make([]int, 0, len(props.Body)+4)
+	for index, text := range props.Body {
 		parts := []string{text}
 		if inner > 0 && ansi.StringWidth(text) > inner {
 			wrapped := strings.Split(ansi.Wrap(text, inner, " "), "\n")
@@ -123,32 +182,42 @@ func renderScreenShellRows(props ScreenShellProps) ([]string, []int) {
 			}
 		}
 		for _, part := range parts {
-			lines = append(lines, lead+side+" "+padRightDisplay(part, inner)+" "+side)
-			meta = append(meta, index)
+			bodyLines = append(bodyLines, part)
+			bodyMeta = append(bodyMeta, index)
 		}
 	}
-	addRaw := func(text string) {
-		lines = append(lines, lead+side+" "+padRightDisplay(text, inner)+" "+side)
+	capacity := shellBodyCapacity(rows, props.Title != "", len(props.Tabs) > 0, props.Footer != "")
+	scroll := props.Scroll
+	if scroll < 0 {
+		scroll = 0
+	}
+	if maxScroll := len(bodyLines) - capacity; maxScroll > 0 {
+		if scroll > maxScroll {
+			scroll = maxScroll
+		}
+	} else {
+		scroll = 0
+	}
+	end := minInt(len(bodyLines), scroll+capacity)
+	visible := bodyLines[scroll:end]
+	visibleMeta := bodyMeta[scroll:end]
+
+	lines := make([]string, 0, len(header)+len(visible)+len(footer)+2)
+	meta := make([]int, 0, cap(lines))
+	lines = append(lines, header...)
+	meta = append(meta, headerMeta...)
+	for index, part := range visible {
+		lines = append(lines, lead+side+" "+padRightDisplay(part, inner)+" "+side)
+		meta = append(meta, visibleMeta[index])
+	}
+	for len(visible) < capacity {
+		lines = append(lines, lead+side+" "+strings.Repeat(" ", inner)+" "+side)
 		meta = append(meta, -1)
+		visible = append(visible, "")
 	}
-	if props.Title != "" {
-		addRaw(ScreenTitle(props.Title))
-	}
-	if len(props.Tabs) > 0 {
-		addRaw(ScreenTabLine(props.Tabs))
-		addRaw(tuiStyle(strings.Repeat("─", maxInt(inner, 1)), th.Border.Focus, false, false, false))
-	}
-	if props.Title != "" || len(props.Tabs) > 0 {
-		addRaw("")
-	}
-	for index, line := range props.Body {
-		addBody(index, line)
-	}
-	if props.Footer != "" {
-		addRaw("")
-		addRaw(ScreenHint(props.Footer))
-	}
-	lines = append(lines, lead+tuiStyle("╰"+border+"╯", th.Border.Default, false, false, false))
+	lines = append(lines, footer...)
+	meta = append(meta, make([]int, len(footer))...)
+	lines = append(lines, bottom)
 	meta = append(meta, -1)
 	return lines, meta
 }

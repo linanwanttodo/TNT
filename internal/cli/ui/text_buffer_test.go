@@ -227,7 +227,7 @@ func TestTextBufferClear(t *testing.T) {
 	longText := strings.Repeat("a", COLLAPSE_SIZE+1)
 	b.HandleInput(longText, TextBufferKey{})
 	b.FlushPendingInput()
-	mustText(t, b, "[Pasted Text #1 · 501 chars]")
+	mustText(t, b, "[Pasted text #1 +501 chars]")
 	b.Clear()
 	mustText(t, b, "")
 	mustCursor(t, b, 0)
@@ -244,14 +244,14 @@ func TestTextBufferPasteCollapse(t *testing.T) {
 		b := NewTextBuffer()
 		b.HandleInput(strings.Repeat("a", COLLAPSE_SIZE+1), TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 501 chars]")
+		mustText(t, b, "[Pasted text #1 +501 chars]")
 	})
 
 	t.Run("line count in placeholder", func(t *testing.T) {
 		b := NewTextBuffer()
 		b.HandleInput("line1\nline2\nline3\n"+strings.Repeat("a", COLLAPSE_SIZE), TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 4 lines]")
+		mustText(t, b, "[Pasted text #1 +4 lines]")
 	})
 
 	t.Run("eight rows collapse", func(t *testing.T) {
@@ -263,7 +263,7 @@ func TestTextBufferPasteCollapse(t *testing.T) {
 		b := NewTextBuffer()
 		b.HandleInput(eight, TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 8 lines]")
+		mustText(t, b, "[Pasted text #1 +8 lines]")
 		b.ExpandAllPasteBlocks()
 		mustText(t, b, eight)
 	})
@@ -284,7 +284,7 @@ func TestTextBufferPasteCollapse(t *testing.T) {
 		b := NewTextBuffer()
 		b.HandleInput(strings.Repeat("a", 500), TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 500 chars]")
+		mustText(t, b, "[Pasted text #1 +500 chars]")
 	})
 
 	t.Run("499 chars stay", func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestTextBufferPasteExpansion(t *testing.T) {
 	b := NewTextBuffer()
 	b.HandleInput(longText, TextBufferKey{})
 	b.FlushPendingInput()
-	mustText(t, b, "[Pasted Text #1 · 508 chars]")
+	mustText(t, b, "[Pasted text #1 +508 chars]")
 	b.ExpandAllPasteBlocks()
 	mustText(t, b, longText)
 
@@ -313,7 +313,7 @@ func TestTextBufferPasteExpansion(t *testing.T) {
 	b.InsertText(" ")
 	b.HandleInput(text2, TextBufferKey{})
 	b.FlushPendingInput()
-	mustText(t, b, "[Pasted Text #1 · 501 chars] [Pasted Text #2 · 501 chars]")
+	mustText(t, b, "[Pasted text #1 +501 chars] [Pasted text #2 +501 chars]")
 
 	b = NewTextBuffer()
 	mixed := "line1\r\nline2\rline3\n" + strings.Repeat("a", COLLAPSE_SIZE)
@@ -347,7 +347,7 @@ func TestTextBufferRapidInput(t *testing.T) {
 	b.HandleInput(chunk1, TextBufferKey{})
 	b.HandleInput(chunk2, TextBufferKey{})
 	b.FlushPendingInput()
-	mustText(t, b, "[Pasted Text #1 · 900 chars]")
+	mustText(t, b, "[Pasted text #1 +900 chars]")
 	b.ExpandAllPasteBlocks()
 	mustText(t, b, chunk1+chunk2)
 
@@ -358,7 +358,7 @@ func TestTextBufferRapidInput(t *testing.T) {
 	mustText(t, b, "")
 	b.HandleInput(large, TextBufferKey{})
 	b.FlushPendingInput()
-	mustText(t, b, "[Pasted Text #1 · 860 chars]")
+	mustText(t, b, "[Pasted text #1 +860 chars]")
 	b.ExpandAllPasteBlocks()
 	mustText(t, b, small+large)
 }
@@ -378,7 +378,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 		if b.IsInPasteMode() {
 			t.Fatal("expected paste mode to end")
 		}
-		mustText(t, b, "[Pasted Text #1 · 835 chars]")
+		mustText(t, b, "[Pasted text #1 +835 chars]")
 		b.ExpandAllPasteBlocks()
 		mustText(t, b, content)
 	})
@@ -399,7 +399,7 @@ func TestTextBufferBracketedPaste(t *testing.T) {
 			t.Fatal("expected paste mode only")
 		}
 		b.HandleInput("\u001b[201~", TextBufferKey{})
-		mustText(t, b, "[Pasted Text #1 · 1000 chars]")
+		mustText(t, b, "[Pasted text #1 +1000 chars]")
 	})
 
 	t.Run("esc-stripped markers", func(t *testing.T) {
@@ -548,7 +548,7 @@ func TestTextBufferTimingBehavior(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		b.HandleInput(chunk2, TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 900 chars]")
+		mustText(t, b, "[Pasted text #1 +900 chars]")
 		b.ExpandAllPasteBlocks()
 		mustText(t, b, chunk1+chunk2)
 	})
@@ -571,7 +571,7 @@ func TestTextBufferTimingBehavior(t *testing.T) {
 		mustText(t, b, chunk1)
 		b.HandleInput(chunk2, TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, chunk1+"[Pasted Text #1 · 900 chars]")
+		mustText(t, b, chunk1+"[Pasted text #1 +900 chars]")
 	})
 }
 
@@ -604,7 +604,7 @@ func TestTextBufferRegressions(t *testing.T) {
 			b.HandleInput(chunk, TextBufferKey{})
 		}
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 3000 chars]")
+		mustText(t, b, "[Pasted text #1 +3000 chars]")
 		b.ExpandAllPasteBlocks()
 		mustText(t, b, strings.Join(chunks, ""))
 	})
@@ -614,7 +614,7 @@ func TestTextBufferRegressions(t *testing.T) {
 		b := NewTextBuffer()
 		b.HandleInput(pasted, TextBufferKey{})
 		b.FlushPendingInput()
-		mustText(t, b, "[Pasted Text #1 · 820 chars]")
+		mustText(t, b, "[Pasted text #1 +820 chars]")
 		b.ExpandAllPasteBlocks()
 		mustText(t, b, pasted)
 		b.Clear()

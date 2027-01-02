@@ -101,7 +101,7 @@ func builtinSlashCommands() []SlashCommandUIItem {
 			DescriptionKey: descriptor.DescriptionKey,
 			Category:       descriptor.Kind,
 			// 面板命令在裸命令上打开全屏，子命令仍可通过空格/Tab 展开。
-			RunsDirectly: descriptor.Name == "config" || descriptor.Name == "plugins" || descriptor.Name == "skills" || descriptor.Name == "effort" || descriptor.Name == "language",
+			RunsDirectly: descriptor.Name == "config" || descriptor.Name == "plugins" || descriptor.Name == "effort" || descriptor.Name == "language",
 		}
 		for _, subcommand := range descriptor.Subcommands {
 			sub := SlashCommandUIItem{

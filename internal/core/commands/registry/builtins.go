@@ -150,12 +150,8 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 		sub("enable", "hooks.sub.enable"),
 		sub("disable", "hooks.sub.disable"),
 	)),
-	builtin("skills", "cmd.skills", withSubcommands(
-		// 宿主会在这些管理动词后追加已安装技能名，`/skills <name>` 仍可运行技能。
-		sub("list", "skills.sub.list"),
-		sub("enable", "skills.sub.enable"),
-		sub("disable", "skills.sub.disable"),
-	)),
+	// 技能以 `skill:<名称>` 直接出现在斜杠补全里，不再挂二级管理动词。
+	builtin("skills", "cmd.skills"),
 	builtin("agents", "cmd.agents", withSubcommands(
 		sub("list", "agents.sub.list"),
 	)),

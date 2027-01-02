@@ -454,6 +454,22 @@ func (b *TextBuffer) InsertText(text string) {
 	b.mu.Unlock()
 }
 
+// InsertPaste 插入粘贴文本；超过折叠阈值时存成占位符，提交前再由 ExpandAllPasteBlocks 展开。
+func (b *TextBuffer) InsertPaste(text string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(text) == 0 {
+		return
+	}
+	if shouldCollapsePaste(text) {
+		placeholder := b.createPlaceholderLocked(text)
+		b.pasteMap[placeholder] = text
+		b.insertTextLocked(placeholder)
+		return
+	}
+	b.insertTextLocked(text)
+}
+
 func (b *TextBuffer) insertTextLocked(text string) {
 	normalized := normalizeLineEndings(text)
 	runes := []rune(b.text)

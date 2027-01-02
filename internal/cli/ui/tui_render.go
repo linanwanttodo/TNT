@@ -243,6 +243,14 @@ func tuiInputLineStyled(th theme.Theme, text string, cursor int, showCursor bool
 	if cursor < 0 {
 		cursor = 0
 	}
+	// 以 / 开头的命令 token 用主题强调色（淡蓝），和普通输入文字区分开。
+	commandEnd := -1
+	if len(runes) > 0 && runes[0] == '/' {
+		commandEnd = 0
+		for commandEnd < len(runes) && runes[commandEnd] != ' ' && runes[commandEnd] != '\t' {
+			commandEnd++
+		}
+	}
 	var out strings.Builder
 	for index, r := range runes {
 		selected := sel != nil && index >= sel.Start && index < sel.End
@@ -261,7 +269,11 @@ func tuiInputLineStyled(th theme.Theme, text string, cursor int, showCursor bool
 		case selected:
 			out.WriteString(uiStyle(chunk, colors.Foreground, colors.Background, false, false, false, false, false))
 		default:
-			out.WriteString(tuiStyle(chunk, th.Text.Primary, false, false, false))
+			color := th.Text.Primary
+			if index < commandEnd {
+				color = th.Accent
+			}
+			out.WriteString(tuiStyle(chunk, color, false, false, false))
 		}
 	}
 	if showCursor && cursor >= len(runes) {

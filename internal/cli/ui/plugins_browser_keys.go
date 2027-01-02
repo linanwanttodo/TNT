@@ -3,12 +3,14 @@
 // 来源：extensions/cli/src/ui/pluginsBrowserKeys.ts
 package ui
 
-// BrowserTabs 是标签栏顺序：已安装 / 官方市场 / 精选市场 / 自定义来源。
+// BrowserTabs 是标签栏顺序：Plugins / Discover / Installed / Built-in / Marketplaces / Errors。
 var BrowserTabs = []string{
+	"plugins",
+	"discover",
 	"installed",
-	"official",
-	"curated",
-	"custom",
+	"builtin",
+	"marketplaces",
+	"errors",
 }
 
 // BrowserTab 是插件浏览器的标签名。
@@ -16,6 +18,8 @@ type BrowserTab string
 
 // 标签常量。
 const (
+	TabPlugins      BrowserTab = "plugins"
+	TabBuiltin      BrowserTab = "builtin"
 	TabInstalled    BrowserTab = "installed"
 	TabOfficial     BrowserTab = "official"
 	TabCurated      BrowserTab = "curated"
@@ -121,23 +125,23 @@ func handleListNavigation(input string, key BrowserKey, ctx *ListKeyContext) boo
 	}
 	if key.UpArrow {
 		ctx.SetSelected(func(prev int) int {
-			if prev-1 < 0 {
-				return 0
+			for index := prev - 1; index >= 0; index-- {
+				if !ctx.Rows[index].Header {
+					return index
+				}
 			}
-			return prev - 1
+			return prev
 		})
 		return true
 	}
 	if key.DownArrow {
 		ctx.SetSelected(func(prev int) int {
-			limit := len(ctx.Rows) - 1
-			if limit < 0 {
-				limit = 0
+			for index := prev + 1; index < len(ctx.Rows); index++ {
+				if !ctx.Rows[index].Header {
+					return index
+				}
 			}
-			if prev+1 > limit {
-				return limit
-			}
-			return prev + 1
+			return prev
 		})
 		return true
 	}
@@ -164,7 +168,10 @@ func handleListRowAction(input string, key BrowserKey, ctx *ListKeyContext) bool
 			ctx.RefreshMarketplaceRow(row)
 			return true
 		}
-		if ctx.Tab == TabServices || ctx.Tab == TabErrors || ctx.Tab == TabStats {
+		if ctx.Tab == TabErrors || ctx.Tab == TabServices || ctx.Tab == TabStats || row.Header {
+			return true
+		}
+		if row.Type == "MCP" || row.Type == "Skill" || row.Marketplace == "" {
 			return true
 		}
 		target := &DetailTarget{Name: row.Name, Marketplace: row.Marketplace}

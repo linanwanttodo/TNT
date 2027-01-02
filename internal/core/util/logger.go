@@ -152,6 +152,12 @@ func (l *CoreLogger) writeFileLocked(line string) {
 	if l.filePath == "" {
 		return
 	}
+	// 进程启动时文件可能已有内容：用实际大小作为起点，否则会先写满再轮转，超过上限近一倍。
+	if l.written == 0 {
+		if info, err := os.Stat(l.filePath); err == nil {
+			l.written = info.Size()
+		}
+	}
 	if l.written+int64(len(line)) > logFileMaxBytes {
 		l.rotateLocked()
 	}

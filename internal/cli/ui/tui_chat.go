@@ -183,6 +183,9 @@ type TUIChat struct {
 	transcriptClickPoint selection.VisualPoint
 	transcriptClickCount int      // 连续点击同一点：2 次选词、3 次选行
 	transcriptPlain      []string // 上次渲染的内容纯文本行，供选区与复制使用
+	transcriptLines      []tuiTranscriptLine
+	transcriptLinesValid bool
+	transcriptPlainValid bool
 	transcriptStart      int
 	transcriptWindowTop  int
 	transcriptWindowLen  int
@@ -701,6 +704,8 @@ func (c *TUIChat) historyItems() []VirtualItem {
 	c.transcriptCacheTheme = th
 	c.transcriptCacheLocale = locale
 	c.transcriptItemsValid = true
+	c.transcriptLinesValid = false
+	c.transcriptPlainValid = false
 	return items
 }
 
@@ -855,7 +860,7 @@ func (c *TUIChat) bannerLines() []string {
 func (c *TUIChat) transcriptContentItems() []VirtualItem {
 	banner, logoRows := c.bannerParts()
 	intro := c.introLines()
-	if c.Props.Rows > 0 {
+	if c.Props.Rows > 0 && len(banner)+len(intro) > 0 {
 		chrome := len(c.statusLines()) + len(c.composerLines())
 		if c.InputBuffer != "" {
 			chrome += len(c.slashPaletteLines())
@@ -883,6 +888,9 @@ func (c *TUIChat) transcriptContentItems() []VirtualItem {
 }
 
 func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
+	if c.transcriptLinesValid {
+		return c.transcriptLines
+	}
 	items := c.transcriptContentItems()
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
 	for _, item := range items {
@@ -894,6 +902,9 @@ func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
 			lines = append(lines, tuiTranscriptLine{text: part, clickKey: key})
 		}
 	}
+	c.transcriptLines = lines
+	c.transcriptLinesValid = true
+	c.transcriptPlainValid = false
 	return lines
 }
 
@@ -1675,11 +1686,21 @@ func (c *TUIChat) slashPaletteLines() []string {
 		lines = append(lines, tuiStyle("-- /"+strings.Join(parsed.path, " ")+" --", th.Text.Secondary, false, false, false))
 		rowItems = append(rowItems, -1)
 	}
+	skillHeaderShown := false
 	for index := first; index < end; index++ {
 		isSelected := index == selected
 		pointer := "  "
 		if isSelected {
 			pointer = "> "
+		}
+		isSkill := filtered[index].Category == "skill"
+		if isSkill && isSelected {
+			pointer = "→ "
+		}
+		if isSkill && !skillHeaderShown {
+			lines = append(lines, tuiStyle(i18n.T("plugins.browser.groupSkills", nil), th.Text.Primary, true, false, false))
+			rowItems = append(rowItems, -1)
+			skillHeaderShown = true
 		}
 		description := truncateDescription(filtered[index].Description)
 		label := lo18PadRight(slashPaletteLabel(filtered[index]), nameWidth)
@@ -2004,7 +2025,7 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if !key.Ctrl && !key.Meta && input != "" {
-		c.inputBuffer().InsertText(input)
+		c.inputBuffer().InsertPaste(input)
 		c.syncInput()
 	}
 }
@@ -2072,9 +2093,18 @@ func (c *TUIChat) handlePasteClipboard() {
 		return
 	}
 	if text, ok := cliutils.ReadClipboardText(cliutils.ReadClipboardOptions{}); ok && text != "" {
-		c.inputBuffer().InsertText(text)
+		c.inputBuffer().InsertPaste(text)
 		c.syncInput()
 	}
+}
+
+// insertPasteText 接收终端的粘贴消息：大段文本折叠成占位符，输入框保持一行。
+func (c *TUIChat) insertPasteText(text string) {
+	if text == "" {
+		return
+	}
+	c.inputBuffer().InsertPaste(text)
+	c.syncInput()
 }
 
 var tuiReadClipboardImage = cliutils.ReadClipboardImage
@@ -2914,11 +2944,14 @@ func (c *TUIChat) View() string {
 	start := c.effectiveStart(len(transcript), capacity)
 	showJumpHint := !c.following && len(transcript) > capacity
 
-	plain := make([]string, len(transcript))
-	for index, line := range transcript {
-		plain[index] = stripANSIForWidth(line.text)
+	if !c.transcriptPlainValid {
+		plain := make([]string, len(transcript))
+		for index, line := range transcript {
+			plain[index] = stripANSIForWidth(line.text)
+		}
+		c.transcriptPlain = plain
+		c.transcriptPlainValid = true
 	}
-	c.transcriptPlain = plain
 
 	// VirtualTranscript 只挂载视口附近的条目，并复用上一帧量到的高度。
 	if c.virtual == nil {
@@ -2955,8 +2988,8 @@ func (c *TUIChat) View() string {
 		text := window[offset]
 		if c.transcriptSelection != nil {
 			row := start + offset
-			if row < len(plain) {
-				if sel := selection.SelectionOnVisualLine(c.transcriptSelection, row, plain[row]); sel != nil {
+			if row < len(c.transcriptPlain) {
+				if sel := selection.SelectionOnVisualLine(c.transcriptSelection, row, c.transcriptPlain[row]); sel != nil {
 					text = tuiHighlightTranscriptLine(text, sel)
 				}
 			}

@@ -368,8 +368,13 @@ func (l *SessionLogger) logAt(level, message string, meta map[string]any, stack 
 	l.appendLine(line)
 }
 
+var sessionLogWriteMu sync.Mutex
+
 func (l *SessionLogger) appendLine(line string) {
 	path := GetSessionLogFilePath()
+	// 多个 goroutine 同时打日志时串行化检查与轮转，避免边写边改名丢行。
+	sessionLogWriteMu.Lock()
+	defer sessionLogWriteMu.Unlock()
 	info, err := os.Stat(path)
 	if err == nil && info.Size()+int64(len(line)+1) > 10*1024*1024 {
 		rotateSessionLog(path)

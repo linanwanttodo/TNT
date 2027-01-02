@@ -15,7 +15,9 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coremcp "github.com/linanwanttodo/TNT/internal/core/mcp"
 	coreplugins "github.com/linanwanttodo/TNT/internal/core/plugins"
+	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 // StatusKind 是插件详情页的状态类型。
@@ -58,6 +60,18 @@ type ListRow struct {
 	SourceLine string `json:"sourceLine,omitempty"`
 	// Kind 为 "add-marketplace" 时表示市场页顶部的合成“+ Add marketplace”行。
 	Kind string `json:"kind,omitempty"`
+	// Type 是聚合列表里条目的类型：Plugin / MCP / Skill。
+	Type string `json:"type,omitempty"`
+	// Scope 是来源（市场名或 user）。
+	Scope string `json:"scope,omitempty"`
+	// Tokens 是上下文开销估算，未知时为 nil。
+	Tokens *int `json:"tokens,omitempty"`
+	// LastUsed 是最近使用时间的可读文案。
+	LastUsed string `json:"lastUsed,omitempty"`
+	// Locked 表示仅用户可用的条目（显示锁图标）。
+	Locked bool `json:"locked,omitempty"`
+	// Header 为 true 时是分组标题行，不可选中也不触发操作。
+	Header bool `json:"header,omitempty"`
 }
 
 // PluginDetailTarget 是详情页的目标插件（TS 的 DetailTarget）。
@@ -519,4 +533,83 @@ func lo18DescribeSource(source *coreplugins.PluginSource) string {
 
 func lo18StatusLabel(kind StatusKind) string {
 	return StatusLabel(kind)
+}
+
+// AggregatedInstalledRows 把已安装的 Plugin、MCP 与 Skill 合并成带分组标题的列表。
+func AggregatedInstalledRows(snapshot BrowserSnapshot, catalogs []coreplugins.CatalogEntry) []ListRow {
+	rows := make([]ListRow, 0, len(snapshot.All)+8)
+	appendGroup := func(title string, items []ListRow) {
+		if len(items) == 0 {
+			return
+		}
+		rows = append(rows, ListRow{Key: "group:" + title, Name: title, Header: true})
+		rows = append(rows, items...)
+	}
+	never := i18n.T("plugins.browser.neverUsed", nil)
+
+	var plugins []ListRow
+	for _, row := range InstalledRowsFor(snapshot, catalogs) {
+		row.Type = "Plugin"
+		row.Scope = row.Marketplace
+		if row.Scope == "" {
+			row.Scope = "user"
+		}
+		row.LastUsed = never
+		for i := range snapshot.All {
+			if snapshot.All[i].Plugin.ID == row.Key {
+				if estimate := coreplugins.EstimatePluginTokens(snapshot.All[i].Plugin); estimate != nil {
+					tokens := estimate.Tokens
+					row.Tokens = &tokens
+				}
+				break
+			}
+		}
+		plugins = append(plugins, row)
+	}
+	appendGroup("Plugins", plugins)
+
+	var mcps []ListRow
+	for _, server := range coremcp.LoadMcpJSONServers("", true) {
+		name, _ := server["name"].(string)
+		if name == "" {
+			continue
+		}
+		disabled, _ := server["disabled"].(bool)
+		enabled := !disabled
+		mcps = append(mcps, ListRow{
+			Key:      "mcp:" + name,
+			Name:     name,
+			Type:     "MCP",
+			Scope:    "user",
+			Enabled:  &enabled,
+			LastUsed: never,
+		})
+	}
+	appendGroup("MCP", mcps)
+
+	var skills []ListRow
+	for _, skill := range coreutils.LoadMarkdownSkills().Skills {
+		enabled := skill.Enabled == nil || *skill.Enabled
+		scope := skill.Group
+		if scope == "" {
+			scope = "user"
+		}
+		var tokens *int
+		if chars := utf16Length(skill.Content); chars > 0 {
+			count := (chars + 3) / 4
+			tokens = &count
+		}
+		skills = append(skills, ListRow{
+			Key:      "skill:" + skill.AbsolutePath,
+			Name:     skill.Name,
+			Type:     "Skill",
+			Scope:    scope,
+			Enabled:  &enabled,
+			Tokens:   tokens,
+			LastUsed: never,
+			Locked:   scope == "user-only",
+		})
+	}
+	appendGroup("Skills", skills)
+	return rows
 }

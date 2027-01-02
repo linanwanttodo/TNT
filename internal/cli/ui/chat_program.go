@@ -261,7 +261,11 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	case tea.PasteMsg:
-		m.chat.HandleKey(msg.Content, lo18Key{Input: msg.Content})
+		if m.chat.modal == nil && !m.chat.ActiveScreen() {
+			m.chat.insertPasteText(msg.Content)
+		} else {
+			m.chat.HandleKey(msg.Content, lo18Key{Input: msg.Content})
+		}
 	case tea.MouseMsg:
 		m.handleMouse(msg)
 	case chatUpdateMsg:
