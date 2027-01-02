@@ -4,6 +4,7 @@
 package services
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,6 +13,10 @@ import (
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
+
+func builtinFreeModelCount() int {
+	return len(coreservices.BuiltinOpencodeFreeModelNames())
+}
 
 func modelTestAssistant() config.AssistantUnrolled {
 	return config.AssistantUnrolled{
@@ -118,9 +123,10 @@ func TestModelServiceSwitchModel(t *testing.T) {
 	})
 
 	t.Run("throws for invalid model index", func(t *testing.T) {
-		for _, index := range []int{5, -1} {
+		total := len(service.GetAvailableChatModels())
+		for _, index := range []int{total, -1} {
 			_, err := service.SwitchModel(index)
-			if err == nil || !strings.Contains(err.Error(), "Invalid model index: ") || !strings.Contains(err.Error(), "Available models: 0-1") {
+			if err == nil || !strings.Contains(err.Error(), "Invalid model index: ") || !strings.Contains(err.Error(), fmt.Sprintf("Available models: 0-%d", total-1)) {
 				t.Fatalf("index %d err = %v", index, err)
 			}
 		}
@@ -168,7 +174,7 @@ func TestModelServiceModelLookups(t *testing.T) {
 			t.Fatalf("Initialize: %v", err)
 		}
 		models := service.GetAvailableChatModels()
-		if len(models) != 2 {
+		if len(models) != 2+builtinFreeModelCount() {
 			t.Fatalf("models = %+v", models)
 		}
 		if models[0].Provider != "openai" || models[0].Name != "GPT-4" || models[0].Index != 0 {
@@ -185,7 +191,7 @@ func TestModelServiceModelLookups(t *testing.T) {
 			t.Fatalf("Initialize: %v", err)
 		}
 		models := service.GetAvailableChatModels()
-		if len(models) != 3 {
+		if len(models) != 3+builtinFreeModelCount() {
 			t.Fatalf("models = %+v", models)
 		}
 		if models[2].Provider != "local" || models[2].Name != "Llama 2" || models[2].Index != 2 {

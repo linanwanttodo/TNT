@@ -191,8 +191,8 @@ func TestAgentFileIntegration(t *testing.T) {
 				t.Fatalf("model initialize failed: %v", err)
 			}
 			models := modelService.GetAvailableChatModels()
-			if len(models) != 2 {
-				t.Fatalf("expected 2 models, got %d", len(models))
+			if len(models) != 2+builtinFreeModelCount() {
+				t.Fatalf("expected %d models, got %d", 2+builtinFreeModelCount(), len(models))
 			}
 			if models[0].Name != "gpt-3.5-turbo" || models[1].Name != "gpt-4" {
 				t.Fatalf("unexpected model names: %+v", models)
@@ -207,8 +207,8 @@ func TestAgentFileIntegration(t *testing.T) {
 				t.Fatalf("model initialize failed: %v", err)
 			}
 			models := modelService.GetAvailableChatModels()
-			if len(models) != 2 {
-				t.Fatalf("expected 2 models, got %d", len(models))
+			if len(models) != 2+builtinFreeModelCount() {
+				t.Fatalf("expected %d models, got %d", 2+builtinFreeModelCount(), len(models))
 			}
 		})
 	})

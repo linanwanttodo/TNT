@@ -29,6 +29,7 @@ func AllBuiltInTools() []*Tool {
 		FetchTool,
 		FindSymbolTool,
 		GenerateImageTool,
+		GoalTool,
 		globFilesTool,
 		&EnterPlanModeTool,
 		&ExitPlanModeTool,

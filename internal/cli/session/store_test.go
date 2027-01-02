@@ -3,9 +3,11 @@
 package session
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -231,7 +233,7 @@ func TestSessionStore(t *testing.T) {
 		}
 	})
 
-	t.Run("appends a compaction record but keeps the older bodies", func(t *testing.T) {
+	t.Run("rewrites a compaction snapshot and archives the older bodies", func(t *testing.T) {
 		newStoreTestEnv(t)
 		first := storeUser("one")
 		second := storeAssistant("two")
@@ -250,8 +252,38 @@ func TestSessionStore(t *testing.T) {
 			t.Fatalf("contents = %v", got)
 		}
 		raw := readTranscriptRaw(t, session.SessionID)
-		if !strings.Contains(raw, `"type":"compaction"`) || !strings.Contains(raw, `"content":"one"`) || !strings.Contains(raw, `"content":"two"`) {
+		if !strings.Contains(raw, `"type":"snapshot"`) || !strings.Contains(raw, `"content":"summary"`) || !strings.Contains(raw, `"content":"three"`) {
 			t.Fatalf("transcript = %s", raw)
+		}
+		if strings.Contains(raw, `"content":"one"`) || strings.Contains(raw, `"content":"two"`) {
+			t.Fatalf("compacted transcript still carries older bodies: %s", raw)
+		}
+		entries, err := os.ReadDir(coresession.GetSessionRoot(session.SessionID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		archived := ""
+		for _, entry := range entries {
+			if strings.HasSuffix(entry.Name(), ".archive.jsonl.gz") {
+				data, err := os.ReadFile(filepath.Join(coresession.GetSessionRoot(session.SessionID), entry.Name()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				reader, err := gzip.NewReader(strings.NewReader(string(data)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				content, err := io.ReadAll(reader)
+				_ = reader.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				archived = string(content)
+				break
+			}
+		}
+		if !strings.Contains(archived, `"content":"one"`) || !strings.Contains(archived, `"content":"two"`) {
+			t.Fatalf("archive does not keep older bodies: %s", archived)
 		}
 	})
 

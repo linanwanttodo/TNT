@@ -50,4 +50,3 @@ func TestHistoryItemsAggregatesConsecutiveToolRounds(t *testing.T) {
 		t.Fatalf("tool rounds produced %d segments, want 1", segments)
 	}
 }
-

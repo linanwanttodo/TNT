@@ -23,9 +23,9 @@ func TestT247CodeModePilot(t *testing.T) {
 		}
 	})
 
-	t.Run("exposes exactly ten read-only tools", func(t *testing.T) {
-		if len(tools.CodeModeTools) != 10 {
-			t.Fatalf("CodeModeTools length = %d, want 10", len(tools.CodeModeTools))
+	t.Run("exposes exactly eleven read-only tools", func(t *testing.T) {
+		if len(tools.CodeModeTools) != 11 {
+			t.Fatalf("CodeModeTools length = %d, want 11", len(tools.CodeModeTools))
 		}
 		for _, tool := range tools.CodeModeTools {
 			if !tool.Readonly {

@@ -79,10 +79,10 @@ type TUIChat struct {
 	IsWaitingForResponse bool
 	ResponseStartTime    time.Time
 	// 本轮实时统计与结束后的汇总行（仅用于界面显示，不进入聊天历史）。
-	StreamInputTokens   int
-	StreamOutputTokens  int
-	StreamTokenRate     float64
-	TurnSummary         string
+	StreamInputTokens  int
+	StreamOutputTokens int
+	StreamTokenRate    float64
+	TurnSummary        string
 	// turnSummaries 把每轮结束后的灰色统计行挂到对应助手消息（消息 id 或 idx:序号），只用于界面。
 	turnSummaries       map[string]string
 	turnStatsActive     bool
@@ -208,12 +208,12 @@ type TUIChat struct {
 	contextEstimateMode     string
 	contextEstimateFullMode bool
 	contextEstimateTokens   int
-	mouseCapture          bool
-	screenDisabledMouse   bool
-	pendingModelSelect    string
-	now                   func() time.Time
-	lastRowMeta           []string // 每一行对应的可点击 key（渲染时记录）
-	lastRendered          bool
+	mouseCapture            bool
+	screenDisabledMouse     bool
+	pendingModelSelect      string
+	now                     func() time.Time
+	lastRowMeta             []string // 每一行对应的可点击 key（渲染时记录）
+	lastRendered            bool
 
 	// 对话记录的拖选选区（坐标是含横幅的内容行与码点列）。
 	transcriptSelection  *selection.ComposerSelectionRange

@@ -178,7 +178,7 @@ func TestSandboxHidesHostProcessesAndKeepsPrivateWritableTmp(t *testing.T) {
 		t.Skip("读取 /proc/<pid> 仅限 Linux")
 	}
 	sample := policy(t)
-	probe := filepath.Join(os.TempDir(), "tnt-sandbox-private-tmp-"+strconv.Itoa(os.Getpid()))
+	probe := filepath.Join("/tmp", "tnt-sandbox-private-tmp-"+strconv.Itoa(os.Getpid()))
 
 	status, stdout := runSandbox(t, sample,
 		"test -d /proc/"+strconv.Itoa(os.Getpid())+" && echo HOST-PID-VISIBLE || echo HOST-PID-HIDDEN; printf t > '"+probe+"' && echo TMP-OK")

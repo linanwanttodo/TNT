@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +84,9 @@ func httpJSON(t *testing.T, method, url string, body any) map[string]any {
 func TestE2ERemoteRelayClosedLoop(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", "..", ".."))
 	serverBin := filepath.Join(t.TempDir(), "tnt-server")
+	if runtime.GOOS == "windows" {
+		serverBin += ".exe"
+	}
 	build := exec.Command("go", "build", "-o", serverBin, "./cmd/tnt-server")
 	build.Dir = root
 	if out, err := build.CombinedOutput(); err != nil {

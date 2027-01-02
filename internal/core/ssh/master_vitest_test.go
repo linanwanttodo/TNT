@@ -205,6 +205,7 @@ func TestChooseSocketLocation(t *testing.T) {
 
 	t.Run("falls back to per-user tmp when both private homes are too long", func(t *testing.T) {
 		long := "/tmp/" + strings.Repeat("b", 90)
+		t.Setenv("TMPDIR", long)
 		uid := 4242
 		location, err := ChooseSocketLocation(ChooseSocketOptions{
 			Destination: "devbox",

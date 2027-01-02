@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -156,8 +158,30 @@ func TestControlLiveSessionPrompt(t *testing.T) {
 	}
 }
 
+func shortControlDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "tnt-acp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func shellTestBinaryPath() string {
+	path := os.Args[0]
+	if runtime.GOOS == "windows" {
+		slash := filepath.ToSlash(path)
+		if len(slash) >= 2 && slash[1] == ':' {
+			slash = "/" + strings.ToLower(slash[:1]) + slash[2:]
+		}
+		path = slash
+	}
+	return "'" + strings.ReplaceAll(path, "'", "'\\''") + "'"
+}
+
 func TestControlHostsExternalAgent(t *testing.T) {
-	command := "TNT_FAKE_ACP_AGENT=1 " + os.Args[0] + " -test.run=TestControlHelperAgent"
+	command := "TNT_FAKE_ACP_AGENT=1 " + shellTestBinaryPath() + " -test.run=TestControlHelperAgent"
 	control := NewControl(LiveControlSource{})
 	defer control.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -207,7 +231,10 @@ func TestControlHostsExternalAgent(t *testing.T) {
 }
 
 func TestControlHostSocketAndStandaloneBridge(t *testing.T) {
-	dir := t.TempDir()
+	if runtime.GOOS == "windows" {
+		t.Skip("unix domain sockets are not available on Windows")
+	}
+	dir := shortControlDir(t)
 	t.Setenv("TNT_GLOBAL_DIR", dir)
 	t.Cleanup(func() { relay.SetACPSessionsProvider(nil) })
 

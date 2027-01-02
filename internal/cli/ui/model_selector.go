@@ -49,8 +49,8 @@ type ModelSelectorOptions struct {
 	OnAdd           func()
 	// OnDelete 删除选中的已配置模型，返回提示或错误。
 	OnDelete func(option ModelOption) error
-	OnCancel        func()
-	Provider        ModelProvider
+	OnCancel func()
+	Provider ModelProvider
 	// Columns 是终端列宽，全屏边框按它铺满。
 	Columns int
 	// CurrentEffort 是当前 effort 档位，仅用于底部状态行显示。

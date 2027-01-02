@@ -6,7 +6,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 )
 
-
 func TestModelsDevPricingCoversOfficialModels(t *testing.T) {
 	usage := core.Usage{PromptTokens: 1_000_000, CompletionTokens: 1_000_000}
 	cost := CalculateRequestCost("anthropic", "deepseek-flash", usage)
@@ -33,4 +32,3 @@ func TestConfiguredPricingOverridesModelsDev(t *testing.T) {
 		t.Fatalf("configured price cost = %+v, want 3", cost)
 	}
 }
-

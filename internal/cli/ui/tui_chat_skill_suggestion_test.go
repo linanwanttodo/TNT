@@ -157,6 +157,7 @@ func TestTUIChatSkillSuggestionLoadsAgentsSkillsFromHome(t *testing.T) {
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
 	home := filepath.Join(root, "home")
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	dir := filepath.Join(home, ".agents", "skills", "foo")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

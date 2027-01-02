@@ -62,6 +62,7 @@ func baseBuiltinTools() []Tool {
 		*CheckBackgroundJobTool,
 		*AskQuestionTool,
 		*AdvisorTool,
+		*GoalTool,
 		*BrowserTool,
 		*ComputerTool,
 		*DebugTool,

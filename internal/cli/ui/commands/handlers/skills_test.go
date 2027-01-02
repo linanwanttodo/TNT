@@ -20,6 +20,7 @@ func setupSkillsTest(t *testing.T) string {
 	root := t.TempDir()
 	t.Setenv("TNT_GLOBAL_DIR", filepath.Join(root, "global"))
 	t.Setenv("HOME", filepath.Join(root, "home"))
+	t.Setenv("USERPROFILE", filepath.Join(root, "home"))
 	skillDir := filepath.Join(root, ".tnt", "skills", "demo")
 	if err := os.MkdirAll(skillDir, 0o755); err != nil {
 		t.Fatal(err)

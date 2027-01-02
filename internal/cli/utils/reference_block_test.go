@@ -41,7 +41,11 @@ func TestAppendReferenceBlock(t *testing.T) {
 	if !strings.HasPrefix(got, "use skill:demo and plugin:acme please\n\n") {
 		t.Fatalf("user text not preserved:\n%s", got)
 	}
-	for _, want := range []string{"<referenced_skills>", "name: demo", "description: Demo skill", "path: " + skillPath, "<referenced_plugins>", "name: acme", "description: Acme plugin", "Read tool"} {
+	resolvedSkillPath, err := filepath.EvalSymlinks(skillPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<referenced_skills>", "name: demo", "description: Demo skill", "path: " + resolvedSkillPath, "<referenced_plugins>", "name: acme", "description: Acme plugin", "Read tool"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("reference block missing %q:\n%s", want, got)
 		}

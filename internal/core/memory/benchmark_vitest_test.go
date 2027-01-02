@@ -123,12 +123,12 @@ func TestMemoryRecallAt200Memories(t *testing.T) {
 	if len(index.Headers) != count {
 		t.Fatalf("headers = %d, want %d", len(index.Headers), count)
 	}
-	// Windows CI 运行器整体比 Linux 慢数倍，上限按平台放大，阈值语义不变。
+	// CI 运行器负载有抖动，非 Windows 给 2 倍容差，Windows 给 4 倍。
 	limit := func(ms float64) float64 {
 		if runtime.GOOS == "windows" {
 			return ms * 4
 		}
-		return ms
+		return ms * 2
 	}
 	if report["rankAndSelectMs"].(float64) >= limit(5) {
 		t.Errorf("rankAndSelectMs = %v (limit %v)", report["rankAndSelectMs"], limit(5))

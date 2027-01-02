@@ -15,8 +15,8 @@ import (
 const PluginContextPrefix = "plugin:"
 
 const (
-	maxReferenceEntries   = 20
-	maxReferenceDescRunes = 160
+	maxReferenceEntries    = 20
+	maxReferenceDescRunes  = 160
 	maxReferenceBlockBytes = 4000
 )
 

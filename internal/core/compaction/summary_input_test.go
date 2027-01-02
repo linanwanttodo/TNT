@@ -48,7 +48,9 @@ func TestSanitizeHistorySplitsSuccessAndFailureOutputs(t *testing.T) {
 	spillPath := ""
 	for _, line := range strings.Split(bigOut, "\n") {
 		if strings.HasPrefix(line, "full output") {
-			spillPath = strings.TrimSpace(line[strings.LastIndex(line, ":")+1:])
+			if parts := strings.SplitN(line, "): ", 2); len(parts) == 2 {
+				spillPath = strings.TrimSpace(parts[1])
+			}
 		}
 	}
 	if data, err := os.ReadFile(spillPath); err != nil || string(data) != big {

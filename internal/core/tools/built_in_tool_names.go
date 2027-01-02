@@ -25,6 +25,7 @@ var BuiltInToolNamesList = []string{
 	"Fetch",
 	"FindSymbol",
 	"GenerateImage",
+	"Goal",
 	"Hover",
 	"ImportGraph",
 	"List",

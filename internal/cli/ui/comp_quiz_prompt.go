@@ -155,9 +155,9 @@ func quizNextUnanswered(states []quizQuestionState, from int) int {
 
 // QuizPrompt 是问答提示的状态模型。
 type QuizPrompt struct {
-	Props       QuizPromptProps
-	questions   []QuizPromptQuestion
-	states      []quizQuestionState
+	Props        QuizPromptProps
+	questions    []QuizPromptQuestion
+	states       []quizQuestionState
 	activeIndex  int
 	submitCursor int
 	submitted    bool

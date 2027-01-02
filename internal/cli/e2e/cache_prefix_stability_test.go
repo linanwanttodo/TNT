@@ -7,9 +7,16 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"sync"
 	"testing"
 )
+
+var volatileClockPattern = regexp.MustCompile(`(Today's date: )\d{4}-\d{2}-\d{2}|(Local time: )\d{4}-\d{2}-\d{2} \d{2}:\d{2}`)
+
+func normalizeVolatileClock(raw string) string {
+	return volatileClockPattern.ReplaceAllString(raw, "${1}${2}<clock>")
+}
 
 type cacheCapturedRequest struct {
 	url  string
@@ -85,7 +92,7 @@ func TestCachePrefixStability(t *testing.T) {
 		if err != nil {
 			t.Fatalf("marshal current: %v", err)
 		}
-		if string(prevJSON) != string(curJSON) {
+		if normalizeVolatileClock(string(prevJSON)) != normalizeVolatileClock(string(curJSON)) {
 			t.Errorf("JSON differs:\nprevious: %s\ncurrent: %s", prevJSON, curJSON)
 		}
 	}

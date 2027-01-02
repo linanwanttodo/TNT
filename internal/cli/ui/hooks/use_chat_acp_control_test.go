@@ -3,13 +3,22 @@ package hooks
 
 import (
 	"os"
+	"runtime"
 	"testing"
 
 	acp "github.com/linanwanttodo/TNT/internal/cli/acp"
 )
 
 func TestSetupACPControlStartsAndStopsSocket(t *testing.T) {
-	t.Setenv("TNT_GLOBAL_DIR", t.TempDir())
+	if runtime.GOOS == "windows" {
+		t.Skip("unix domain sockets are not available on Windows")
+	}
+	dir, err := os.MkdirTemp("", "tnt-acp-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("TNT_GLOBAL_DIR", dir)
 	t.Setenv("TNT_ACP_CONTROL", "")
 	stop := setupACPControl(&ChatController{})
 	if _, err := os.Stat(acp.ControlSocketPath()); err != nil {

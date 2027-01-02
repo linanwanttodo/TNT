@@ -79,7 +79,7 @@ func TestModelServiceDirect(t *testing.T) {
 			t.Fatalf("Initialize: %v", err)
 		}
 		models := service.GetAvailableChatModels()
-		if len(models) != 2 {
+		if len(models) != 2+builtinFreeModelCount() {
 			t.Fatalf("models = %+v", models)
 		}
 		if initial.Model == nil || initial.Model.Name != "GPT-4" {
@@ -108,7 +108,7 @@ func TestModelServiceDirect(t *testing.T) {
 		if _, err := service.Initialize(assistant, nil, nil); err != nil {
 			t.Fatalf("Initialize: %v", err)
 		}
-		_, err := service.SwitchModel(5)
+		_, err := service.SwitchModel(len(service.GetAvailableChatModels()))
 		if err == nil || !strings.Contains(err.Error(), "Invalid model index") {
 			t.Fatalf("err = %v", err)
 		}
