@@ -31,7 +31,7 @@ func TestTUIChatLayoutHeaderAndComposer(t *testing.T) {
 		if composerIndex < 0 && strings.Contains(line, "Ask anything") {
 			composerIndex = i
 		}
-		if logoIndex < 0 && strings.Contains(line, "███████") {
+		if logoIndex < 0 && (strings.Contains(line, "█") || strings.Contains(line, "░")) {
 			logoIndex = i
 		}
 	}

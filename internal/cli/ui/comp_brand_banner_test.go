@@ -12,6 +12,17 @@ import (
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 )
 
+// brandShadowFree 去掉 ANSI、左边距与描边方块，恢复字标字形行用于比对。
+func brandShadowFree(frame string) string {
+	lines := strings.Split(ansi.Strip(frame), "\n")
+	for i, line := range lines {
+		line = strings.ReplaceAll(line, "░", " ")
+		line = strings.TrimPrefix(line, "   ")
+		lines[i] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // brandTestLeftEdge 返回一行去掉 ANSI 后首个可见字符的显示列。
 func brandTestLeftEdge(line string) int {
 	plain := ansi.Strip(line)
@@ -25,14 +36,22 @@ func TestBrandBanner(t *testing.T) {
 
 	t.Run("draws the wordmark, the name and the version", func(t *testing.T) {
 		frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 80})
-		for _, want := range []string{"███████  ██   ██  ███████", "TNT CLI v1.2.3", "Send /help for help information."} {
-			if !strings.Contains(frame, want) {
+		for _, want := range []string{"██████████  ███    ███  ██████████", "TNT CLI v1.2.3", "Send /help for help information."} {
+			if !strings.Contains(brandShadowFree(frame), want) {
 				t.Fatalf("frame missing %q:\n%s", want, frame)
 			}
 		}
 		for _, unwanted := range []string{"╭", "Directory:"} {
 			if strings.Contains(frame, unwanted) {
 				t.Fatalf("frame should not contain %q:\n%s", unwanted, frame)
+			}
+		}
+		for _, line := range strings.Split(ansi.Strip(frame), "\n") {
+			if strings.Contains(line, "█") {
+				if !strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "   ") {
+					t.Fatalf("wordmark should keep a 2-column left margin: %q", line)
+				}
+				break
 			}
 		}
 	})
@@ -69,7 +88,7 @@ func TestBrandBanner(t *testing.T) {
 
 	t.Run("switches to the compact wordmark when the terminal is narrow", func(t *testing.T) {
 		frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 24})
-		if !strings.Contains(frame, "▀██▀ █▄ █ ▀██▀") {
+		if !strings.Contains(brandShadowFree(frame), "▀██▀ █▄ █ ▀██▀") {
 			t.Fatalf("frame missing compact wordmark:\n%s", frame)
 		}
 		if strings.Contains(frame, "███████") {
@@ -88,7 +107,7 @@ func TestBrandBanner(t *testing.T) {
 			"  ███    ██ █ ██    ███",
 			"  ███    ██  ███    ███",
 		} {
-			if !strings.Contains(frame, row) {
+			if !strings.Contains(brandShadowFree(frame), row) {
 				t.Fatalf("frame missing wordmark row %q:\n%s", row, frame)
 			}
 		}

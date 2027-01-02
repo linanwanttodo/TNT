@@ -1,16 +1,30 @@
-// 启动页品牌横幅：四行（或窄屏两行）字标在上，版本、模型与帮助指向三行紧随其下，
-// 整块左对齐贴左边缘。
+// 启动页品牌横幅：字标在上（留 2 列左边距），版本、模型与帮助指向三行紧随其下。
+// 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；字标带竖向蓝色渐变、
+// 描边阴影与可选的一轮斜向流光动画。
 //
 // 来源：extensions/cli/src/ui/components/BrandBanner.tsx
 package ui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
+
+var brandLargeLogoRows = []string{
+	"██████████  ███    ███  ██████████",
+	"██████████  ████   ███  ██████████",
+	"   ████     █████  ███     ████   ",
+	"   ████     ██ ██  ███     ████   ",
+	"   ████     ██  ██ ███     ████   ",
+	"   ████     ██   █████     ████   ",
+	"   ████     ██    ████     ████   ",
+	"   ████     ██     ███     ████   ",
+}
 
 var brandLogoRows = []string{
 	"███████  ██   ██  ███████",
@@ -22,9 +36,38 @@ var brandLogoRows = []string{
 var brandCompactLogoRows = []string{"▀██▀ █▄ █ ▀██▀", " ██  █ ▀█  ██ "}
 
 const (
+	brandLargeLogoMinColumns   = 72
 	brandWideLogoMinColumns    = 30
 	brandCompactLogoMinColumns = 20
+	brandLogoLeftMargin        = 2
+	brandShimmerHalfWidth      = 3
 )
+
+// BrandAnimationFrames 是字标流光动画的总帧数；第 1..Frames-1 帧播放，结束后回到静态终帧。
+const BrandAnimationFrames = 12
+
+// BrandAnimationIntervalMs 是字标动画每帧间隔（毫秒）。
+const BrandAnimationIntervalMs = 70
+
+func brandLogoFor(columns int) []string {
+	switch {
+	case columns >= brandLargeLogoMinColumns:
+		return brandLargeLogoRows
+	case columns >= brandWideLogoMinColumns:
+		return brandLogoRows
+	case columns >= brandCompactLogoMinColumns:
+		return brandCompactLogoRows
+	}
+	return nil
+}
+
+// brandLogoRowCount 返回字标块占用的行数（字形行 + 上下各一圈描边）。
+func brandLogoRowCount(columns int) int {
+	if len(brandLogoFor(columns)) == 0 {
+		return 0
+	}
+	return len(brandLogoFor(columns)) + 2
+}
 
 // BrandBannerProps 是品牌横幅的输入。
 type BrandBannerProps struct {
@@ -33,6 +76,8 @@ type BrandBannerProps struct {
 	Model   *ModelStatus
 	// NoColor 覆盖环境探测（nil 时读 NO_COLOR）。
 	NoColor *bool
+	// Frame 为 1..BrandAnimationFrames-1 时渲染流光动画帧；其余值渲染静态终帧。
+	Frame int
 }
 
 // RenderBrandBanner 渲染横幅文本：字标在上，版本/模型/帮助三行在下方左对齐。
@@ -48,21 +93,14 @@ func RenderBrandBanner(props BrandBannerProps) string {
 		}
 	}
 	thinking := GetThinkingDepth(props.Model)
-	var logo []string
-	if columns >= brandWideLogoMinColumns {
-		logo = brandLogoRows
-	} else if columns >= brandCompactLogoMinColumns {
-		logo = brandCompactLogoRows
-	}
+	logo := brandLogoFor(columns)
 	noColor := os.Getenv("NO_COLOR") != ""
 	if props.NoColor != nil {
 		noColor = *props.NoColor
 	}
-	theme := tuiTheme()
-	logoColor := theme.ClaudeShimmer
-	if noColor {
-		logoColor = ""
-	}
+	th := tuiTheme()
+	color := uiColorsEnabled && !noColor
+	logoLines := renderBrandWordmark(logo, props.Frame, color, th)
 
 	modelLine := modelName
 	if thinking != "" {
@@ -70,17 +108,204 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	}
 	texts := []string{
 		compStyle(fmt.Sprintf("TNT CLI v%s", props.Version), "", "", true, false, false, false, false),
-		compStyle(modelLine, theme.Text.Secondary, "", false, false, false, false, false),
-		compStyle(i18n.T("intro.helpHint", nil), theme.Text.Secondary, "", false, false, false, false, false),
+		compStyle(modelLine, th.Text.Secondary, "", false, false, false, false, false),
+		compStyle(i18n.T("intro.helpHint", nil), th.Text.Secondary, "", false, false, false, false, false),
 	}
 
-	lines := make([]string, 0, len(logo)+len(texts)+1)
-	for _, row := range logo {
-		lines = append(lines, compStyle(row, logoColor, "", false, false, false, false, false))
-	}
-	if len(logo) > 0 {
+	lines := make([]string, 0, len(logoLines)+len(texts)+1)
+	lines = append(lines, logoLines...)
+	if len(logoLines) > 0 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, texts...)
 	return strings.Join(lines, "\n")
+}
+
+// renderBrandWordmark 把字标网格渲染成带描边阴影、竖向蓝渐变与斜向流光的行。
+func renderBrandWordmark(rows []string, frame int, color bool, th theme.Theme) []string {
+	height := len(rows)
+	if height == 0 {
+		return nil
+	}
+	width := 0
+	for _, row := range rows {
+		if n := len([]rune(row)); n > width {
+			width = n
+		}
+	}
+	grid := make([][]rune, height)
+	for r, row := range rows {
+		cells := make([]rune, width)
+		for i := range cells {
+			cells[i] = ' '
+		}
+		for i, ch := range []rune(row) {
+			cells[i] = ch
+		}
+		grid[r] = cells
+	}
+	isGlyph := func(r, c int) bool {
+		return r >= 0 && r < height && c >= 0 && c < width && grid[r][c] != ' '
+	}
+	light, deep := brandGradientColors(th)
+	shadowRGB := brandShadowColor(th)
+	wavePos := brandShimmerPosition(frame, width, height)
+	out := make([]string, 0, height+2)
+	for r := -1; r <= height; r++ {
+		type cell struct {
+			ch    rune
+			token string
+		}
+		cells := make([]cell, 0, width+2)
+		rowShare := 0.0
+		if height > 1 {
+			rowShare = float64(r) / float64(height-1)
+		}
+		base := brandMixRGB(light, deep, math.Max(0, math.Min(1, rowShare)))
+		for c := -1; c <= width; c++ {
+			if isGlyph(r, c) {
+				glyph := brandGlyphColor(base, r, c, wavePos)
+				cells = append(cells, cell{ch: grid[r][c], token: brandHexToken(glyph)})
+				continue
+			}
+			shadow := false
+			for dr := -1; dr <= 1 && !shadow; dr++ {
+				for dc := -1; dc <= 1; dc++ {
+					if isGlyph(r+dr, c+dc) {
+						shadow = true
+						break
+					}
+				}
+			}
+			if shadow {
+				cells = append(cells, cell{ch: '░', token: brandHexToken(shadowRGB)})
+			} else {
+				cells = append(cells, cell{ch: ' '})
+			}
+		}
+		for len(cells) > 0 && cells[len(cells)-1].ch == ' ' {
+			cells = cells[:len(cells)-1]
+		}
+		var b strings.Builder
+		b.WriteString(strings.Repeat(" ", brandLogoLeftMargin))
+		for i := 0; i < len(cells); {
+			j := i + 1
+			for j < len(cells) && cells[j].token == cells[i].token {
+				j++
+			}
+			run := make([]rune, 0, j-i)
+			for _, c := range cells[i:j] {
+				run = append(run, c.ch)
+			}
+			text := string(run)
+			if color && cells[i].token != "" {
+				text = uiStyle(text, cells[i].token, "", false, false, false, false, false)
+			}
+			b.WriteString(text)
+			i = j
+		}
+		out = append(out, strings.TrimRight(b.String(), " "))
+	}
+	return out
+}
+
+// brandGlyphColor 返回字标字形单元格的颜色：基色叠加上斜向高亮带内的提亮。
+func brandGlyphColor(base [3]int, r, c, wavePos int) [3]int {
+	if wavePos == -1 || r < 0 {
+		return base
+	}
+	d := c - 2*r - wavePos
+	if d < 0 {
+		d = -d
+	}
+	if d > brandShimmerHalfWidth {
+		return base
+	}
+	k := float64(brandShimmerHalfWidth-d) / float64(brandShimmerHalfWidth)
+	return brandMixRGB(base, [3]int{255, 255, 255}, 0.7*k)
+}
+
+// brandShimmerPosition 返回当前帧斜向高亮带的位置（按 列-2*行 计）；静态帧返回 -1。
+func brandShimmerPosition(frame, width, height int) int {
+	if frame <= 0 || frame >= BrandAnimationFrames {
+		return -1
+	}
+	start := -2*(height-1) - brandShimmerHalfWidth - 1
+	end := width + brandShimmerHalfWidth
+	t := float64(frame) / float64(BrandAnimationFrames)
+	return int(math.Round(float64(start) + float64(end-start)*t))
+}
+
+func brandGradientColors(th theme.Theme) ([3]int, [3]int) {
+	light := brandTokenRGB(th.ClaudeShimmer, [3]int{138, 217, 251})
+	deep := brandMixRGB(brandTokenRGB(th.Accent, [3]int{90, 200, 250}), [3]int{4, 22, 70}, 0.55)
+	return light, deep
+}
+
+// brandShadowColor 取字标描边颜色：深色背景用更深的方块，浅色背景用灰色方块。
+func brandShadowColor(th theme.Theme) [3]int {
+	if brandThemeIsLight(th) {
+		return brandTokenRGB(th.Text.Subtle, [3]int{140, 140, 140})
+	}
+	return brandTokenRGB(th.Background.Composer, [3]int{70, 70, 70})
+}
+
+func brandThemeIsLight(th theme.Theme) bool {
+	return strings.Contains(strings.ToLower(th.SyntaxName), "light")
+}
+
+func brandTokenRGB(token string, fallback [3]int) [3]int {
+	hex := lipglossColor(token)
+	if r, g, b, ok := brandParseHex(hex); ok {
+		return [3]int{r, g, b}
+	}
+	named := map[string][3]int{
+		"black": {0, 0, 0}, "red": {205, 49, 49}, "green": {13, 188, 121}, "yellow": {229, 229, 16},
+		"blue": {36, 114, 200}, "magenta": {188, 63, 188}, "cyan": {17, 168, 205}, "white": {229, 229, 229},
+		"gray": {140, 140, 140}, "grey": {140, 140, 140}, "blackbright": {102, 102, 102},
+		"redbright": {241, 76, 76}, "greenbright": {35, 209, 139}, "yellowbright": {245, 245, 67},
+		"bluebright": {59, 142, 234}, "magentabright": {214, 112, 214}, "cyanbright": {41, 184, 219},
+		"whitebright": {255, 255, 255},
+	}
+	if rgb, ok := named[strings.ToLower(strings.TrimSpace(token))]; ok {
+		return rgb
+	}
+	return fallback
+}
+
+func brandParseHex(value string) (int, int, int, bool) {
+	if !strings.HasPrefix(value, "#") || len(value) != 7 {
+		return 0, 0, 0, false
+	}
+	var rgb [3]int
+	for i := 0; i < 3; i++ {
+		n := 0
+		for _, ch := range value[1+i*2 : 3+i*2] {
+			n *= 16
+			switch {
+			case ch >= '0' && ch <= '9':
+				n += int(ch - '0')
+			case ch >= 'a' && ch <= 'f':
+				n += int(ch-'a') + 10
+			case ch >= 'A' && ch <= 'F':
+				n += int(ch-'A') + 10
+			default:
+				return 0, 0, 0, false
+			}
+		}
+		rgb[i] = n
+	}
+	return rgb[0], rgb[1], rgb[2], true
+}
+
+func brandHexToken(rgb [3]int) string {
+	return fmt.Sprintf("#%02x%02x%02x", rgb[0], rgb[1], rgb[2])
+}
+
+func brandMixRGB(a, b [3]int, t float64) [3]int {
+	var out [3]int
+	for i := range out {
+		out[i] = int(math.Round(float64(a[i]) + (float64(b[i])-float64(a[i]))*t))
+	}
+	return out
 }

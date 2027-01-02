@@ -95,6 +95,14 @@ type TUIChat struct {
 	showFileSearch    bool
 	fileSearchFilter  string
 	selectedFileIndex int
+	// @ 建议：文件索引在菜单打开时取一次快照，候选按过滤词缓存。
+	// shortcut: 索引在菜单打开期间完成刷新时要重开菜单才可见；索引变更事件化后在这里失效缓存。
+	atSources    []SuggestionSource
+	atAgents     []SuggestionSource
+	atResources  []SuggestionSource
+	atFilter     string
+	atItems      []SuggestionItem
+	atItemsValid bool
 
 	// 输入框里 `skill:` 触发的技能上下文列表。
 	showSkillSearch    bool
@@ -167,9 +175,11 @@ type TUIChat struct {
 	vimBuffer     *tuiVimBuffer
 	vimActive     bool
 
-	lastEscape          time.Time
-	following           bool
-	scrollTop           int
+	lastEscape time.Time
+	following  bool
+	scrollTop  int
+	// bannerFrame 是启动页字标流光动画的当前帧；0 表示静态终帧。
+	bannerFrame         int
 	mouseCapture        bool
 	screenDisabledMouse bool
 	pendingModelSelect  string
@@ -441,6 +451,19 @@ func (c *TUIChat) advanceSpinner() {
 		c.spinner = NewLoadingAnimationModel(LoadingAnimationOptions{Color: tuiTheme().Claude})
 	}
 	_, _ = c.spinner.Update(loadingAnimationTickMsg{})
+}
+
+// advanceBannerFrame 推进启动页字标动画；返回 false 表示动画结束并回到静态终帧。
+func (c *TUIChat) advanceBannerFrame() bool {
+	if c.bannerFrame <= 0 {
+		return false
+	}
+	c.bannerFrame++
+	if c.bannerFrame >= BrandAnimationFrames {
+		c.bannerFrame = 0
+		return false
+	}
+	return true
 }
 
 func (c *TUIChat) modeLabel() string { return modeLabel(c.Mode) }
@@ -826,14 +849,9 @@ func (c *TUIChat) modelStatus() *ModelStatus {
 // 终端过矮时省略字标，列宽较窄时退回两行紧凑字标。
 func (c *TUIChat) bannerParts() ([]string, int) {
 	columns := c.Props.Columns
-	banner := RenderBrandBanner(BrandBannerProps{Version: version.Version, Columns: columns, Model: c.modelStatus()})
+	banner := RenderBrandBanner(BrandBannerProps{Version: version.Version, Columns: columns, Model: c.modelStatus(), Frame: c.bannerFrame})
 	lines := strings.Split(banner, "\n")
-	logoRows := 0
-	if columns >= brandWideLogoMinColumns {
-		logoRows = len(brandLogoRows)
-	} else if columns >= brandCompactLogoMinColumns {
-		logoRows = len(brandCompactLogoRows)
-	}
+	logoRows := brandLogoRowCount(columns)
 	// 字标块由 logo 行 + 一个空行组成。
 	if logoRows > 0 && len(lines) >= logoRows {
 		if c.Props.Rows < 14 {
@@ -866,10 +884,11 @@ func (c *TUIChat) transcriptContentItems() []VirtualItem {
 		if c.InputBuffer != "" {
 			chrome += len(c.slashPaletteLines())
 		}
-		// 内容放不下时整块省略字标（保留版本行），不把字标切成半截。
+		// 内容放不下时整块省略字标（保留版本行），不把字标切成半截；字标被顶出后停止动画。
 		for logoRows > 0 && len(banner)+len(intro)+chrome+1 > c.Props.Rows {
 			banner = banner[logoRows:]
 			logoRows = 0
+			c.bannerFrame = 0
 		}
 	}
 	history := c.historyItems()
@@ -1288,8 +1307,7 @@ func (c *TUIChat) setHistoryInput(text string) {
 	c.InputBuffer = text
 	c.SlashSelected = 0
 	c.composerSelection = nil
-	c.showFileSearch = false
-	c.fileSearchFilter = ""
+	c.closeFileSearch()
 	c.showSkillSearch = false
 	c.skillSearchFilter = ""
 }
@@ -1303,9 +1321,7 @@ func (c *TUIChat) inputHistory() *coreutils.InputHistory {
 
 // ClearInput 清空输入框（Ctrl+C 先清输入再退出）。
 func (c *TUIChat) ClearInput() {
-	c.showFileSearch = false
-	c.fileSearchFilter = ""
-	c.selectedFileIndex = 0
+	c.closeFileSearch()
 	c.setInput("")
 	c.inputBuffer().SetCursor(0)
 	c.historyNavActive = false
@@ -1319,7 +1335,7 @@ func (c *TUIChat) syncFileSearchState() {
 	text := c.InputBuffer
 	trimmed := strings.TrimLeftFunc(text, isSpaceRune)
 	if c.IsRemoteMode || strings.HasPrefix(trimmed, "!") || strings.HasPrefix(trimmed, "/") {
-		c.showFileSearch = false
+		c.closeFileSearch()
 		return
 	}
 	cursor := c.inputBuffer().Cursor()
@@ -1327,11 +1343,28 @@ func (c *TUIChat) syncFileSearchState() {
 	cursor = utf8.RuneCountInString(before)
 	index := activeFileSearchAtIndex(before)
 	if index == -1 {
-		c.showFileSearch = false
+		c.closeFileSearch()
 		return
 	}
+	c.openFileSearch(tuiRuneSlice(before, index+1, cursor))
+}
+
+// closeFileSearch 关闭 @ 文件建议菜单并丢掉索引快照与候选缓存。
+func (c *TUIChat) closeFileSearch() {
+	c.showFileSearch = false
+	c.fileSearchFilter = ""
+	c.selectedFileIndex = 0
+	c.atSources, c.atAgents, c.atResources = nil, nil, nil
+	c.atItemsValid = false
+}
+
+// openFileSearch 打开 @ 文件建议菜单；过滤词没变时保留上次的候选。
+func (c *TUIChat) openFileSearch(filter string) {
+	if !c.showFileSearch || c.fileSearchFilter != filter {
+		c.atItemsValid = false
+	}
 	c.showFileSearch = true
-	c.fileSearchFilter = tuiRuneSlice(before, index+1, cursor)
+	c.fileSearchFilter = filter
 	c.selectedFileIndex = 0
 }
 
@@ -1394,12 +1427,20 @@ func (c *TUIChat) atSuggestions() []SuggestionItem {
 	if !c.showFileSearch {
 		return nil
 	}
-	files, agents, resources := c.atSuggestionSources()
-	return mergeSuggestionGroups(
-		fileSuggestionItems(files, c.fileSearchFilter),
-		filterSuggestionItems(agentSuggestionItems(agents), c.fileSearchFilter),
-		filterSuggestionItems(mcpSuggestionItems(resources), c.fileSearchFilter),
+	if c.atItemsValid && c.atFilter == c.fileSearchFilter {
+		return c.atItems
+	}
+	if c.atSources == nil {
+		c.atSources, c.atAgents, c.atResources = c.atSuggestionSources()
+	}
+	c.atItems = mergeSuggestionGroups(
+		fileSuggestionItems(c.atSources, c.fileSearchFilter),
+		filterSuggestionItems(agentSuggestionItems(c.atAgents), c.fileSearchFilter),
+		filterSuggestionItems(mcpSuggestionItems(c.atResources), c.fileSearchFilter),
 	)
+	c.atFilter = c.fileSearchFilter
+	c.atItemsValid = true
+	return c.atItems
 }
 
 func (c *TUIChat) fileSuggestionLines() []string {
@@ -1552,12 +1593,19 @@ func (c *TUIChat) acceptAtSuggestion(item SuggestionItem) {
 	c.setInput(newText)
 	c.inputBuffer().SetCursor(newCursor)
 	c.InputBuffer = newText
-	c.showFileSearch = false
+	if item.IsDirectory {
+		// 选中的是目录：补上 `/` 后菜单留在原地，接着列这一层的内容。
+		c.syncFileSearchState()
+	} else {
+		c.closeFileSearch()
+	}
 	if item.FilePath != "" && c.OnFileAttached != nil {
 		AttachFileContent(c.OnFileAttached, item.FilePath)
 	}
 }
 
+// handleFileSuggestionKey 只吃掉菜单里的导航与确认键；其它键（退格、字符、光标移动）
+// 照常改输入框，菜单是否还开着由 syncFileSearchState 跟着文本重新判断。
 func (c *TUIChat) handleFileSuggestionKey(key lo18Key) bool {
 	if !c.showFileSearch {
 		return false
@@ -1583,7 +1631,7 @@ func (c *TUIChat) handleFileSuggestionKey(key lo18Key) bool {
 			}
 		}
 		return true
-	case key.Return || key.Tab:
+	case (key.Return && !key.Shift) || key.Tab:
 		items := c.atSuggestions()
 		if len(items) > 0 {
 			c.acceptAtSuggestion(items[clampInt(c.selectedFileIndex, 0, len(items)-1)])
@@ -1591,7 +1639,7 @@ func (c *TUIChat) handleFileSuggestionKey(key lo18Key) bool {
 		}
 		return false
 	}
-	return len(c.atSuggestions()) > 0
+	return false
 }
 
 func slashCommandsFromUIItems(items []SlashCommandUIItem) []SlashCommand {
@@ -2068,7 +2116,7 @@ func (c *TUIChat) handleEscape() {
 		return
 	}
 	if c.showFileSearch {
-		c.showFileSearch = false
+		c.closeFileSearch()
 		return
 	}
 	if len(c.slashPaletteLines()) > 0 {
@@ -2936,6 +2984,9 @@ func (c *TUIChat) View() string {
 		capacity = maxInt(capacity, len(transcript))
 	}
 	start := c.effectiveStart(len(transcript), capacity)
+	if start > 0 && c.bannerFrame > 0 {
+		c.bannerFrame = 0
+	}
 	showJumpHint := !c.following && len(transcript) > capacity
 
 	if !c.transcriptPlainValid {

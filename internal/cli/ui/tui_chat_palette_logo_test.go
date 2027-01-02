@@ -37,8 +37,8 @@ func TestTUIChatBannerShowsFullLogoWhenTallEnough(t *testing.T) {
 	chat.Props.Columns = 80
 	chat.Props.Rows = 24
 	joined := strings.Join(chat.bannerLines(), "\n")
-	for _, row := range introLogoRows {
-		if !strings.Contains(joined, row) {
+	for _, row := range brandLargeLogoRows {
+		if !strings.Contains(brandShadowFree(joined), strings.TrimRight(row, " ")) {
 			t.Fatalf("banner missing logo row %q:\n%s", row, joined)
 		}
 	}

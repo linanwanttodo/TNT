@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"os"
 	"path/filepath"
 	"time"
 
@@ -57,6 +58,22 @@ var ChatBridgeFactory func(props TUIRootProps) *ChatBridge
 
 type chatTickMsg struct{}
 type chatUpdateMsg struct{}
+type bannerTickMsg struct{}
+
+// bannerTickInterval 是启动页字标动画的帧间隔；播完一轮就停止，不常驻重绘。
+const bannerTickInterval = BrandAnimationIntervalMs * time.Millisecond
+
+// bannerAnimationAllowed 报告启动页是否播放字标动画：仅 TTY、未设
+// TNT_NO_ANIMATION=1 / NO_COLOR、且未要求减少动态效果时播放。
+func bannerAnimationAllowed() bool {
+	if stdoutIsTTY == nil || !stdoutIsTTY() {
+		return false
+	}
+	if os.Getenv("TNT_NO_ANIMATION") == "1" || os.Getenv("NO_COLOR") != "" {
+		return false
+	}
+	return !PrefersReducedMotion(nil)
+}
 
 // fallbackPollInterval 是事件推送之外的兜底轮询间隔（仅防丢失通知，不承担流式刷新）。
 const fallbackPollInterval = 250 * time.Millisecond
@@ -171,10 +188,33 @@ func (m *chatTUIModel) Init() tea.Cmd {
 	if m.bridge != nil && m.bridge.Start != nil {
 		go m.bridge.Start()
 	}
-	if m.bridge == nil {
-		return m.scheduleTick()
+	cmds := []tea.Cmd{m.scheduleTick()}
+	if m.bridge != nil {
+		cmds = append(cmds, waitForUpdate(m.bridge.Updates))
 	}
-	return tea.Batch(m.scheduleTick(), waitForUpdate(m.bridge.Updates))
+	if bannerAnimationAllowed() {
+		m.chat.bannerFrame = 1
+		cmds = append(cmds, m.scheduleBannerTick())
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *chatTUIModel) scheduleBannerTick() tea.Cmd {
+	return tea.Tick(bannerTickInterval, func(time.Time) tea.Msg { return bannerTickMsg{} })
+}
+
+// stopBannerAnimation 立刻定格到静态终帧；动画播完或内容变化后不再挂新的 tick。
+func (m *chatTUIModel) stopBannerAnimation() {
+	if m.chat != nil {
+		m.chat.bannerFrame = 0
+	}
+}
+
+// bannerContentChanged 报告启动页内容是否已变化（开始打字、出现历史或滚动）。
+func (m *chatTUIModel) bannerContentChanged() bool {
+	c := m.chat
+	return c.InputBuffer != "" || len(c.ChatHistory) > 0 || c.IsWaitingForResponse || c.IsCompacting ||
+		c.scrollTop > 0 || !c.following
 }
 
 // needsTick 报告界面是否处于需要定时刷新的动态状态：回合运行/压缩（spinner）、
@@ -233,6 +273,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.chat.Props.Columns = msg.Width
 		m.chat.Props.Rows = msg.Height
 	case tea.KeyPressMsg:
+		m.stopBannerAnimation()
 		if msg.String() == "ctrl+c" {
 			if m.chat.IsWaitingForResponse || m.chat.IsCompacting {
 				m.chat.OnInterrupt()
@@ -261,6 +302,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 	case tea.PasteMsg:
+		m.stopBannerAnimation()
 		if m.chat.modal == nil && !m.chat.ActiveScreen() {
 			m.chat.insertPasteText(msg.Content)
 		} else {
@@ -271,7 +313,15 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case chatUpdateMsg:
 		m.sync()
 		m.updateTitle()
+		if m.bannerContentChanged() {
+			m.stopBannerAnimation()
+		}
 		return m, tea.Batch(waitForUpdate(m.bridge.Updates), m.scheduleTick())
+	case bannerTickMsg:
+		if m.chat.bannerFrame != 0 && m.chat.advanceBannerFrame() {
+			return m, m.scheduleBannerTick()
+		}
+		return m, m.scheduleTick()
 	case chatTickMsg:
 		m.ticking = false
 		m.chat.advanceSpinner()

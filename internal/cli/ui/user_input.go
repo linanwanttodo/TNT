@@ -510,25 +510,46 @@ func fileSuggestionFromPath(path string) SuggestionItem {
 	}
 }
 
+// topLevelPathItems 是 `@` 后的第一级：顶层目录在前、顶层文件在后。
 func topLevelPathItems(files []SuggestionSource) []SuggestionItem {
+	return pathChildItems(files, "", "")
+}
+
+// pathChildItems 列出目录前缀 dir 下的下一级条目，名字以 prefix 开头（不分大小写）；
+// 目录排在前并以 `/` 结尾，文件排在后。
+func pathChildItems(files []SuggestionSource, dir, prefix string) []SuggestionItem {
+	needle := strings.ToLower(prefix)
 	directories := map[string]SuggestionItem{}
 	plainFiles := map[string]SuggestionItem{}
 	for _, file := range files {
-		segments := strings.Split(file.Path, "/")
-		if len(segments) > 1 {
-			directory := segments[0]
-			if _, ok := directories[directory]; !ok {
-				directories[directory] = SuggestionItem{
+		if !strings.HasPrefix(file.Path, dir) {
+			continue
+		}
+		rest := file.Path[len(dir):]
+		if rest == "" {
+			continue
+		}
+		if idx := strings.Index(rest, "/"); idx >= 0 {
+			name := rest[:idx]
+			if !strings.HasPrefix(strings.ToLower(name), needle) {
+				continue
+			}
+			child := dir + name + "/"
+			if _, ok := directories[child]; !ok {
+				directories[child] = SuggestionItem{
 					Kind:        "file",
-					Key:         "file:" + directory + "/",
-					Label:       directory + "/",
-					InsertText:  directory + "/",
+					Key:         "file:" + child,
+					Label:       child,
+					InsertText:  child,
 					IsDirectory: true,
 				}
 			}
-		} else if file.Path != "" {
-			plainFiles[file.Path] = fileSuggestionFromPath(file.Path)
+			continue
 		}
+		if !strings.HasPrefix(strings.ToLower(rest), needle) {
+			continue
+		}
+		plainFiles[file.Path] = fileSuggestionFromPath(file.Path)
 	}
 	dirItems := make([]SuggestionItem, 0, len(directories))
 	for _, d := range directories {
@@ -565,20 +586,35 @@ func fileSuggestionItems(files []SuggestionSource, query string) []SuggestionIte
 	if query == "" {
 		return topLevelPathItems(files)
 	}
+	if idx := strings.LastIndex(query, "/"); idx != -1 {
+		// 路径查询逐级下钻：只列这一层目录的内容，选中目录补 `/` 后继续往里走。
+		return pathChildItems(files, query[:idx+1], query[idx+1:])
+	}
 	needle := strings.ToLower(query)
-	matches := make([]SuggestionItem, 0)
+	// 本层同前缀的目录/文件排在最前（`@src` 先给 `src/`），后面再补整条路径里的命中。
+	matches := pathChildItems(files, "", query)
+	seen := make(map[string]bool, len(matches))
+	for _, item := range matches {
+		seen[item.Key] = true
+	}
 	for _, file := range files {
+		if len(matches) >= suggestionResultLimit {
+			break
+		}
 		idx := strings.LastIndex(file.Path, "/")
 		description := ""
 		if idx != -1 {
 			description = file.Path[:idx]
 		}
-		if strings.Contains(strings.ToLower(file.Path+" "+description), needle) {
-			matches = append(matches, fileSuggestionFromPath(file.Path))
-			if len(matches) >= suggestionResultLimit {
-				break
-			}
+		if !strings.Contains(strings.ToLower(file.Path+" "+description), needle) {
+			continue
 		}
+		item := fileSuggestionFromPath(file.Path)
+		if seen[item.Key] {
+			continue
+		}
+		seen[item.Key] = true
+		matches = append(matches, item)
 	}
 	return matches
 }
