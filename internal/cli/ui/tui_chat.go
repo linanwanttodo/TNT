@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/x/ansi"
 	clicache "github.com/linanwanttodo/TNT/internal/cli/cache"
@@ -84,11 +85,12 @@ type TUIChat struct {
 	IsRemoteMode         bool
 	RemoteStatus         string
 
-	InputBuffer   string
-	Mode          string
-	SlashCommands []SlashCommandUIItem
-	SlashSelected int
-	HistoryIndex  int
+	InputBuffer      string
+	Mode             string
+	SlashCommands    []SlashCommandUIItem
+	SlashSelected    int
+	HistoryIndex     int
+	historyNavActive bool
 
 	showFileSearch    bool
 	fileSearchFilter  string
@@ -183,8 +185,6 @@ type TUIChat struct {
 	transcriptClickPoint selection.VisualPoint
 	transcriptClickCount int      // 连续点击同一点：2 次选词、3 次选行
 	transcriptPlain      []string // 上次渲染的内容纯文本行，供选区与复制使用
-	transcriptLines      []tuiTranscriptLine
-	transcriptLinesValid bool
 	transcriptPlainValid bool
 	transcriptStart      int
 	transcriptWindowTop  int
@@ -208,6 +208,8 @@ type TUIChat struct {
 	composerInputOffset    int // 输入行在 composerLines() 里的起始下标
 	composerInputTopRow    int // 输入首行的屏幕行（0 起）
 	composerInputLineCount int
+	composerLayoutCache    *tuiComposerLayout
+	composerScroll         int // 输入区可见窗口的首个视觉行
 	// footerRow 是状态栏所在的屏幕行（0 起），footerThinkStart/End 是
 	// 思考深度片段的列范围（0 起，闭区间）；未显示时为 -1。
 	footerRow        int
@@ -704,7 +706,6 @@ func (c *TUIChat) historyItems() []VirtualItem {
 	c.transcriptCacheTheme = th
 	c.transcriptCacheLocale = locale
 	c.transcriptItemsValid = true
-	c.transcriptLinesValid = false
 	c.transcriptPlainValid = false
 	return items
 }
@@ -888,9 +889,6 @@ func (c *TUIChat) transcriptContentItems() []VirtualItem {
 }
 
 func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
-	if c.transcriptLinesValid {
-		return c.transcriptLines
-	}
 	items := c.transcriptContentItems()
 	lines := make([]tuiTranscriptLine, 0, len(c.ChatHistory)*3)
 	for _, item := range items {
@@ -902,9 +900,6 @@ func (c *TUIChat) transcriptContentLines() []tuiTranscriptLine {
 			lines = append(lines, tuiTranscriptLine{text: part, clickKey: key})
 		}
 	}
-	c.transcriptLines = lines
-	c.transcriptLinesValid = true
-	c.transcriptPlainValid = false
 	return lines
 }
 
@@ -1034,15 +1029,24 @@ func (c *TUIChat) composerLines() []string {
 		})
 		lines = append(lines, tuiStyle("  "+hint, th.Text.Secondary, false, false, true))
 	}
-	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused))
-	c.composerInputOffset = len(lines)
+	if c.historyNavActive {
+		if index, total, active := c.inputHistory().NavigationPosition(); active && total > 0 {
+			header := i18n.T("composer.historyPosition", map[string]any{
+				"current": index + 1,
+				"total":   total,
+			})
+			lines = append(lines, tuiStyle("── "+header+" ──", th.Text.Secondary, false, false, false))
+		}
+	}
 	inputLines := c.inputLines()
 	c.composerInputLineCount = len(inputLines)
+	lines = append(lines, c.composerInputRule(th, true, focused))
+	c.composerInputOffset = len(lines)
 	lines = append(lines, inputLines...)
 	if c.showSkillSearch {
 		lines = append(lines, c.skillSuggestionLines()...)
 	}
-	lines = append(lines, tuiComposerRule(th, c.Props.Columns, focused), footer)
+	lines = append(lines, c.composerInputRule(th, false, focused), footer)
 	return lines
 }
 
@@ -1064,41 +1068,15 @@ func (c *TUIChat) inputLines() []string {
 		}
 		return []string{marker + tuiPlaceholder(th, placeholder)}
 	}
-	runes := []rune(text)
-	if cursor < 0 {
-		cursor = 0
-	}
-	if cursor > len(runes) {
-		cursor = len(runes)
-	}
-	logicalRow := 0
-	logicalCol := cursor
-	lineStart := 0
-	for i := 0; i < cursor; i++ {
-		if runes[i] == '\n' {
-			logicalRow++
-			lineStart = i + 1
-		}
-	}
-	logicalCol = cursor - lineStart
-	layout := c.composerVisualLines()
-	cursorVisual := -1
-	cursorCol := 0
-	for index, line := range layout {
-		if line.logical != logicalRow {
-			continue
-		}
-		length := len([]rune(line.text))
-		if logicalCol >= line.startCol && logicalCol <= line.startCol+length {
-			if cursorVisual == -1 || logicalCol < line.startCol+length || index == len(layout)-1 {
-				cursorVisual = index
-				cursorCol = logicalCol - line.startCol
-			}
-		}
-	}
+	layout := c.composerLayout()
+	rows := layout.rows
+	logicalRow, logicalCol := layout.cursorLogical(cursor)
+	cursorVisual, cursorCol := layout.cursorRow(logicalRow, logicalCol)
+	first, last := c.composerVisibleWindow(len(rows), cursorVisual)
 	selectionColors := selection.CurrentSelectionColors()
-	result := make([]string, 0, len(layout))
-	for index, line := range layout {
+	result := make([]string, 0, last-first)
+	for index := first; index < last; index++ {
+		line := rows[index]
 		prefix := "  "
 		if index == 0 {
 			prefix = marker
@@ -1317,6 +1295,8 @@ func (c *TUIChat) ClearInput() {
 	c.selectedFileIndex = 0
 	c.setInput("")
 	c.inputBuffer().SetCursor(0)
+	c.historyNavActive = false
+	c.HistoryIndex = 0
 	if c.history != nil {
 		c.history.ResetNavigation()
 	}
@@ -1330,21 +1310,15 @@ func (c *TUIChat) syncFileSearchState() {
 		return
 	}
 	cursor := c.inputBuffer().Cursor()
-	runes := []rune(text)
-	if cursor > len(runes) {
-		cursor = len(runes)
-	}
-	index := activeFileSearchAtIndex(string(runes[:cursor]))
+	before := tuiRunePrefix(text, cursor)
+	cursor = utf8.RuneCountInString(before)
+	index := activeFileSearchAtIndex(before)
 	if index == -1 {
 		c.showFileSearch = false
 		return
 	}
 	c.showFileSearch = true
-	if index+1 <= cursor {
-		c.fileSearchFilter = string(runes[index+1 : cursor])
-	} else {
-		c.fileSearchFilter = ""
-	}
+	c.fileSearchFilter = tuiRuneSlice(before, index+1, cursor)
 	c.selectedFileIndex = 0
 }
 
@@ -1355,15 +1329,15 @@ func (c *TUIChat) syncSkillSearchState() {
 		c.showSkillSearch = false
 		return
 	}
-	runes := []rune(c.InputBuffer)
-	cursor := clampInt(c.inputBuffer().Cursor(), 0, len(runes))
-	index := ActiveSkillContextAtIndex(string(runes[:cursor]))
-	if index == -1 {
+	before := tuiRunePrefix(c.InputBuffer, c.inputBuffer().Cursor())
+	tokenStart := strings.LastIndexFunc(before, isSpaceRune) + 1
+	token := before[tokenStart:]
+	if !strings.HasPrefix(token, cliutils.SkillContextPrefix) {
 		c.showSkillSearch = false
 		return
 	}
 	c.showSkillSearch = true
-	c.skillSearchFilter = string(runes[index+len([]rune(cliutils.SkillContextPrefix)) : cursor])
+	c.skillSearchFilter = token[len(cliutils.SkillContextPrefix):]
 	c.selectedSkillIndex = 0
 }
 
@@ -1615,6 +1589,9 @@ func slashCommandsFromUIItems(items []SlashCommandUIItem) []SlashCommand {
 
 // slashPaletteState 解析当前输入所在层级与过滤后的候选（支持子命令树）。
 func (c *TUIChat) slashPaletteState() (slashParse, []SlashCommand) {
+	if !startsWithSlashCommand(c.InputBuffer) {
+		return slashParse{}, nil
+	}
 	tree := slashCommandsFromUIItems(c.SlashCommands)
 	parsed := compParseSlashInput(c.InputBuffer, len([]rune(c.InputBuffer)), tree)
 	if !parsed.active {
@@ -1959,35 +1936,47 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 	}
 	multiline := strings.Contains(c.InputBuffer, "\n")
 	if key.UpArrow {
-		if matches := c.slashPaletteMatches(); len(matches) > 0 {
-			if c.SlashSelected > 0 {
-				c.SlashSelected--
-			} else {
-				c.SlashSelected = len(matches) - 1
+		if !c.historyNavActive {
+			if matches := c.slashPaletteMatches(); len(matches) > 0 {
+				if c.SlashSelected > 0 {
+					c.SlashSelected--
+				} else {
+					c.SlashSelected = len(matches) - 1
+				}
+				return
 			}
-			return
 		}
-		if !multiline {
+		if !multiline || c.historyNavActive {
 			if entry := c.inputHistory().NavigateUp(c.InputBuffer); entry != nil {
+				c.historyNavActive = true
+				c.HistoryIndex, _, _ = c.inputHistory().NavigationPosition()
 				c.setInput(*entry)
 			}
 		}
 		return
 	}
 	if key.DownArrow {
-		if matches := c.slashPaletteMatches(); len(matches) > 0 {
-			if c.SlashSelected < len(matches)-1 {
-				c.SlashSelected++
-			} else {
-				c.SlashSelected = 0
+		if !c.historyNavActive {
+			if matches := c.slashPaletteMatches(); len(matches) > 0 {
+				if c.SlashSelected < len(matches)-1 {
+					c.SlashSelected++
+				} else {
+					c.SlashSelected = 0
+				}
+				return
 			}
-			return
 		}
-		if !multiline {
+		if !multiline || c.historyNavActive {
 			if entry := c.inputHistory().NavigateDown(); entry != nil {
 				c.setInput(*entry)
 			} else {
 				c.setInput("")
+			}
+			if _, _, active := c.inputHistory().NavigationPosition(); active {
+				c.HistoryIndex, _, _ = c.inputHistory().NavigationPosition()
+			} else {
+				c.historyNavActive = false
+				c.HistoryIndex = 0
 			}
 		}
 		return
@@ -2025,6 +2014,8 @@ func (c *TUIChat) HandleKey(input string, key lo18Key) {
 		return
 	}
 	if !key.Ctrl && !key.Meta && input != "" {
+		c.historyNavActive = false
+		c.HistoryIndex = 0
 		c.inputBuffer().InsertPaste(input)
 		c.syncInput()
 	}
@@ -2111,7 +2102,7 @@ var tuiReadClipboardImage = cliutils.ReadClipboardImage
 
 func (c *TUIChat) submitInput() {
 	c.inputBuffer().ExpandAllPasteBlocks()
-	text := strings.TrimSpace(c.InputBuffer)
+	text := strings.TrimSpace(c.inputBuffer().Text())
 	if text == "" {
 		return
 	}
@@ -2225,44 +2216,13 @@ type tuiComposerVisualLine struct {
 	startCol int
 }
 
-// composerVisualLines 按终端可用宽度把输入文本折成视觉行。
+// composerVisualLines 按终端可用宽度把输入文本折成视觉行；结果按文本与宽度缓存。
 func (c *TUIChat) composerVisualLines() []tuiComposerVisualLine {
-	text := c.inputBuffer().Text()
-	width := maxInt(20, c.Props.Columns-4)
-	logicalLines := strings.Split(text, "\n")
-	out := make([]tuiComposerVisualLine, 0, len(logicalLines))
-	for row, line := range logicalLines {
-		runes := []rune(line)
-		if len(runes) == 0 {
-			out = append(out, tuiComposerVisualLine{text: "", logical: row, startCol: 0})
-			continue
-		}
-		start := 0
-		lineWidth := 0
-		for i := 0; i < len(runes); i++ {
-			charWidth := tbStringWidth(string(runes[i]))
-			if lineWidth+charWidth > width && i > start {
-				out = append(out, tuiComposerVisualLine{text: string(runes[start:i]), logical: row, startCol: start})
-				start = i
-				lineWidth = 0
-			}
-			lineWidth += charWidth
-		}
-		out = append(out, tuiComposerVisualLine{text: string(runes[start:]), logical: row, startCol: start})
-	}
-	if len(out) == 0 {
-		out = append(out, tuiComposerVisualLine{text: "", logical: 0, startCol: 0})
-	}
-	return out
+	return c.composerLayout().rows
 }
 
 func (c *TUIChat) composerTextLines() []string {
-	layout := c.composerVisualLines()
-	out := make([]string, 0, len(layout))
-	for _, line := range layout {
-		out = append(out, line.text)
-	}
-	return out
+	return c.composerLayout().texts
 }
 
 func (c *TUIChat) composerVisualToLogicalMap() [][2]int {
@@ -2279,17 +2239,21 @@ func (c *TUIChat) composerPointAt(row, col int) (selection.VisualPoint, string, 
 	if row < 0 || lineIndex < 0 || lineIndex >= c.composerInputLineCount {
 		return selection.VisualPoint{}, "", false
 	}
-	lines := c.composerTextLines()
-	line := ""
-	if lineIndex < len(lines) {
-		line = lines[lineIndex]
+	layoutIndex := c.composerScroll + lineIndex
+	rows := c.composerVisualLines()
+	if layoutIndex < 0 || layoutIndex >= len(rows) {
+		return selection.VisualPoint{}, "", false
 	}
+	line := rows[layoutIndex].text
 	x := col - 2
 	if x < 0 {
 		x = 0
 	}
-	point := selection.VisualPoint{Row: lineIndex, Col: selection.VisualColFromX(line, x)}
-	return selection.ClampVisualPoint(point, []string{line}), line, true
+	pointCol := selection.VisualColFromX(line, x)
+	if n := utf8.RuneCountInString(line); pointCol > n {
+		pointCol = n
+	}
+	return selection.VisualPoint{Row: layoutIndex, Col: pointCol}, line, true
 }
 
 func (c *TUIChat) moveComposerCursorTo(point selection.VisualPoint) {
@@ -2922,7 +2886,7 @@ func (c *TUIChat) View() string {
 	status := c.statusLines()
 	composer := c.composerLines()
 	palette := []string(nil)
-	if c.InputBuffer != "" {
+	if c.InputBuffer != "" && !c.historyNavActive {
 		palette = c.slashPaletteLines()
 		if len(palette) == 0 || c.showFileSearch {
 			palette = c.fileSuggestionLines()

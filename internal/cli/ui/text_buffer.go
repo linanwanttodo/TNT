@@ -472,14 +472,9 @@ func (b *TextBuffer) InsertPaste(text string) {
 
 func (b *TextBuffer) insertTextLocked(text string) {
 	normalized := normalizeLineEndings(text)
-	runes := []rune(b.text)
-	insert := []rune(normalized)
-	next := make([]rune, 0, len(runes)+len(insert))
-	next = append(next, runes[:b.cursor]...)
-	next = append(next, insert...)
-	next = append(next, runes[b.cursor:]...)
-	b.text = string(next)
-	b.cursor += len(insert)
+	at := tuiRuneByteIndex(b.text, b.cursor)
+	b.text = b.text[:at] + normalized + b.text[at:]
+	b.cursor += utf8.RuneCountInString(normalized)
 }
 
 // DeleteCharAt 删除指定位置的字符；删除光标前的字符时同步左移光标。

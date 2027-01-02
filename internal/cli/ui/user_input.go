@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
@@ -330,23 +331,11 @@ func (u *UserInput) updateFileSearchState() {
 
 // activeFileSearchAtIndex 找到光标前开启文件搜索的 "@"：必须在词首且与光标间无空白。
 func activeFileSearchAtIndex(beforeCursor string) int {
-	runes := []rune(beforeCursor)
-	for i := len(runes) - 1; i >= 0; i-- {
-		if runes[i] != '@' {
-			continue
-		}
-		if i != 0 {
-			last := runes[i-1]
-			if last != ' ' && last != '\n' {
-				continue
-			}
-		}
-		after := string(runes[i+1:])
-		if !strings.Contains(after, " ") && !strings.Contains(after, "\n") {
-			return i
-		}
+	start := strings.LastIndexAny(beforeCursor, " \n") + 1
+	if !strings.HasPrefix(beforeCursor[start:], "@") {
+		return -1
 	}
-	return -1
+	return utf8.RuneCountInString(beforeCursor[:start])
 }
 
 // ---- 斜杠命令解析（对应 slashCommandParser.ts） ----

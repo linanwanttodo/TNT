@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	maxHistorySize       = 1000
+	maxHistorySize       = 100
 	compactLineThreshold = maxHistorySize * 2
 )
 
@@ -352,6 +352,13 @@ func (h *InputHistory) NavigateDown() *string {
 	original := h.originalInput
 	h.resetNavigationLocked()
 	return &original
+}
+
+// NavigationPosition 返回当前历史导航位置：index 从 0（最新）起，total 是条目总数。
+func (h *InputHistory) NavigationPosition() (index, total int, active bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.currentIndex, len(h.history), h.currentIndex >= 0
 }
 
 // ResetNavigation 清空导航位置与原始输入。
