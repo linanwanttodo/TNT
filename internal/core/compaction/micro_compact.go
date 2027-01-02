@@ -210,6 +210,9 @@ func clearedToolCallStates(item core.ChatHistoryItem) (core.ChatHistoryItem, int
 // MicroCompactHistory 清掉最后一轮用户消息之前各轮的工具结果正文，
 // 至少保留最后一轮；没有更早内容时原样返回。
 func MicroCompactHistory(history []core.ChatHistoryItem) MicroCompactResult {
+	if !ContextWindowManagementEnabled() {
+		return MicroCompactResult{History: history}
+	}
 	lastUserIndex := -1
 	for index, item := range history {
 		if !item.Hidden && item.Message.Role == "user" {

@@ -32,7 +32,7 @@ func TestCompactionDoesNotLoopWhenPruningCannotReduceHistory(t *testing.T) {
 	calls := 0
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		calls++
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := []core.ChatHistoryItem{
 		{Message: core.ChatMessage{Role: "system", Content: strings.Repeat("word ", 5000)}, ContextItems: []core.ContextItemWithID{}},
@@ -51,7 +51,7 @@ func TestCompactionDoesNotLoopWithHistoryEndingInAssistantMessage(t *testing.T) 
 	calls := 0
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		calls++
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	big := strings.Repeat("word ", 5000)
 	history := []core.ChatHistoryItem{
@@ -73,7 +73,7 @@ func TestCompactionPrunesWhenPruningReducesSize(t *testing.T) {
 	calls := 0
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		calls++
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := []core.ChatHistoryItem{
 		{Message: core.ChatMessage{Role: "system", Content: "System message"}, ContextItems: []core.ContextItemWithID{}},

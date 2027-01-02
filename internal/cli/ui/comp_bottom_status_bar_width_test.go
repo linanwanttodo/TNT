@@ -93,7 +93,7 @@ func TestBottomStatusBarContextAndCache(t *testing.T) {
 	t.Run("renders percent with tokens and cache hit rate on the right", func(t *testing.T) {
 		bar := NewBottomStatusBar(props)
 		frame := bar.Render()
-		for _, want := range []string{"12.3% 12k/100k", "cache 98%"} {
+		for _, want := range []string{"ctx 12% 12k/100k", "cache 98%"} {
 			if !strings.Contains(frame, want) {
 				t.Fatalf("frame missing %q: %q", want, frame)
 			}
@@ -107,7 +107,7 @@ func TestBottomStatusBarContextAndCache(t *testing.T) {
 		narrow := props
 		narrow.Columns = 80
 		frame := NewBottomStatusBar(narrow).Render()
-		for _, want := range []string{"12.3% 12k/100k", "cache 98%"} {
+		for _, want := range []string{"ctx 12% 12k/100k", "cache 98%"} {
 			if !strings.Contains(frame, want) {
 				t.Fatalf("narrow frame missing %q: %q", want, frame)
 			}
@@ -117,14 +117,24 @@ func TestBottomStatusBarContextAndCache(t *testing.T) {
 		}
 	})
 
-	t.Run("hides the cache segment when there is no data", func(t *testing.T) {
+	t.Run("shows both readouts before any request", func(t *testing.T) {
+		empty := BottomStatusBarProps{Model: &ModelStatus{Name: "deepseek-chat"}, Columns: 120}
+		frame := NewBottomStatusBar(empty).Render()
+		for _, want := range []string{"ctx 0%", "cache 0%"} {
+			if !strings.Contains(frame, want) {
+				t.Fatalf("frame missing %q before any request: %q", want, frame)
+			}
+		}
+	})
+
+	t.Run("shows zero cache hit rate when there is no data", func(t *testing.T) {
 		noCache := props
 		noCache.CacheHitRate = nil
 		frame := NewBottomStatusBar(noCache).Render()
-		if strings.Contains(frame, "cache ") {
-			t.Fatalf("frame should not show an empty cache segment: %q", frame)
+		if !strings.Contains(frame, "cache 0%") {
+			t.Fatalf("frame missing zero cache readout: %q", frame)
 		}
-		if !strings.Contains(frame, "12.3% 12k/100k") {
+		if !strings.Contains(frame, "ctx 12% 12k/100k") {
 			t.Fatalf("frame missing context usage: %q", frame)
 		}
 	})

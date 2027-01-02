@@ -31,7 +31,9 @@ import (
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/cli/voice"
 	"github.com/linanwanttodo/TNT/internal/core"
+	corecontext "github.com/linanwanttodo/TNT/internal/core/context"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
@@ -179,13 +181,16 @@ type TUIChat struct {
 	following  bool
 	scrollTop  int
 	// bannerFrame 是启动页字标流光动画的当前帧；0 表示静态终帧。
-	bannerFrame         int
-	mouseCapture        bool
-	screenDisabledMouse bool
-	pendingModelSelect  string
-	now                 func() time.Time
-	lastRowMeta         []string // 每一行对应的可点击 key（渲染时记录）
-	lastRendered        bool
+	bannerFrame int
+	// contextEstimateMode/Tokens 缓存首轮前系统提示词估算，模式不变时复用。
+	contextEstimateMode   string
+	contextEstimateTokens int
+	mouseCapture          bool
+	screenDisabledMouse   bool
+	pendingModelSelect    string
+	now                   func() time.Time
+	lastRowMeta           []string // 每一行对应的可点击 key（渲染时记录）
+	lastRendered          bool
 
 	// 对话记录的拖选选区（坐标是含横幅的内容行与码点列）。
 	transcriptSelection  *selection.ComposerSelectionRange
@@ -453,15 +458,14 @@ func (c *TUIChat) advanceSpinner() {
 	_, _ = c.spinner.Update(loadingAnimationTickMsg{})
 }
 
-// advanceBannerFrame 推进启动页字标动画；返回 false 表示动画结束并回到静态终帧。
+// advanceBannerFrame 推进启动页字标动画，一轮播完从头循环；未启动时返回 false。
 func (c *TUIChat) advanceBannerFrame() bool {
 	if c.bannerFrame <= 0 {
 		return false
 	}
 	c.bannerFrame++
 	if c.bannerFrame >= BrandAnimationFrames {
-		c.bannerFrame = 0
-		return false
+		c.bannerFrame = 1
 	}
 	return true
 }
@@ -1251,7 +1255,7 @@ func (c *TUIChat) handleVimKey(input string, key lo18Key) bool {
 	return run(vimKey).Handled
 }
 
-// contextUsage 返回最近一次请求实测的上下文占用；模型未声明窗口时为空。
+// contextUsage 返回上下文占用：优先最近一次请求的实测值，首轮前用系统提示词估算。
 func (c *TUIChat) contextUsage() uiutils.ContextUsage {
 	model := services.Services.Model.GetState().Model
 	if model == nil || model.ContextLength == nil || *model.ContextLength <= 0 {
@@ -1259,9 +1263,26 @@ func (c *TUIChat) contextUsage() uiutils.ContextUsage {
 	}
 	measured := session.GetSessionUsage().PromptTokens
 	if measured <= 0 {
+		measured = c.estimatedContextTokens()
+	}
+	if measured <= 0 {
 		return uiutils.ContextUsage{ContextWindow: *model.ContextLength}
 	}
 	return uiutils.ContextUsageFrom(&measured, *model.ContextLength)
+}
+
+// estimatedContextTokens 粗估首轮前系统提示词占用的 token 数，按模式缓存。
+func (c *TUIChat) estimatedContextTokens() int {
+	if services.Services.SystemMessage == nil {
+		return 0
+	}
+	if c.contextEstimateMode == c.Mode {
+		return c.contextEstimateTokens
+	}
+	prompt := services.Services.SystemMessage.GetSystemMessage(permissions.PermissionMode(c.Mode))
+	c.contextEstimateMode = c.Mode
+	c.contextEstimateTokens = corecontext.EstimateContextTextTokens(prompt)
+	return c.contextEstimateTokens
 }
 
 // contextReadoutLine 返回上下文用量提示行；模型未声明窗口或未测到用量时返回空串。

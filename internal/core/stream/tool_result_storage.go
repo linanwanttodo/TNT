@@ -129,6 +129,9 @@ func spillToolResult(options SpillOversizedToolResultOptions, limit int, force b
 	callID := options.CallID
 	// 存储副本与内联摘录都会被模型读取，因此直接调用方也走同样脱敏。
 	content := util.RedactToolResultForModel(options.Content, toolName)
+	if !compaction.ToolResultCompressionEnabled() {
+		return spillOutcome{Text: content}
+	}
 	if limit <= 0 {
 		limit = PREVIEW_CHARS
 	}

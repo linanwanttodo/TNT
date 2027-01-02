@@ -142,10 +142,11 @@ func promptTokenCount(prompt string) int {
 // compactionPrompt 返回本次压缩的摘要提示词；用户指令只引导侧重点，不替换交接结构。
 func compactionPrompt(instructions string) string {
 	trimmed := strings.TrimSpace(instructions)
+	base := coreutil.CompactionPrompt + summarySectionsInstruction()
 	if trimmed == "" {
-		return coreutil.CompactionPrompt
+		return base
 	}
-	return coreutil.CompactionPrompt + "\n\n" +
+	return base + "\n\n" +
 		"The user gave these instructions for this compaction. Follow them " +
 		"where they do not conflict with the structure above:\n" +
 		trimmed
@@ -344,6 +345,7 @@ func generateCompactionSummary(
 		},
 	}
 
+	retriedValidation := false
 	for attempt := 0; attempt < 3; attempt++ {
 		content = ""
 		response, err := summarize(ctx, SummaryRequest{
@@ -356,6 +358,24 @@ func generateCompactionSummary(
 		if err == nil {
 			if content == "" && response != "" {
 				content = response
+			}
+			if strings.TrimSpace(content) == "" {
+				break
+			}
+			if validateErr := ValidateCompactionSummary(content); validateErr != nil {
+				if !retriedValidation {
+					retriedValidation = true
+					next := make([]core.ChatHistoryItem, 0, len(currentRequest)+1)
+					next = append(next, currentRequest...)
+					next = append(next, core.ChatHistoryItem{Message: core.ChatMessage{
+						Role: "user",
+						Content: "Your previous handoff brief was rejected: " + validateErr.Error() +
+							". Rewrite it using every required section heading with a non-empty value under each, concise and concrete.",
+					}})
+					currentRequest = next
+					continue
+				}
+				return summaryGenerationResult{}, fmt.Errorf("invalid compaction summary: %w", validateErr)
 			}
 			break
 		}
@@ -420,7 +440,20 @@ func CompactChatHistory(
 	}
 	split := SplitHistoryAtRetainBudget(historyToUse, contextBudget.RetainTokens, model)
 	historyToSummarize := split.SummaryHistory
-	historyForCompaction := BuildSummaryRequest(historyToSummarize, prompt).History
+	if previousSummaryText(split.SummaryHistory) != "" {
+		prompt += "\n\nAn earlier handoff brief is present in the history above as a fixed prefix. " +
+			"Keep its still-valid facts and exact identifiers, and merge in only the newer turns after it."
+	}
+	buildSummaryRequest := func(history []core.ChatHistoryItem) []core.ChatHistoryItem {
+		// 先微压缩清掉旧工具输出正文，再按成功/失败清洗摘要输入，大输出落盘只留引用。
+		micro := MicroCompactHistory(history)
+		cleaned := micro.History
+		if ToolResultCompressionEnabled() {
+			cleaned = SanitizeHistoryForSummary(cleaned)
+		}
+		return BuildSummaryRequest(cleaned, prompt).History
+	}
+	historyForCompaction := buildSummaryRequest(historyToSummarize)
 
 	hasSystemMessageInHistory := false
 	for _, item := range chatHistory {
@@ -453,7 +486,7 @@ func CompactChatHistory(
 			break
 		}
 		historyToSummarize = prunedHistory
-		historyForCompaction = BuildSummaryRequest(historyToSummarize, prompt).History
+		historyForCompaction = buildSummaryRequest(historyToSummarize)
 	}
 
 	if utils.CountChatHistoryTokens(historyForCompaction, model) > availableForInput {
@@ -536,16 +569,16 @@ func CompactChatHistory(
 		if opts.Restore != nil {
 			restoreOptions = *opts.Restore
 		}
-		if restoreItem := BuildRestoreContextItem(historyToUse, model, restoreOptions); restoreItem != nil {
-			compactionMessage.ContextItems = append(compactionMessage.ContextItems, *restoreItem)
-		}
 		index := 0
 		if systemMessage != nil {
-			compactedHistory[1] = compactionMessage
 			index = 1
-		} else {
-			compactedHistory[0] = compactionMessage
 		}
+		if CompactionLifecycleHooksEnabled() {
+			if restoreItem := BuildRestoreContextItem(historyToUse, model, restoreOptions); restoreItem != nil {
+				compactionMessage.ContextItems = append(compactionMessage.ContextItems, *restoreItem)
+			}
+		}
+		compactedHistory[index] = compactionMessage
 		return &CompactionResult{
 			CompactedHistory:  compactedHistory,
 			CompactionContent: compactionContent,

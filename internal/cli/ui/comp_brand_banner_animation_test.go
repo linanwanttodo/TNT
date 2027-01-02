@@ -23,8 +23,8 @@ func TestBrandWordmarkAnimation(t *testing.T) {
 	}
 
 	// 流光带随帧向右下方移动，并提亮带内字形。
-	pos := brandShimmerPosition(6, 34, len(brandLargeLogoRows))
-	if pos < 0 || brandShimmerPosition(BrandAnimationFrames, 34, len(brandLargeLogoRows)) != -1 {
+	pos := brandShimmerPosition(6, 40, len(brandLargeLogoRows))
+	if pos < 0 || brandShimmerPosition(BrandAnimationFrames, 40, len(brandLargeLogoRows)) != -1 {
 		t.Fatal("shimmer band should exist during animation and be off in the static frame")
 	}
 	base := [3]int{100, 150, 220}
@@ -50,18 +50,21 @@ func TestBrandWordmarkAnimation(t *testing.T) {
 	}
 }
 
-func TestBrandAnimationStopsAtStaticFrame(t *testing.T) {
+func TestBrandAnimationLoops(t *testing.T) {
 	chat := &TUIChat{bannerFrame: 1}
 	for frame := 2; frame < BrandAnimationFrames; frame++ {
 		if !chat.advanceBannerFrame() {
 			t.Fatalf("animation stopped early at frame %d", frame)
 		}
 	}
-	if chat.advanceBannerFrame() {
-		t.Fatal("animation should stop after the last frame")
+	if !chat.advanceBannerFrame() {
+		t.Fatal("animation should loop after the last frame")
 	}
-	if chat.bannerFrame != 0 {
-		t.Fatalf("bannerFrame = %d, want static frame 0", chat.bannerFrame)
+	if chat.bannerFrame != 1 {
+		t.Fatalf("bannerFrame = %d, want restart frame 1", chat.bannerFrame)
+	}
+	if (&TUIChat{}).advanceBannerFrame() {
+		t.Fatal("static banner should not advance")
 	}
 }
 

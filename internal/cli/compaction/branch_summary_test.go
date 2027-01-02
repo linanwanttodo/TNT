@@ -56,14 +56,14 @@ func TestSummarizeBranchAsksSummarizerWithAbandonedTurns(t *testing.T) {
 		Model: model,
 		Summarize: func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 			sent = request.History
-			return "brief", nil
+			return validTestSummary, nil
 		},
 	})
 	if err != nil {
 		t.Fatalf("SummarizeBranch: %v", err)
 	}
-	if content != "brief" {
-		t.Fatalf("content = %q, want brief", content)
+	if content != validTestSummary {
+		t.Fatalf("content = %q, want valid summary", content)
 	}
 	if len(sent) != 3 {
 		t.Fatalf("sent length = %d, want 3", len(sent))
@@ -106,7 +106,7 @@ func TestSummarizeBranchDropsOldestTurnsWhenLongerThanWindow(t *testing.T) {
 					t.Errorf("last context item = %v, want the last thing asked", got)
 				}
 			}
-			return "brief", nil
+			return validTestSummary, nil
 		},
 	})
 	if err != nil {

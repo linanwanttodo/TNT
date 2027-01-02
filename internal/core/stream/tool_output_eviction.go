@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/compaction"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -122,6 +123,9 @@ func ShouldApplyWarmEviction(newlyEvictedTokens, movingWindowTokens, cacheReadDi
 // 之外的工具结果替换为占位符；除非 AllowGrowth 为 true，否则集合不会超过 AppliedEvicted。
 func EvictOldToolResults(options EvictionOptions) EvictionResult {
 	history := options.History
+	if !compaction.ContextWindowManagementEnabled() {
+		return EvictionResult{History: history}
+	}
 	keepRecent := 0
 	if options.KeepRecent != nil {
 		keepRecent = *options.KeepRecent

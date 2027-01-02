@@ -169,7 +169,7 @@ func TestCompactChatHistoryAttachesRestoreItem(t *testing.T) {
 		DefaultCompletionOptions: &utils.ModelCompletionOptions{ContextLength: float64Ptr(10000), MaxTokens: float64Ptr(1000)},
 	}
 	summarize := func(ctx context.Context, request SummaryRequest) (string, error) {
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	result, err := CompactChatHistory(messages, model, nil, &CompactionOptions{
 		Summarize: summarize,

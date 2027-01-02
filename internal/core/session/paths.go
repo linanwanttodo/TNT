@@ -133,6 +133,11 @@ func GetSessionSnapshotPath(sessionID string) string {
 	return resolveWithinOrBest(GetSessionRoot(sessionID), "snapshot.json")
 }
 
+// GetSessionArchivePath 返回压缩重写前旧 transcript 的归档路径；默认不加载。
+func GetSessionArchivePath(sessionID, stamp string) string {
+	return resolveWithinOrBest(GetSessionRoot(sessionID), "session."+stamp+".archive.jsonl.gz")
+}
+
 // GetSessionSearchIndexPath 返回本地会话全文检索索引库路径。
 func GetSessionSearchIndexPath() string {
 	return resolveWithinOrBest(sessionsBaseRoot(), "session-search.sqlite")

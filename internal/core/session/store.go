@@ -4,6 +4,8 @@
 package session
 
 import (
+	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -2210,6 +2212,39 @@ func (s *SessionStore) syncLocked(session core.Session, force bool) error {
 			return nil
 		}
 	}
+	compacted := false
+	for _, record := range records {
+		if record["type"] == "compaction" {
+			compacted = true
+			break
+		}
+	}
+	if compacted {
+		// 压缩落盘即原子重写：只留最新 checkpoint + 摘要 + 尾部保留轮次，旧内容进归档。
+		if err := s.compactTranscript(session, next, scalars, timestamp); err != nil {
+			return err
+		}
+		s.discardPendingSync(session.SessionID)
+		meta := s.buildMeta(session, previous.meta.Source, &previous.meta, metaOverrides{})
+		compactionIDs := map[string]bool{}
+		for _, item := range next {
+			if isCompactionItemMap(item) {
+				compactionIDs[ensureMessageIDMap(item)] = true
+			}
+		}
+		s.mu.Lock()
+		s.bound[session.SessionID] = &boundSession{
+			history:              next,
+			scalars:              scalars,
+			meta:                 meta,
+			origin:               "v2",
+			compactionIDs:        compactionIDs,
+			recordsSinceSnapshot: 0,
+		}
+		s.mu.Unlock()
+		s.scheduleMetaWrite(session.SessionID, meta)
+		return nil
+	}
 	if err := s.appendRecords(session.SessionID, records); err != nil {
 		return err
 	}
@@ -2376,8 +2411,53 @@ func (s *SessionStore) readFirstHeader(transcriptPath string) (map[string]any, b
 	return header, true
 }
 
+const maxTranscriptArchives = 2
+
+// archiveTranscript 把旧 transcript 压缩归档，只保留最近 maxTranscriptArchives 份；
+// 归档失败只告警，不阻断主文件重写。
+func (s *SessionStore) archiveTranscript(sessionID, transcriptPath string) {
+	data, err := os.ReadFile(transcriptPath)
+	if err != nil || len(data) == 0 {
+		return
+	}
+	var buffer bytes.Buffer
+	writer := gzip.NewWriter(&buffer)
+	if _, err := writer.Write(data); err != nil {
+		coreutil.Logger.Warn("Could not gzip the session archive", map[string]any{"sessionId": sessionID, "error": err.Error()})
+		return
+	}
+	if err := writer.Close(); err != nil {
+		coreutil.Logger.Warn("Could not gzip the session archive", map[string]any{"sessionId": sessionID, "error": err.Error()})
+		return
+	}
+	stamp := time.Now().UTC().Format("20060102T150405.000000000")
+	archivePath := GetSessionArchivePath(sessionID, stamp)
+	if err := coreutil.WriteFileAtomically(archivePath, buffer.String()); err != nil {
+		coreutil.Logger.Warn("Could not write the session archive", map[string]any{"sessionId": sessionID, "error": err.Error()})
+		return
+	}
+	chmodFile(archivePath)
+	entries, err := os.ReadDir(GetSessionRoot(sessionID))
+	if err != nil {
+		return
+	}
+	archives := []string{}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() && strings.HasPrefix(name, "session.") && strings.HasSuffix(name, ".archive.jsonl.gz") {
+			archives = append(archives, name)
+		}
+	}
+	sort.Strings(archives)
+	for len(archives) > maxTranscriptArchives {
+		_ = os.Remove(filepath.Join(GetSessionRoot(sessionID), archives[0]))
+		archives = archives[1:]
+	}
+}
+
 func (s *SessionStore) compactTranscript(session core.Session, history []map[string]any, scalars sessionScalars, timestamp string) error {
 	transcriptPath := GetTranscriptPath(session.SessionID)
+	s.archiveTranscript(session.SessionID, transcriptPath)
 	header := s.headerFromDisk(session, scalars)
 	header["generation"] = uuid.NewString()
 	historyAny := make([]any, len(history))

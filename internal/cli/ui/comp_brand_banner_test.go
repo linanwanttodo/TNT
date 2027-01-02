@@ -36,7 +36,7 @@ func TestBrandBanner(t *testing.T) {
 
 	t.Run("draws the wordmark, the name and the version", func(t *testing.T) {
 		frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 80})
-		for _, want := range []string{"██████████  ███    ███  ██████████", "TNT CLI v1.2.3", "Send /help for help information."} {
+		for _, want := range []string{"████████████  ███      ███  ████████████", "TNT CLI v1.2.3", "Send /help for help information."} {
 			if !strings.Contains(brandShadowFree(frame), want) {
 				t.Fatalf("frame missing %q:\n%s", want, frame)
 			}
@@ -80,8 +80,8 @@ func TestBrandBanner(t *testing.T) {
 			if index <= lastLogo {
 				t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
 			}
-			if edge := brandTestLeftEdge(lines[index]); edge != 0 {
-				t.Fatalf("%q starts at column %d, want 0:\n%s", needle, edge, frame)
+			if edge := brandTestLeftEdge(lines[index]); edge != brandInfoLeftMargin {
+				t.Fatalf("%q starts at column %d, want %d:\n%s", needle, edge, brandInfoLeftMargin, frame)
 			}
 		}
 	})
@@ -102,12 +102,12 @@ func TestBrandBanner(t *testing.T) {
 	t.Run("keeps every wordmark row intact at sixty columns", func(t *testing.T) {
 		frame := RenderBrandBanner(BrandBannerProps{Version: "1.2.3", Columns: 60})
 		for _, row := range []string{
-			"███████  ██   ██  ███████",
-			" █████   ███  ██   █████",
-			"  ███    ██ █ ██    ███",
-			"  ███    ██  ███    ███",
+			"█████████  ███   ███  █████████",
+			"█████████  ████  ███  █████████",
+			"   ███     ██ ██ ███     ███   ",
+			"   ███     ██  █████     ███   ",
 		} {
-			if !strings.Contains(brandShadowFree(frame), row) {
+			if !strings.Contains(brandShadowFree(frame), strings.TrimRight(row, " ")) {
 				t.Fatalf("frame missing wordmark row %q:\n%s", row, frame)
 			}
 		}
@@ -134,7 +134,7 @@ func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {
 	if len(columns) != 3 {
 		t.Fatalf("missing banner lines:\n%s", frame)
 	}
-	if columns[0] != 0 || columns[0] != columns[1] || columns[1] != columns[2] {
+	if columns[0] != brandInfoLeftMargin || columns[0] != columns[1] || columns[1] != columns[2] {
 		t.Fatalf("info lines left edges differ: %v\n%s", columns, frame)
 	}
 	if len(lines) < 4 {
@@ -157,8 +157,8 @@ func TestBrandBannerInfoLinesStayLeftAlignedUnderAmbiguousWide(t *testing.T) {
 				continue
 			}
 			found = true
-			if edge := brandTestLeftEdge(line); edge != 0 {
-				t.Fatalf("ambiguous-wide column for %q = %d, want 0\n%s", needle, edge, frame)
+			if edge := brandTestLeftEdge(line); edge != brandInfoLeftMargin {
+				t.Fatalf("ambiguous-wide column for %q = %d, want %d\n%s", needle, edge, brandInfoLeftMargin, frame)
 			}
 		}
 		if !found {

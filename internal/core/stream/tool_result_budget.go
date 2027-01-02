@@ -5,6 +5,7 @@ package stream
 import (
 	"os"
 
+	"github.com/linanwanttodo/TNT/internal/core/compaction"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -33,6 +34,9 @@ func ApplyToolResultBudget(
 	toolNames map[string]string,
 	contextWindow *int,
 ) ([]ToolResultWithStatus, []ToolResultReplacementRecord) {
+	if !compaction.ToolResultCompressionEnabled() {
+		return entries, nil
+	}
 	budget := MaxMessageToolResultChars(contextWindow)
 	total := 0
 	for i := range entries {

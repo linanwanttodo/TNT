@@ -1,6 +1,6 @@
-// 启动页品牌横幅：字标在上（留 2 列左边距），版本、模型与帮助指向三行紧随其下。
+// 启动页品牌横幅：字标在上（留 2 列左边距），版本、模型与帮助指向三行紧随其下并整体右移。
 // 宽屏用八行大字标，窄屏退回四行/两行紧凑字标；字标带竖向蓝色渐变、
-// 描边阴影与可选的一轮斜向流光动画。
+// 描边阴影与循环的斜向流光动画（启动页可见时才跑 tick）。
 //
 // 来源：extensions/cli/src/ui/components/BrandBanner.tsx
 package ui
@@ -16,38 +16,39 @@ import (
 )
 
 var brandLargeLogoRows = []string{
-	"██████████  ███    ███  ██████████",
-	"██████████  ████   ███  ██████████",
-	"   ████     █████  ███     ████   ",
-	"   ████     ██ ██  ███     ████   ",
-	"   ████     ██  ██ ███     ████   ",
-	"   ████     ██   █████     ████   ",
-	"   ████     ██    ████     ████   ",
-	"   ████     ██     ███     ████   ",
+	"████████████  ███      ███  ████████████",
+	"████████████  ████    ████  ████████████",
+	"████████████  █████   ████  ████████████",
+	"    ████      ██ ███  ████      ████    ",
+	"    ████      ██  ███ ████      ████    ",
+	"    ████      ██   ███████      ████    ",
+	"    ████      ██    ██████      ████    ",
+	"    ████      ██     █████      ████    ",
 }
 
 var brandLogoRows = []string{
-	"███████  ██   ██  ███████",
-	" █████   ███  ██   █████ ",
-	"  ███    ██ █ ██    ███  ",
-	"  ███    ██  ███    ███  ",
+	"█████████  ███   ███  █████████",
+	"█████████  ████  ███  █████████",
+	"   ███     ██ ██ ███     ███   ",
+	"   ███     ██  █████     ███   ",
 }
 
 var brandCompactLogoRows = []string{"▀██▀ █▄ █ ▀██▀", " ██  █ ▀█  ██ "}
 
 const (
 	brandLargeLogoMinColumns   = 72
-	brandWideLogoMinColumns    = 30
+	brandWideLogoMinColumns    = 36
 	brandCompactLogoMinColumns = 20
 	brandLogoLeftMargin        = 2
+	brandInfoLeftMargin        = 3
 	brandShimmerHalfWidth      = 3
 )
 
-// BrandAnimationFrames 是字标流光动画的总帧数；第 1..Frames-1 帧播放，结束后回到静态终帧。
-const BrandAnimationFrames = 12
+// BrandAnimationFrames 是字标流光动画每轮的总帧数；第 1..Frames-1 帧循环播放。
+const BrandAnimationFrames = 20
 
 // BrandAnimationIntervalMs 是字标动画每帧间隔（毫秒）。
-const BrandAnimationIntervalMs = 70
+const BrandAnimationIntervalMs = 90
 
 func brandLogoFor(columns int) []string {
 	switch {
@@ -76,11 +77,11 @@ type BrandBannerProps struct {
 	Model   *ModelStatus
 	// NoColor 覆盖环境探测（nil 时读 NO_COLOR）。
 	NoColor *bool
-	// Frame 为 1..BrandAnimationFrames-1 时渲染流光动画帧；其余值渲染静态终帧。
+	// Frame 为 1..BrandAnimationFrames-1 时渲染流光动画帧；0 渲染静态终帧。
 	Frame int
 }
 
-// RenderBrandBanner 渲染横幅文本：字标在上，版本/模型/帮助三行在下方左对齐。
+// RenderBrandBanner 渲染横幅文本：字标在上，版本/模型/帮助三行在下方左对齐并整体右移。
 func RenderBrandBanner(props BrandBannerProps) string {
 	columns := props.Columns
 	if columns <= 0 {
@@ -117,7 +118,10 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	if len(logoLines) > 0 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, texts...)
+	indent := strings.Repeat(" ", brandInfoLeftMargin)
+	for _, text := range texts {
+		lines = append(lines, indent+text)
+	}
 	return strings.Join(lines, "\n")
 }
 

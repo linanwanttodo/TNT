@@ -5,6 +5,7 @@ package stream_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,18 +19,18 @@ import (
 func asyncCompactionHistory() []core.ChatHistoryItem {
 	return []core.ChatHistoryItem{
 		{Message: core.ChatMessage{Role: "system", Content: "sys"}},
-		{Message: core.ChatMessage{Role: "user", Content: "u1"}},
-		{Message: core.ChatMessage{Role: "assistant", Content: "a1"}},
-		{Message: core.ChatMessage{Role: "user", Content: "u2"}},
-		{Message: core.ChatMessage{Role: "assistant", Content: "a2"}},
-		{Message: core.ChatMessage{Role: "user", Content: "u3"}},
+		{Message: core.ChatMessage{Role: "user", Content: "u1 " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "assistant", Content: "a1 " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "user", Content: "u2 " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "assistant", Content: "a2 " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "user", Content: "u3 " + strings.Repeat("history details ", 100)}},
 	}
 }
 
 func delayedSummaryLLM() *testLlmApi {
 	return &testLlmApi{onChat: func(context.Context, apis.ChatCompletionCreateParams) apis.Stream[apis.ChatCompletionChunk] {
 		time.Sleep(20 * time.Millisecond)
-		return testStreamOf(testContentChunk("SUMMARY"))
+		return testStreamOf(testContentChunk(validCompactionSummary))
 	}}
 }
 

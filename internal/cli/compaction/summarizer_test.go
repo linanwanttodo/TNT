@@ -26,7 +26,7 @@ func TestCompactionSummarizer(t *testing.T) {
 		_, err := compaction.CompactChatHistory(summarizerHistory(), model, nil, &compaction.CompactionOptions{
 			Summarize: func(ctx context.Context, request compaction.SummaryRequest) (string, error) {
 				sent = request.History
-				return "brief", nil
+				return validTestSummary, nil
 			},
 		})
 		if err != nil {
@@ -63,18 +63,18 @@ func TestCompactionSummarizer(t *testing.T) {
 		result, err := compaction.CompactChatHistory(summarizerHistory(), model, nil, &compaction.CompactionOptions{
 			Summarize: func(ctx context.Context, request compaction.SummaryRequest) (string, error) {
 				if request.Callbacks.OnContent != nil {
-					request.Callbacks.OnContent("the summary")
+					request.Callbacks.OnContent(validTestSummary)
 				}
 				if request.Callbacks.OnContentComplete != nil {
 					request.Callbacks.OnContentComplete()
 				}
-				return "the summary", nil
+				return validTestSummary, nil
 			},
 		})
 		if err != nil {
 			t.Fatalf("CompactChatHistory error: %v", err)
 		}
-		if result.CompactionContent != "the summary" {
+		if result.CompactionContent != validTestSummary {
 			t.Fatalf("CompactionContent = %q", result.CompactionContent)
 		}
 	})

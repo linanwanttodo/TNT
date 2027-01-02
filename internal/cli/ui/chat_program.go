@@ -60,7 +60,7 @@ type chatTickMsg struct{}
 type chatUpdateMsg struct{}
 type bannerTickMsg struct{}
 
-// bannerTickInterval 是启动页字标动画的帧间隔；播完一轮就停止，不常驻重绘。
+// bannerTickInterval 是启动页字标动画的帧间隔；只在启动页可见时循环，离开即停 tick。
 const bannerTickInterval = BrandAnimationIntervalMs * time.Millisecond
 
 // bannerAnimationAllowed 报告启动页是否播放字标动画：仅 TTY、未设
@@ -203,7 +203,7 @@ func (m *chatTUIModel) scheduleBannerTick() tea.Cmd {
 	return tea.Tick(bannerTickInterval, func(time.Time) tea.Msg { return bannerTickMsg{} })
 }
 
-// stopBannerAnimation 立刻定格到静态终帧；动画播完或内容变化后不再挂新的 tick。
+// stopBannerAnimation 立刻定格到静态终帧；启动页被内容替换后不再挂新的 tick。
 func (m *chatTUIModel) stopBannerAnimation() {
 	if m.chat != nil {
 		m.chat.bannerFrame = 0

@@ -230,21 +230,30 @@ func (b *BottomStatusBar) prefixState() string {
 	return ""
 }
 
-// ContextUsageText 输出 `12.3% 12k/100k`；没有实测上下文时返回空串。
+// ContextUsageText 输出 `ctx 3% 4.2k/128k`；未测到占用时按 0 显示。
 func ContextUsageText(tokens *int, window int, percent *float64) string {
-	if tokens == nil || percent == nil || window <= 0 {
-		return ""
+	used := 0
+	if tokens != nil {
+		used = *tokens
 	}
-	clamped := math.Min(100, math.Max(0, *percent))
-	return fmt.Sprintf("%.1f%% %s/%s", clamped, uiutils.FormatTokens(float64(*tokens)), uiutils.FormatTokens(float64(window)))
+	pct := 0.0
+	if percent != nil {
+		pct = *percent
+	}
+	clamped := math.Min(100, math.Max(0, pct))
+	if window <= 0 {
+		return fmt.Sprintf("ctx %d%%", int(math.Round(clamped)))
+	}
+	return fmt.Sprintf("ctx %d%% %s/%s", int(math.Round(clamped)), uiutils.FormatTokens(float64(used)), uiutils.FormatTokens(float64(window)))
 }
 
-// CacheHitText 输出 `cache 98%`；没有缓存数据时返回空串。
+// CacheHitText 输出 `cache 98%`；没有命中数据时显示 `cache 0%`。
 func CacheHitText(rate *float64) string {
-	if rate == nil {
-		return ""
+	value := 0.0
+	if rate != nil {
+		value = *rate
 	}
-	return fmt.Sprintf("%s %d%%", i18n.T("status.cache", nil), int(math.Round(*rate*100)))
+	return fmt.Sprintf("cache %d%%", int(math.Round(value*100)))
 }
 
 // contextPercentColor 按用量给百分比着色：低灰、中黄、高红。
@@ -370,17 +379,14 @@ func (b *BottomStatusBar) Render() string {
 	if props.RemoteStatus != "" {
 		right = append(right, rightSegment{text: props.RemoteStatus, fg: "cyan"})
 	}
-	contextText := ContextUsageText(props.ContextTokens, props.ContextWindow, props.ContextPercent)
 	contextColor := th.Text.Subtle
 	if props.ContextPercent != nil {
 		contextColor = contextPercentColor(*props.ContextPercent)
 	}
-	if contextText != "" {
-		right = append(right, rightSegment{text: contextText, fg: contextColor, essential: true})
-	}
-	if cacheText := CacheHitText(props.CacheHitRate); cacheText != "" {
-		right = append(right, rightSegment{text: cacheText, fg: th.Text.Subtle, essential: true})
-	}
+	right = append(right,
+		rightSegment{text: ContextUsageText(props.ContextTokens, props.ContextWindow, props.ContextPercent), fg: contextColor, essential: true},
+		rightSegment{text: CacheHitText(props.CacheHitRate), fg: th.Text.Subtle, essential: true},
+	)
 	plainRight := func(segments []rightSegment) string {
 		parts := make([]string, 0, len(segments))
 		for _, segment := range segments {

@@ -59,8 +59,8 @@ func TestTUIChatLayoutHeaderAndComposer(t *testing.T) {
 		if index <= logoIndex {
 			t.Fatalf("%q should sit below the wordmark:\n%s", needle, frame)
 		}
-		if !strings.HasPrefix(lines[index], needle) {
-			t.Fatalf("%q should start at column 0: %q", needle, lines[index])
+		if !strings.HasPrefix(lines[index], strings.Repeat(" ", brandInfoLeftMargin)+needle) {
+			t.Fatalf("%q should start at column %d: %q", needle, brandInfoLeftMargin, lines[index])
 		}
 	}
 	if composerIndex <= logoIndex+2 {

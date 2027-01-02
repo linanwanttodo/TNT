@@ -315,7 +315,7 @@ func TestCompactChatHistoryTruncatesOldToolResultsBeforeSummary(t *testing.T) {
 	var summaryRequestHistory []core.ChatHistoryItem
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		summaryRequestHistory = request.History
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	model := compactTestModel(128000, 2048)
 	if _, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{Summarize: summarize}); err != nil {
@@ -330,8 +330,8 @@ func TestCompactChatHistoryTruncatesOldToolResultsBeforeSummary(t *testing.T) {
 			}
 		}
 	}
-	if !regexp.MustCompile(`omitted \d+ chars / \d+ lines`).MatchString(summarizedOutput) {
-		t.Fatalf("summarized output = %q, want omitted marker", summarizedOutput)
+	if !strings.HasPrefix(summarizedOutput, "tool=read_file exit=0") || len(summarizedOutput) > 400 {
+		t.Fatalf("summarized output = %q, want sanitized success entry", summarizedOutput)
 	}
 	var originalOutput string
 	for _, item := range history {
@@ -367,7 +367,7 @@ func TestCompactChatHistoryTightensOldToolExcerptsByClass(t *testing.T) {
 	var summaryRequestHistory []core.ChatHistoryItem
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		summaryRequestHistory = request.History
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	model := compactTestModel(8000, 2048)
 	if _, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{Summarize: summarize}); err != nil {
@@ -385,25 +385,19 @@ func TestCompactChatHistoryTightensOldToolExcerptsByClass(t *testing.T) {
 	}
 	searchOutput := outputFor("call-0")
 	readOutput := outputFor("call-1")
-	if !regexp.MustCompile(`omitted \d+ chars`).MatchString(searchOutput) {
-		t.Fatalf("search output = %q, want omitted marker", searchOutput)
+	if !strings.HasPrefix(searchOutput, "tool=Search exit=0") || !strings.HasPrefix(readOutput, "tool=Read exit=0") {
+		t.Fatalf("search/read output = %q / %q, want sanitized entries", searchOutput, readOutput)
 	}
-	if !regexp.MustCompile(`omitted \d+ chars`).MatchString(readOutput) {
-		t.Fatalf("read output = %q, want omitted marker", readOutput)
+	if strings.Contains(searchOutput, "line of old output") || strings.Contains(readOutput, "line of old output") {
+		t.Fatalf("raw body leaked into summary input")
 	}
-	if len(searchOutput) >= 1200 {
-		t.Fatalf("search output length = %d, want < 1200", len(searchOutput))
-	}
-	if len(readOutput) >= 2400 {
-		t.Fatalf("read output length = %d, want < 2400", len(readOutput))
-	}
-	if len(readOutput) <= len(searchOutput) {
-		t.Fatalf("read output length %d should exceed search output length %d", len(readOutput), len(searchOutput))
+	if len(searchOutput) >= 1200 || len(readOutput) >= 2400 {
+		t.Fatalf("sanitized outputs too long: %d / %d", len(searchOutput), len(readOutput))
 	}
 }
 
 func TestCompactChatHistoryCompactsSuccessfully(t *testing.T) {
-	mockContent := "This is a summary of the conversation"
+	mockContent := validTestSummary
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		if request.Callbacks.OnContent != nil {
 			request.Callbacks.OnContent(mockContent)
@@ -456,7 +450,7 @@ func TestCompactChatHistoryPassesInstructionsIntoPrompt(t *testing.T) {
 				prompts = append(prompts, text)
 			}
 		}
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	model := utils.ModelConfig{Name: "test-model", Provider: "test", Model: "test-model"}
 	if _, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{
@@ -484,11 +478,12 @@ func TestCompactChatHistoryPassesInstructionsIntoPrompt(t *testing.T) {
 func TestCompactChatHistoryHandlesCallbacks(t *testing.T) {
 	var chunks []string
 	completed := 0
+	firstChunk, secondChunk := validTestSummary[:20], validTestSummary[20:]
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		request.Callbacks.OnContent("Summary ")
-		request.Callbacks.OnContent("content")
+		request.Callbacks.OnContent(firstChunk)
+		request.Callbacks.OnContent(secondChunk)
 		request.Callbacks.OnContentComplete()
-		return "Summary content", nil
+		return validTestSummary, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{
 		{Role: "user", Content: "Hello " + strings.Repeat("x", 1000)},
@@ -504,7 +499,7 @@ func TestCompactChatHistoryHandlesCallbacks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompactChatHistory: %v", err)
 	}
-	if len(chunks) != 2 || chunks[0] != "Summary " || chunks[1] != "content" {
+	if len(chunks) != 2 || chunks[0] != firstChunk || chunks[1] != secondChunk {
 		t.Fatalf("chunks = %v", chunks)
 	}
 	if completed == 0 {
@@ -533,7 +528,7 @@ func TestCompactChatHistoryHandlesErrors(t *testing.T) {
 }
 
 func TestCompactChatHistoryKeepsOriginalWhenSummaryCannotReduceIt(t *testing.T) {
-	mockContent := "Summary of system setup"
+	mockContent := validTestSummary
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		return mockContent, nil
 	}
@@ -572,7 +567,7 @@ func TestCompactChatHistoryConstructsSummaryPrompt(t *testing.T) {
 	var captured []core.ChatHistoryItem
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		captured = append([]core.ChatHistoryItem{}, request.History...)
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{
 		{Role: "system", Content: "System"},
@@ -611,7 +606,7 @@ tnt-todo:{"action":"add","todos":[{"id":1,"text":"ship the carry","done":false}]
 	history := compactHistory(t, messages)
 	model := compactTestModel(10000, 1000)
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	result, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{Summarize: summarize})
 	if err != nil {
@@ -632,7 +627,7 @@ tnt-todo:{"action":"add","todos":[{"id":1,"text":"ship the carry","done":false}]
 }
 
 func TestCompactChatHistoryHandlesMixedMessageTypes(t *testing.T) {
-	mockContent := "Summary including tool usage"
+	mockContent := validTestSummary
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		return mockContent, nil
 	}
@@ -655,7 +650,7 @@ func TestCompactChatHistoryHandlesMixedMessageTypes(t *testing.T) {
 
 func TestCompactChatHistoryHandlesVeryLongHistories(t *testing.T) {
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Long summary", nil
+		return validTestSummary, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{{Role: "system", Content: "System"}})
 	for i := 0; i < 100; i++ {
@@ -678,7 +673,7 @@ func TestCompactChatHistoryRetainsRecentTurns(t *testing.T) {
 	var summaryRequestHistory []core.ChatHistoryItem
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		summaryRequestHistory = request.History
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	messages := []coreutil.ChatCompletionMessageParam{{Role: "system", Content: "System"}}
 	for i := 0; i < 100; i++ {
@@ -721,7 +716,7 @@ func TestCompactChatHistoryReducesFailedSummaryRequestsWithoutSplittingToolPairs
 		if len(requestHistories) < 3 {
 			return "", errors.New("maximum context length exceeded")
 		}
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := make([]core.ChatHistoryItem, 0, 48)
 	for i := 0; i < 12; i++ {
@@ -773,7 +768,7 @@ func TestCompactChatHistoryDoesNotDeductCompactionPromptTwice(t *testing.T) {
 	calls := 0
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		calls++
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	// Go 的 tokenizer 对英文词计得比 TS 的 gpt-tokenizer 多；取 24000 次使
 	// “system + 追加提示词”约 30.5k tokens，仍只比 31k 输入预算少一点。
@@ -785,7 +780,7 @@ func TestCompactChatHistoryDoesNotDeductCompactionPromptTwice(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CompactChatHistory: %v", err)
 	}
-	if result.CompactionContent != "Summary" {
+	if result.CompactionContent != validTestSummary {
 		t.Fatalf("compactionContent = %q", result.CompactionContent)
 	}
 	if calls != 1 {
@@ -794,13 +789,13 @@ func TestCompactChatHistoryDoesNotDeductCompactionPromptTwice(t *testing.T) {
 }
 
 func TestCompactChatHistoryHandlesHistoryWithoutSystemMessage(t *testing.T) {
-	mockContent := "Summary without system"
+	mockContent := validTestSummary
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
 		return mockContent, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{
-		{Role: "user", Content: "Hello"},
-		{Role: "assistant", Content: "Hi"},
+		{Role: "user", Content: "Hello " + strings.Repeat("details ", 80)},
+		{Role: "assistant", Content: "Hi " + strings.Repeat("details ", 80)},
 	})
 	model := utils.ModelConfig{Name: "test-model", Provider: "test", Model: "test-model"}
 	result, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{Summarize: summarize})
@@ -890,20 +885,20 @@ func TestGetHistoryForLLMAlwaysIncludesLeadingSystemMessage(t *testing.T) {
 
 func TestCompactionAlwaysReducesMessageCountForNonTrivialHistories(t *testing.T) {
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	histories := [][]core.ChatHistoryItem{
 		compactHistory(t, []coreutil.ChatCompletionMessageParam{
 			{Role: "system", Content: "System"},
-			{Role: "user", Content: "User 1"},
-			{Role: "assistant", Content: "Assistant 1"},
-			{Role: "user", Content: "User 2"},
-			{Role: "assistant", Content: "Assistant 2"},
+			{Role: "user", Content: "User 1 " + strings.Repeat("details ", 80)},
+			{Role: "assistant", Content: "Assistant 1 " + strings.Repeat("details ", 80)},
+			{Role: "user", Content: "User 2 " + strings.Repeat("details ", 80)},
+			{Role: "assistant", Content: "Assistant 2 " + strings.Repeat("details ", 80)},
 		}),
 		compactHistory(t, []coreutil.ChatCompletionMessageParam{
-			{Role: "user", Content: "User 1"},
-			{Role: "assistant", Content: "Assistant 1"},
-			{Role: "user", Content: "User 2"},
+			{Role: "user", Content: "User 1 " + strings.Repeat("details ", 80)},
+			{Role: "assistant", Content: "Assistant 1 " + strings.Repeat("details ", 80)},
+			{Role: "user", Content: "User 2 " + strings.Repeat("details ", 80)},
 		}),
 	}
 	model := utils.ModelConfig{Name: "test-model", Provider: "test", Model: "test-model"}
@@ -920,7 +915,7 @@ func TestCompactionAlwaysReducesMessageCountForNonTrivialHistories(t *testing.T)
 
 func TestCompactionIndexPointsToConversationSummary(t *testing.T) {
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Summary content", nil
+		return validTestSummary, nil
 	}
 	histories := [][]core.ChatHistoryItem{
 		compactHistory(t, []coreutil.ChatCompletionMessageParam{
@@ -947,7 +942,7 @@ func TestCompactionIndexPointsToConversationSummary(t *testing.T) {
 
 func TestSystemMessagePreservedAtSamePosition(t *testing.T) {
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{
 		{Role: "system", Content: "You are helpful"},
@@ -966,11 +961,11 @@ func TestSystemMessagePreservedAtSamePosition(t *testing.T) {
 
 func TestFindCompactionIndexConsistentWithCompactionResult(t *testing.T) {
 	summarize := func(ctx context.Context, request corecompaction.SummaryRequest) (string, error) {
-		return "Summary", nil
+		return validTestSummary, nil
 	}
 	history := compactHistory(t, []coreutil.ChatCompletionMessageParam{
-		{Role: "user", Content: "Hello"},
-		{Role: "assistant", Content: "Hi"},
+		{Role: "user", Content: "Hello " + strings.Repeat("details ", 80)},
+		{Role: "assistant", Content: "Hi " + strings.Repeat("details ", 80)},
 	})
 	model := utils.ModelConfig{Name: "test-model", Provider: "test", Model: "test-model"}
 	result, err := corecompaction.CompactChatHistory(history, model, nil, &corecompaction.CompactionOptions{Summarize: summarize})

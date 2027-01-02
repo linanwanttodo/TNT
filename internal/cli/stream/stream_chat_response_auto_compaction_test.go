@@ -6,6 +6,7 @@ package stream_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -30,8 +31,8 @@ func autoCompactionModel() schemas.ModelConfig {
 func autoCompactionHistory() []core.ChatHistoryItem {
 	return []core.ChatHistoryItem{
 		{Message: core.ChatMessage{Role: "system", Content: "You are a helpful assistant."}},
-		{Message: core.ChatMessage{Role: "user", Content: "Hello"}},
-		{Message: core.ChatMessage{Role: "assistant", Content: "Hi there!"}},
+		{Message: core.ChatMessage{Role: "user", Content: "Hello " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "assistant", Content: "Hi there! " + strings.Repeat("history details ", 100)}},
 	}
 }
 

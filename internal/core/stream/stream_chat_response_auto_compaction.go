@@ -58,6 +58,9 @@ type AutoCompactionResult struct {
 
 // FirePreCompactHook 触发 PreCompact hook；blocked 时拒绝摘要。
 var FirePreCompactHook = func(ctx context.Context, trigger string, sessionID any) engine.HookEventResult {
+	if !compaction.CompactionLifecycleHooksEnabled() {
+		return engine.HookEventResult{}
+	}
 	result := hooks.FirePreCompact(ctx, trigger, nil)
 	return engine.HookEventResult{
 		Blocked:           result.Blocked,

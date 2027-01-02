@@ -5,6 +5,7 @@ package stream_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/linanwanttodo/TNT/internal/core"
@@ -29,14 +30,14 @@ func preCompactModel() schemas.ModelConfig {
 func preCompactHistory() []core.ChatHistoryItem {
 	return []core.ChatHistoryItem{
 		{Message: core.ChatMessage{Role: "system", Content: "You are a helpful assistant."}},
-		{Message: core.ChatMessage{Role: "user", Content: "Hello"}},
-		{Message: core.ChatMessage{Role: "assistant", Content: "Hi there!"}},
+		{Message: core.ChatMessage{Role: "user", Content: "Hello " + strings.Repeat("history details ", 100)}},
+		{Message: core.ChatMessage{Role: "assistant", Content: "Hi there! " + strings.Repeat("history details ", 100)}},
 	}
 }
 
 func summaryStreamLLM() *testLlmApi {
 	return &testLlmApi{onChat: func(context.Context, apis.ChatCompletionCreateParams) apis.Stream[apis.ChatCompletionChunk] {
-		return testStreamOf(testContentChunk("SUMMARY"))
+		return testStreamOf(testContentChunk(validCompactionSummary))
 	}}
 }
 
