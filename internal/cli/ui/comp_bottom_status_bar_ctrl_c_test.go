@@ -103,13 +103,13 @@ func TestBottomStatusBarCtrlCMessage(t *testing.T) {
 		if !strings.Contains(frame, base) {
 			t.Fatalf("frame missing workspace basename %q: %q", base, frame)
 		}
-		for _, want := range []string{"feature/status", "deepseek/deepseek-chat", "effort:high"} {
+		for _, want := range []string{"feature/status", "deepseek/deepseek-chat", "deepseek/deepseek-chat:high"} {
 			if !strings.Contains(frame, want) {
 				t.Fatalf("frame missing %q: %q", want, frame)
 			}
 		}
-		if strings.Index(frame, "deepseek/deepseek-chat") >= strings.Index(frame, "effort:high") {
-			t.Fatalf("model should sit before thinking depth: %q", frame)
+		if !strings.Contains(frame, "deepseek/deepseek-chat:high") {
+			t.Fatalf("model label should carry its thinking depth: %q", frame)
 		}
 		nonEmpty := 0
 		for _, line := range strings.Split(frame, "\n") {

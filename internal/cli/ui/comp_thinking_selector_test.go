@@ -75,7 +75,7 @@ func TestStatusBarThinkingRegionOpensSelector(t *testing.T) {
 	if chat.footerThinkStart < 0 || chat.footerThinkEnd < chat.footerThinkStart {
 		t.Fatalf("thinking region not recorded: %d..%d", chat.footerThinkStart, chat.footerThinkEnd)
 	}
-	if !strings.Contains(stripANSIForWidth(chat.View()), "effort:default") {
+	if !strings.Contains(stripANSIForWidth(chat.View()), "gpt-4.1:default") {
 		t.Fatalf("status bar missing effort label:\n%s", chat.View())
 	}
 	if !chat.HandleComposerMouse(chat.footerRow, chat.footerThinkStart+1, "press") {

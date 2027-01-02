@@ -333,8 +333,11 @@ func (b *BottomStatusBar) Render() string {
 		displayModelName = i18n.T("status.noModel", nil)
 	}
 	shownModelName := displayModelName
-	if compact && compRuneLen(displayModelName) > 22 {
-		runes := []rune(displayModelName)
+	if thinkingDepth != "" && modelName != "" {
+		shownModelName = displayModelName + ":" + thinkingDepth
+	}
+	if compact && compRuneLen(shownModelName) > 22 {
+		runes := []rune(shownModelName)
 		shownModelName = string(runes[:21]) + "..."
 	}
 
@@ -355,9 +358,6 @@ func (b *BottomStatusBar) Render() string {
 	}
 	thinkingPos := len(right)
 	thinkingText := ""
-	if modelName != "" && thinkingDepth != "" && !compact {
-		thinkingText = "effort:" + thinkingDepth
-	}
 	if props.OnOpenJobs != nil {
 		counts := map[string]int{}
 		for _, job := range props.RunningJobs {
@@ -552,18 +552,20 @@ func (b *BottomStatusBar) Render() string {
 		gap = 1
 	}
 	b.ThinkStart, b.ThinkEnd = -1, -1
-	for i, segment := range right {
-		if !segment.thinking {
-			continue
+	if thinkingDepth != "" && modelName != "" {
+		label := ":" + thinkingDepth
+		plainLeftText := strings.Join(func() []string {
+			parts := make([]string, 0, len(left))
+			for _, segment := range left {
+				parts = append(parts, segment.text)
+			}
+			return parts
+		}(), bsbSeparator)
+		if idx := strings.Index(plainLeftText, label); idx >= 0 {
+			start := leading + compRunewidth(plainLeftText[:idx])
+			b.ThinkStart = start
+			b.ThinkEnd = start + compRunewidth(label) - 1
 		}
-		offset := 0
-		for j := 0; j < i; j++ {
-			offset += compRunewidth(right[j].text) + compRunewidth(bsbSeparator)
-		}
-		start := leading + totalLeftWidth + gap + offset
-		b.ThinkStart = start
-		b.ThinkEnd = start + compRunewidth(segment.text) - 1
-		break
 	}
 	line := strings.Repeat(" ", leading) + styledLeft +
 		strings.Repeat(" ", gap) + styledRight + strings.Repeat(" ", trailing)

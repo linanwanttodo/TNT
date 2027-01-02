@@ -1082,7 +1082,7 @@ func (c *TUIChat) footerLine(th theme.Theme) string {
 			vimLabel = " " + tuiStyle(i18n.T("ui.vimInsertMode", nil), th.Text.Secondary, false, false, false)
 		}
 	}
-	barColumns := c.Props.Columns - len([]rune(mode)) - 1 - (len(vimLabel) - len(stripANSIForWidth(vimLabel)))
+	barColumns := c.Props.Columns - compRunewidth(stripANSIForWidth(mode)) - 1 - compRunewidth(stripANSIForWidth(vimLabel))
 	if barColumns < 20 {
 		barColumns = 20
 	}
