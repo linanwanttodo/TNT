@@ -93,6 +93,7 @@ type VoiceController struct {
 	Cancel         func() bool
 	Phase          func() string
 	Error          func() string
+	ClearError     func()
 	Levels         func() []float64
 	ElapsedSeconds func() int
 	ToggleKey      func(InputKey) bool

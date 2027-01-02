@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -71,11 +72,11 @@ func SafeJsonErrorMessage(err error) string {
 	if match != nil {
 		pos, line, column := match[1], match[2], match[3]
 		if line != "" {
-			return fmt.Sprintf("invalid JSON at position %s (line %s column %s)", pos, line, column)
+			return i18n.T("settingsCore.invalidJsonPosLine", map[string]any{"pos": pos, "line": line, "column": column})
 		}
-		return fmt.Sprintf("invalid JSON at position %s", pos)
+		return i18n.T("settingsCore.invalidJsonPos", map[string]any{"pos": pos})
 	}
-	return "invalid JSON"
+	return i18n.T("settingsCore.invalidJson", nil)
 }
 
 // ReadSettingsFileSafe 读取 settings JSON；缺失或格式错误返回 nil。
@@ -149,7 +150,7 @@ func writeSettingsFileValuesLocked(filePath string, patch map[string]any, opts *
 	if _, err := os.Stat(filePath); err == nil {
 		parsed := ReadSettingsFileSafe(filePath)
 		if parsed == nil {
-			return fmt.Errorf("Refusing to overwrite malformed settings file: %s", filePath)
+			return fmt.Errorf("%s", i18n.T("settingsCore.refuseMalformed", map[string]any{"path": filePath}))
 		}
 		current = parsed
 	}
@@ -210,18 +211,18 @@ var MODEL_ROLE_VALUES = []string{
 func cleanModelField(field string, value any, max int) (string, error) {
 	text, ok := value.(string)
 	if !ok {
-		return "", fmt.Errorf("model %s is required", field)
+		return "", fmt.Errorf("%s", i18n.T("settingsCore.modelRequired", map[string]any{"field": field}))
 	}
 	trimmed := strings.TrimSpace(text)
 	if trimmed == "" {
-		return "", fmt.Errorf("model %s is required", field)
+		return "", fmt.Errorf("%s", i18n.T("settingsCore.modelRequired", map[string]any{"field": field}))
 	}
 	if len(trimmed) > max {
-		return "", fmt.Errorf("model %s is too long (max %d characters)", field, max)
+		return "", fmt.Errorf("%s", i18n.T("settingsCore.modelTooLong", map[string]any{"field": field, "max": max}))
 	}
 	for _, r := range trimmed {
 		if (r >= 0 && r <= 0x1f) || r == 0x7f {
-			return "", fmt.Errorf("model %s must not contain control characters", field)
+			return "", fmt.Errorf("%s", i18n.T("settingsCore.modelControlChars", map[string]any{"field": field}))
 		}
 	}
 	return trimmed, nil
@@ -230,10 +231,10 @@ func cleanModelField(field string, value any, max int) (string, error) {
 func cleanOptionalModelField(field string, value any, max int) (string, error) {
 	text, ok := value.(string)
 	if !ok {
-		return "", fmt.Errorf("model %s is required", field)
+		return "", fmt.Errorf("%s", i18n.T("settingsCore.modelRequired", map[string]any{"field": field}))
 	}
 	if strings.TrimSpace(text) == "" {
-		return "", fmt.Errorf("model %s is required", field)
+		return "", fmt.Errorf("%s", i18n.T("settingsCore.modelRequired", map[string]any{"field": field}))
 	}
 	return cleanModelField(field, text, max)
 }
@@ -264,14 +265,14 @@ func NormalizeAddModelInput(input AddModelInput) (map[string]any, error) {
 		}
 		parsed, parseErr := url.Parse(apiBase)
 		if parseErr != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return nil, fmt.Errorf("model apiBase must be a valid http(s) URL")
+			return nil, fmt.Errorf("%s", i18n.T("settingsCore.apiBaseInvalid", nil))
 		}
 		entry["apiBase"] = apiBase
 	}
 	if input.ContextLength != nil {
 		length := *input.ContextLength
 		if length <= 0 || length > 100_000_000 {
-			return nil, fmt.Errorf("model contextLength must be a positive integer (max 100000000)")
+			return nil, fmt.Errorf("%s", i18n.T("settingsCore.contextLengthInvalid", nil))
 		}
 		entry["contextLength"] = length
 	}
@@ -287,7 +288,7 @@ func NormalizeAddModelInput(input AddModelInput) (map[string]any, error) {
 				}
 			}
 			if !valid {
-				return nil, fmt.Errorf("unknown model role: %s", role)
+				return nil, fmt.Errorf("%s", i18n.T("settingsCore.unknownRole", map[string]any{"role": role}))
 			}
 			if _, exists := seen[role]; !exists {
 				seen[role] = struct{}{}
@@ -465,20 +466,20 @@ func (s *SettingsService) assertProjectLayerWriteSafe(layer SettingsWriteLayer, 
 	dirInfo, err := os.Lstat(tntDir)
 	if err == nil {
 		if dirInfo.Mode()&os.ModeSymlink != 0 || !dirInfo.IsDir() {
-			return fmt.Errorf("refusing to write %s settings: %s is not a real directory inside the workspace", layer, tntDir)
+			return fmt.Errorf("%s", i18n.T("settingsCore.writeNotDir", map[string]any{"layer": layer, "path": tntDir}))
 		}
 		if resolved, resolveErr := filepath.EvalSymlinks(tntDir); resolveErr != nil || !withinWorkspace(resolved) {
-			return fmt.Errorf("refusing to write %s settings: %s resolves outside the workspace", layer, tntDir)
+			return fmt.Errorf("%s", i18n.T("settingsCore.writeResolvesOutside", map[string]any{"layer": layer, "path": tntDir}))
 		}
 	}
 
 	targetInfo, err := os.Lstat(target)
 	if err == nil {
 		if targetInfo.Mode()&os.ModeSymlink != 0 || !targetInfo.Mode().IsRegular() {
-			return fmt.Errorf("refusing to write %s settings: %s is not a regular file inside the workspace", layer, target)
+			return fmt.Errorf("%s", i18n.T("settingsCore.writeNotRegular", map[string]any{"layer": layer, "path": target}))
 		}
 		if resolved, resolveErr := filepath.EvalSymlinks(target); resolveErr != nil || !withinWorkspace(resolved) {
-			return fmt.Errorf("refusing to write %s settings: %s resolves outside the workspace", layer, target)
+			return fmt.Errorf("%s", i18n.T("settingsCore.writeResolvesOutside", map[string]any{"layer": layer, "path": target}))
 		}
 	}
 
@@ -496,7 +497,7 @@ func (s *SettingsService) assertProjectLayerWriteSafe(layer SettingsWriteLayer, 
 			if relErr != nil {
 				relative = others[0]
 			}
-			return fmt.Errorf("refusing to write project settings: this project is not trusted (it carries project config such as %s); trust the project first, or write to the user/local layer", relative)
+			return fmt.Errorf("%s", i18n.T("settingsCore.projectUntrusted", map[string]any{"path": relative}))
 		}
 	}
 	return nil
@@ -654,7 +655,7 @@ func (s *SettingsService) findModelLayer(modelName string) (*modelLayerHit, erro
 		}
 		models, ok := anySliceOK(data["models"])
 		if !ok {
-			return nil, fmt.Errorf("settings models must be an array in %s; fix the file before saving a model secret", descriptor.Path)
+			return nil, fmt.Errorf("%s", i18n.T("settingsCore.modelsNotArray", map[string]any{"path": descriptor.Path}))
 		}
 		indexes := []int{}
 		for index, entry := range models {
@@ -668,10 +669,10 @@ func (s *SettingsService) findModelLayer(modelName string) (*modelLayerHit, erro
 		}
 	}
 	if winner == nil {
-		return nil, fmt.Errorf("model not found in settings: %s", modelName)
+		return nil, fmt.Errorf("%s", i18n.T("settingsCore.modelNotFound", map[string]any{"model": modelName}))
 	}
 	if winner.descriptor.Readonly {
-		return nil, fmt.Errorf("model %q is defined in the read-only layer %s; edit that file or rename the model before saving its secret here", modelName, winner.descriptor.Path)
+		return nil, fmt.Errorf("%s", i18n.T("settingsCore.modelReadonly", map[string]any{"model": modelName, "path": winner.descriptor.Path}))
 	}
 	return winner, nil
 }

@@ -5,10 +5,10 @@ package storage
 
 import (
 	"errors"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -156,7 +156,7 @@ func assertSafeDataRoot(root string) error {
 	home = filepath.Clean(home)
 	volume := filepath.VolumeName(resolved) + string(filepath.Separator)
 	if resolved == filepath.Clean(volume) || resolved == home || len(resolved) < 4 {
-		return errors.New("refusing to remove unsafe state directory: " + resolved)
+		return errors.New(i18n.T("storage.unsafeRoot", map[string]any{"root": resolved}))
 	}
 	return nil
 }
@@ -200,13 +200,13 @@ func RunUninstall(plan UninstallPlan, dryRun bool) UninstallResult {
 // FormatUninstallPlan 把计划渲染为多行文本。
 func FormatUninstallPlan(plan UninstallPlan) string {
 	lines := []string{}
-	lines = append(lines, "State directory: "+plan.Root)
+	lines = append(lines, i18n.T("storage.uninstall.stateDir", map[string]any{"root": plan.Root}))
 	if plan.Purge {
-		lines = append(lines, "Mode: uninstall and purge all local data (--purge)")
+		lines = append(lines, i18n.T("storage.uninstall.modePurge", nil))
 	} else {
-		lines = append(lines, "Mode: uninstall the program only; settings, sessions and index are kept")
+		lines = append(lines, i18n.T("storage.uninstall.modeKeep", nil))
 	}
-	lines = append(lines, "Will remove:")
+	lines = append(lines, i18n.T("storage.uninstall.willRemove", nil))
 	installDirs := []UninstallPath{}
 	for _, entry := range plan.InstallDirs {
 		if entry.Exists {
@@ -220,19 +220,19 @@ func FormatUninstallPlan(plan UninstallPlan) string {
 		}
 	}
 	if len(installDirs) == 0 && len(binLinks) == 0 {
-		lines = append(lines, "  (no installed CLI program found)")
+		lines = append(lines, i18n.T("storage.uninstall.noProgram", nil))
 	}
 	for _, installDir := range installDirs {
-		lines = append(lines, "  install  "+installDir.Path)
+		lines = append(lines, i18n.T("storage.uninstall.installLine", map[string]any{"path": installDir.Path}))
 	}
 	for _, link := range binLinks {
-		lines = append(lines, "  command  "+link.Path)
+		lines = append(lines, i18n.T("storage.uninstall.commandLine", map[string]any{"path": link.Path}))
 	}
 	if plan.Purge {
-		lines = append(lines, "  data     "+plan.DataRoot+" ("+strconv.Itoa(plan.DataFileCount)+" files, "+FormatStorageBytes(plan.DataBytes)+")")
+		lines = append(lines, i18n.T("storage.uninstall.dataLine", map[string]any{"path": plan.DataRoot, "files": plan.DataFileCount, "size": FormatStorageBytes(plan.DataBytes)}))
 	} else {
-		lines = append(lines, "Kept: "+plan.DataRoot+" ("+strconv.Itoa(plan.DataFileCount)+" files, "+FormatStorageBytes(plan.DataBytes)+")")
-		lines = append(lines, "Run "+"\x60"+"tnt uninstall --purge"+"\x60"+" to delete configuration and every stored session.")
+		lines = append(lines, i18n.T("storage.uninstall.kept", map[string]any{"path": plan.DataRoot, "files": plan.DataFileCount, "size": FormatStorageBytes(plan.DataBytes)}))
+		lines = append(lines, i18n.T("storage.uninstall.purgeHint", nil))
 	}
 	return strings.Join(lines, "\n")
 }

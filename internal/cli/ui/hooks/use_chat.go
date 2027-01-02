@@ -57,7 +57,7 @@ func recordTurnCheckpoint(sessionID string, history []core.ChatHistoryItem) {
 		SessionID:    sessionID,
 		WorkspaceDir: cwd,
 		TurnIndex:    turnIndex,
-		Label:        fmt.Sprintf("before turn %d", turnIndex),
+		Label:        corei18n.T("chatCli.checkpointLabel", map[string]any{"turn": turnIndex}),
 	}); err != nil {
 		util.Logger.Warn("Could not create a workspace checkpoint", map[string]any{"error": err})
 	}
@@ -586,7 +586,7 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 				if c.Props.OnShowStatusMessage != nil {
 					reason := promptHook.BlockReason
 					if reason == "" {
-						reason = "Blocked by UserPromptSubmit hook"
+						reason = corei18n.T("uiHooks.blockedByHook", nil)
 					}
 					c.Props.OnShowStatusMessage(reason)
 				}
@@ -666,7 +666,7 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 		c.WasInterrupted = true
 		return
 	}
-	errorMessage := "Error: " + coreutils.FormatError(err)
+	errorMessage := corei18n.T("chatCli.errorPrefix", map[string]any{"message": coreutils.FormatError(err)})
 	c.TurnStatus = "error"
 	protocol.LiveHubSingleton.PublishTurnFailed(errorMessage)
 	corestream.EndTurnUsage()
@@ -943,7 +943,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 		if c.Props.OnShowStatusMessage != nil {
 			reason := promptHook.BlockReason
 			if reason == "" {
-				reason = "Blocked by UserPromptSubmit hook"
+				reason = corei18n.T("uiHooks.blockedByHook", nil)
 			}
 			c.Props.OnShowStatusMessage(reason)
 		}
@@ -1352,7 +1352,7 @@ func (c *ChatController) HandleToolPermissionResponse(requestID string, approved
 		c.mu.Unlock()
 		if controller != nil {
 			controller.Abort()
-			c.setChatHistory(appendSystemItem("[Tool canceled - please tell TNT what to do differently]"))
+			c.setChatHistory(appendSystemItem(corei18n.T("uiHooks.toolCanceled", nil)))
 		}
 	} else {
 		permissions.DefaultInteractionBroker.Answer(requestID, corepermissions.PermissionDecisionDeny)

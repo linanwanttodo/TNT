@@ -10,10 +10,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -295,12 +295,12 @@ func EnforceStorageCaps(root string, options EnforceStorageCapsOptions) StorageC
 
 	warnings := []string{}
 	if degraded && dryRun {
-		warnings = append(warnings, "Index trim would drop the code index; retrieval is degraded until the next reindex.")
+		warnings = append(warnings, i18n.T("storage.caps.indexTrimDryRun", nil))
 	} else if degraded {
-		warnings = append(warnings, "Index cap exceeded: the code index was dropped to stay under the cap; retrieval is degraded until the next reindex.")
+		warnings = append(warnings, i18n.T("storage.caps.indexDropped", nil))
 	}
 	if len(errorsList) > 0 {
-		warnings = append(warnings, strconv.Itoa(len(errorsList))+" path(s) could not be removed; the caps will be retried on the next run.")
+		warnings = append(warnings, i18n.T("storage.caps.retry", map[string]any{"count": len(errorsList)}))
 	}
 
 	afterFiles := files
@@ -316,10 +316,10 @@ func EnforceStorageCaps(root string, options EnforceStorageCapsOptions) StorageC
 		}
 	}
 	if after.IndexBytes > limits.IndexMaxBytes && !degraded {
-		warnings = append(warnings, "Index still uses "+FormatStorageBytes(after.IndexBytes)+" after trimming (cap "+FormatStorageBytes(limits.IndexMaxBytes)+").")
+		warnings = append(warnings, i18n.T("storage.caps.indexStillUses", map[string]any{"size": FormatStorageBytes(after.IndexBytes), "cap": FormatStorageBytes(limits.IndexMaxBytes)}))
 	}
 	if after.CacheBytes > limits.CacheMaxBytes {
-		warnings = append(warnings, "Cache still uses "+FormatStorageBytes(after.CacheBytes)+" after eviction (cap "+FormatStorageBytes(limits.CacheMaxBytes)+").")
+		warnings = append(warnings, i18n.T("storage.caps.cacheStillUses", map[string]any{"size": FormatStorageBytes(after.CacheBytes), "cap": FormatStorageBytes(limits.CacheMaxBytes)}))
 	}
 	return StorageCapReport{
 		Root:       root,

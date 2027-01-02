@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"regexp"
 	"strings"
 	"sync"
@@ -347,9 +348,9 @@ func parseVerdict(content string) *AutoClassifierVerdict {
 	}
 	if reason == "" {
 		if allow {
-			reason = "Auto mode allowed this action."
+			reason = i18n.T("permissions.autoAllowed", nil)
 		} else {
-			reason = "Auto mode blocked this action."
+			reason = i18n.T("permissions.autoBlocked", nil)
 		}
 	}
 	outcome := "block"
@@ -381,7 +382,7 @@ func ClassifyAutoAction(ctx AutoClassifierContext) AutoClassifierVerdict {
 	})
 	if err != nil {
 		logger.Warn("Auto mode classifier failed", map[string]any{"error": err})
-		return AutoClassifierVerdict{Outcome: "unavailable", Reason: "The auto mode classifier is unavailable."}
+		return AutoClassifierVerdict{Outcome: "unavailable", Reason: i18n.T("permissions.classifierUnavailable", nil)}
 	}
 	content := ""
 	if record := toRecord(response); record != nil {
@@ -401,7 +402,7 @@ func ClassifyAutoAction(ctx AutoClassifierContext) AutoClassifierVerdict {
 	}
 	if verdict == nil {
 		logger.Warn("Auto mode classifier returned no usable verdict")
-		return AutoClassifierVerdict{Outcome: "unavailable", Reason: "The auto mode classifier returned no usable verdict."}
+		return AutoClassifierVerdict{Outcome: "unavailable", Reason: i18n.T("permissions.classifierNoVerdict", nil)}
 	}
 	return *verdict
 }

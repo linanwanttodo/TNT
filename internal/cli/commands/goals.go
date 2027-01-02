@@ -245,7 +245,7 @@ func reportMissingGoal(stderr io.Writer, id string) {
 		id = "(missing)"
 	}
 	fmt.Fprintln(stderr, i18n.T("goals.notFound", map[string]any{"id": id}))
-	output.Hintf(stderr, "tnt goals list -q  # list existing goal ids")
+	output.Hintf(stderr, i18n.T("goals.hintList", map[string]any{"hash": "#"}))
 }
 
 func runGoalAction(store *autonomous.AutonomousGoalStore, stdout, stderr io.Writer, action string, args []string) (int, error) {
@@ -335,7 +335,7 @@ func GoalsCommandTo(action string, args []string, options GoalOptions, stdout, s
 		fmt.Fprintln(stdout, i18n.T("goals.stopAll", map[string]any{"count": len(stopped)}))
 	default:
 		fmt.Fprintln(stderr, i18n.T("goals.usage", nil))
-		output.Hintf(stderr, "tnt goals list -q  # list, show <id>, add --title ...")
+		output.Hintf(stderr, i18n.T("goals.hintActions", map[string]any{"hash": "#"}))
 		return 1
 	}
 	if actionErr != nil {

@@ -375,7 +375,7 @@ func ResolveWithin(base, relative string) (string, error) {
 	target := filepath.Clean(filepath.Join(base, relative))
 	rel, err := filepath.Rel(base, target)
 	if err == nil && (rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel)) {
-		return "", fmt.Errorf("%s", i18n.T("plugins.couldNotFetch", map[string]any{"reason": "path escapes the checkout: " + relative}))
+		return "", fmt.Errorf("%s", i18n.T("plugins.couldNotFetch", map[string]any{"reason": i18n.T("plugins.reasonPathEscapes", map[string]any{"relative": relative})}))
 	}
 	baseReal, err := filepath.EvalSymlinks(base)
 	if err != nil {
@@ -386,7 +386,7 @@ func ResolveWithin(base, relative string) (string, error) {
 		if resolved, err := filepath.EvalSymlinks(existing); err == nil {
 			relToBase, relErr := filepath.Rel(baseReal, resolved)
 			if relErr == nil && (relToBase == ".." || strings.HasPrefix(relToBase, ".."+string(filepath.Separator)) || filepath.IsAbs(relToBase)) {
-				return "", fmt.Errorf("%s", i18n.T("plugins.couldNotFetch", map[string]any{"reason": "path escapes the checkout: " + relative}))
+				return "", fmt.Errorf("%s", i18n.T("plugins.couldNotFetch", map[string]any{"reason": i18n.T("plugins.reasonPathEscapes", map[string]any{"relative": relative})}))
 			}
 			break
 		}
@@ -836,7 +836,7 @@ var instSafeExtractTarball = func(archive, dest string) error {
 		}
 		name := filepath.Clean(header.Name)
 		if strings.HasPrefix(name, "..") || filepath.IsAbs(name) {
-			return fmt.Errorf("unsafe archive entry: %s", header.Name)
+			return fmt.Errorf("%s", i18n.T("plugins.unsafeArchiveEntry", map[string]any{"entry": header.Name}))
 		}
 		output := filepath.Join(dest, name)
 		if header.FileInfo().IsDir() {
@@ -883,7 +883,7 @@ func instUnpackNpm(deps PluginInstallDeps, pkg, cacheDir string) (string, error)
 	}
 	defer os.RemoveAll(workDir)
 	if strings.HasPrefix(pkg, "-") {
-		return "", errors.New(i18n.T("plugins.npmPackFailed", map[string]any{"pkg": pkg, "reason": "package spec may not begin with '-'"}))
+		return "", errors.New(i18n.T("plugins.npmPackFailed", map[string]any{"pkg": pkg, "reason": i18n.T("plugins.reasonNpmSpecDash", nil)}))
 	}
 	packed, err := instRunCommand(deps, "npm", []string{"pack", "--json", "--ignore-scripts", "--", pkg}, PluginCommandOptions{Cwd: workDir, Env: map[string]string{}})
 	if err != nil || packed.Code != 0 {
@@ -934,7 +934,7 @@ func instUnpackNpm(deps PluginInstallDeps, pkg, cacheDir string) (string, error)
 
 func instRunCommand(deps PluginInstallDeps, file string, args []string, options PluginCommandOptions) (PluginCommandResult, error) {
 	if deps.Run == nil {
-		return PluginCommandResult{Code: 1, Stderr: "command runner unavailable"}, nil
+		return PluginCommandResult{Code: 1, Stderr: i18n.T("plugins.commandRunnerUnavailable", nil)}, nil
 	}
 	return deps.Run(file, args, options)
 }
@@ -953,7 +953,7 @@ func instIsSafeGitRef(ref string) bool {
 
 func instGithubUrls(repo string) ([]string, error) {
 	if !instGithubRepo.MatchString(repo) {
-		return nil, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": `invalid github repo "` + repo + `"`}))
+		return nil, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": i18n.T("plugins.reasonInvalidGithubRepo", map[string]any{"repo": repo})}))
 	}
 	return []string{"git@github.com:" + repo + ".git", "https://github.com/" + repo + ".git"}, nil
 }
@@ -974,7 +974,7 @@ func GithubCloneUrls(deps PluginInstallDeps, repo string) ([]string, error) {
 
 func instGitClone(deps PluginInstallDeps, rawURL, target string, ref string) (PluginCommandResult, error) {
 	if ref != "" && !instIsSafeGitRef(ref) {
-		return PluginCommandResult{}, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": `unsafe ref "` + ref + `"`}))
+		return PluginCommandResult{}, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": i18n.T("plugins.reasonUnsafeRef", map[string]any{"ref": ref})}))
 	}
 	args := []string{"clone", "--depth", "1"}
 	if ref != "" {
@@ -992,7 +992,7 @@ func EnsureGitCheckout(deps PluginInstallDeps, urls []string, target string, ref
 			checkRef = "HEAD"
 		}
 		if !instIsSafeGitRef(checkRef) {
-			return false, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": `unsafe ref "` + checkRef + `"`}))
+			return false, newPluginInstallError(i18n.T("plugins.couldNotFetch", map[string]any{"reason": i18n.T("plugins.reasonUnsafeRef", map[string]any{"ref": checkRef})}))
 		}
 		fetched, _ := instRunCommand(deps, "git", []string{"fetch", "--depth", "1", "origin", "--end-of-options", checkRef}, PluginCommandOptions{Cwd: target, Env: instGitNoPromptEnv})
 		if fetched.Code == 0 {

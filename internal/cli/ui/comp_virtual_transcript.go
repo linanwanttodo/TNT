@@ -219,7 +219,9 @@ func (s *VirtualTranscriptState) Render(items []VirtualItem, scrollTop int, view
 	total := 0
 	for i, item := range items {
 		height, ok := s.Heights[item.Key]
-		if !ok {
+		if !ok || s.MeasuredNodes[item.Key] != item.Node {
+			// 条目内容变了（展开/折叠）时旧高度已过期，先用新内容的行数估算，
+			// 否则可见窗口会按旧高度选错位置，整帧看起来空白。
 			estimate := DEFAULT_ESTIMATE
 			if item.Estimate != nil {
 				estimate = *item.Estimate

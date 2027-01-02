@@ -4,7 +4,6 @@ package session
 
 import (
 	"encoding/json"
-	"fmt"
 	"os"
 	"regexp"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 const sessionExportFormatVersion = 1
@@ -115,7 +115,7 @@ func ExportSession(sessionID string, options ExportSessionOptions) (*SessionExpo
 	}
 	loaded := SessionStoreSingleton.Load(sessionID)
 	if loaded == nil {
-		return nil, &SessionStoreError{Code: StoreErrNotFound, Message: fmt.Sprintf("Session %s not found", sessionID)}
+		return nil, &SessionStoreError{Code: StoreErrNotFound, Message: i18n.T("sessionCore.exportNotFound", map[string]any{"session": sessionID})}
 	}
 	history := loaded.Session.History
 	if history == nil {
@@ -152,10 +152,10 @@ func EncodeSessionExport(doc *SessionExport) ([]byte, error) {
 func ImportSessionJSON(data []byte, options ImportSessionOptions) (*SessionMeta, error) {
 	var doc SessionExport
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: fmt.Sprintf("Invalid session export: %v", err)}
+		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: i18n.T("sessionCore.exportInvalid", map[string]any{"message": err.Error()})}
 	}
 	if doc.FormatVersion != sessionExportFormatVersion {
-		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: fmt.Sprintf("Unsupported session export format version %d", doc.FormatVersion)}
+		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: i18n.T("sessionCore.exportUnsupportedVersion", map[string]any{"version": doc.FormatVersion})}
 	}
 	sessionID := options.SessionID
 	if sessionID == "" && doc.SessionID != "" && AssertSessionID(doc.SessionID) == nil && SessionStoreSingleton.Load(doc.SessionID) == nil {
@@ -168,7 +168,7 @@ func ImportSessionJSON(data []byte, options ImportSessionOptions) (*SessionMeta,
 		return nil, err
 	}
 	if SessionStoreSingleton.Load(sessionID) != nil {
-		return nil, &SessionStoreError{Code: StoreErrConflict, Message: fmt.Sprintf("Session %s already exists", sessionID)}
+		return nil, &SessionStoreError{Code: StoreErrConflict, Message: i18n.T("sessionCore.exportExists", map[string]any{"session": sessionID})}
 	}
 	workspace := doc.WorkspaceDirectory
 	if options.WorkspaceDirectory != nil {
@@ -192,7 +192,7 @@ func ImportSessionJSON(data []byte, options ImportSessionOptions) (*SessionMeta,
 	}
 	meta := SessionStoreSingleton.GetMeta(sessionID)
 	if meta == nil {
-		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: fmt.Sprintf("Imported session %s could not be read back", sessionID)}
+		return nil, &SessionStoreError{Code: StoreErrCorrupt, Message: i18n.T("sessionCore.exportReadBack", map[string]any{"session": sessionID})}
 	}
 	return meta, nil
 }

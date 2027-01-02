@@ -6,6 +6,7 @@ package review
 
 import (
 	"fmt"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"strings"
 	"time"
 )
@@ -89,11 +90,11 @@ func RenderReviewProgress(props ReviewProgressProps) string {
 	}
 	lines = append(lines, header, "")
 	lines = append(lines,
-		padRight("Review", colName)+padRight("Status", colStatus)+"Time",
+		padRight(i18n.T("reviewProgress.colReview", nil), colName)+padRight(i18n.T("reviewProgress.colStatus", nil), colStatus)+i18n.T("reviewProgress.colTime", nil),
 		strings.Repeat("─", colName+colStatus+6),
 	)
 	if props.Loading && len(props.Checks) == 0 {
-		lines = append(lines, "⟳ Loading reviews…")
+		lines = append(lines, i18n.T("reviewProgress.loading", nil))
 	} else {
 		for _, check := range props.Checks {
 			lines = append(lines, padRight(check.Name, colName)+padRight(StatusIndicator(check.Status), colStatus)+ElapsedTime(check))

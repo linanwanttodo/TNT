@@ -48,7 +48,7 @@ var MCPMarketplace = []MarketplaceServer{
 	{
 		Name:        "filesystem",
 		Title:       "Filesystem",
-		Description: "Read and write files inside the directories you allow",
+		Description: i18n.T("mcp.market.descFilesystem", nil),
 		Command:     "npx",
 		// 明确固定版本：2.5.0 低于按日期版本化的 2025.x/2026.x，不固定可能一直跑修复前的代码。
 		Args: []string{"-y", "@modelcontextprotocol/server-filesystem@2.5.0", "<cwd>"},
@@ -56,7 +56,7 @@ var MCPMarketplace = []MarketplaceServer{
 	{
 		Name:        "github",
 		Title:       "GitHub",
-		Description: "Repositories, issues and pull requests",
+		Description: i18n.T("mcp.market.descGithub", nil),
 		Command:     "npx",
 		Args:        []string{"-y", "@modelcontextprotocol/server-github"},
 		EnvKeys:     []string{"GITHUB_PERSONAL_ACCESS_TOKEN"},
@@ -64,35 +64,35 @@ var MCPMarketplace = []MarketplaceServer{
 	{
 		Name:        "memory",
 		Title:       "Memory",
-		Description: "A persistent knowledge graph for the assistant",
+		Description: i18n.T("mcp.market.descMemory", nil),
 		Command:     "npx",
 		Args:        []string{"-y", "@modelcontextprotocol/server-memory"},
 	},
 	{
 		Name:        "sequential-thinking",
 		Title:       "Sequential thinking",
-		Description: "Structured step-by-step reasoning helper",
+		Description: i18n.T("mcp.market.descSequentialThinking", nil),
 		Command:     "npx",
 		Args:        []string{"-y", "@modelcontextprotocol/server-sequential-thinking"},
 	},
 	{
 		Name:        "fetch",
 		Title:       "Fetch",
-		Description: "Fetch a URL and convert it for the model",
+		Description: i18n.T("mcp.market.descFetch", nil),
 		Command:     "uvx",
 		Args:        []string{"mcp-server-fetch"},
 	},
 	{
 		Name:        "time",
 		Title:       "Time",
-		Description: "Current time and timezone conversion",
+		Description: i18n.T("mcp.market.descTime", nil),
 		Command:     "uvx",
 		Args:        []string{"mcp-server-time"},
 	},
 	{
 		Name:        "puppeteer",
 		Title:       "Puppeteer",
-		Description: "Drive a headless browser",
+		Description: i18n.T("mcp.market.descPuppeteer", nil),
 		Command:     "npx",
 		Args:        []string{"-y", "@modelcontextprotocol/server-puppeteer"},
 	},
@@ -118,7 +118,7 @@ var MCPServerSecurityAdvisories = []McpServerSecurityAdvisory{
 	{
 		PackageName:        "@modelcontextprotocol/server-filesystem",
 		MinimumSafeVersion: "2.5.0",
-		Message:            "Security update required: @modelcontextprotocol/server-filesystem 2.5.0 fixes a CPU exhaustion flaw in read_text_file. Date-versioned 2025.x/2026.x releases sort above 2.5.0, so reinstall the filesystem server from the market or pin @modelcontextprotocol/server-filesystem@2.5.0 explicitly.",
+		Message:            i18n.T("mcp.market.securityAdvisory", nil),
 	},
 }
 
@@ -329,7 +329,7 @@ func InstallResolvedServer(server ResolvedMarketplaceServer, home string) (strin
 		return "", fmt.Errorf("%s", i18n.T("mcp.serverMissingName", nil))
 	}
 	if server.Command == "" && server.URL == "" {
-		return "", fmt.Errorf("Server %s has no installable transport", server.Name)
+		return "", fmt.Errorf("%s", i18n.T("mcp.serverNoTransport", map[string]any{"name": server.Name}))
 	}
 	if server.URL != "" {
 		parsed, err := url.Parse(server.URL)

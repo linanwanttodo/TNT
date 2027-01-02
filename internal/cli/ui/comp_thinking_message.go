@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -84,11 +85,11 @@ func (m *ThinkingMessage) Render() []string {
 		return nil
 	}
 	if !m.Expanded() {
-		label := "Thought"
+		label := i18n.T("ui.thought", nil)
 		if m.Props.IsStreaming {
-			label = "Thinking"
+			label = i18n.T("ui.thinking", nil)
 		} else if m.Props.DurationMs != nil {
-			label = "Thought for " + formatThoughtDuration(*m.Props.DurationMs)
+			label = i18n.T("ui.thoughtFor", map[string]any{"duration": formatThoughtDuration(*m.Props.DurationMs)})
 		}
 		return []string{tuiStyle(label, tuiTheme().Text.Secondary, false, false, true)}
 	}

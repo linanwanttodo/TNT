@@ -5,6 +5,7 @@
 package plugins
 
 import (
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"os"
 	"path/filepath"
 )
@@ -18,7 +19,9 @@ const (
 	BundledLSPPluginVersion = "1.0.0"
 )
 
-const bundledLSPDescription = "Language server presets for TypeScript/JavaScript, Python, Go, Rust, C/C++, Java and more. Servers start only when the binary is on PATH and the project has a matching root marker."
+func bundledLSPDescription() string {
+	return i18n.T("plugin.bundledLSPDesc", nil)
+}
 
 func builtinMarketplaceRoot() string {
 	return filepath.Join(GetPluginsDirectory(), "marketplaces", BuiltinMarketplaceName)
@@ -40,8 +43,8 @@ func bundledMarketplaceEntry() MarketplacePluginEntry {
 		Name:           BundledLSPPluginName,
 		Source:         PluginSource{RawString: &source},
 		Version:        BundledLSPPluginVersion,
-		DisplayName:    "LSP Language Servers",
-		Description:    bundledLSPDescription,
+		DisplayName:    i18n.T("plugin.bundledLSPName", nil),
+		Description:    bundledLSPDescription(),
 		Category:       "development",
 		Tags:           []string{"lsp", "language-server", "typescript", "python", "go", "rust"},
 		ComponentTypes: []string{"lspServers"},
@@ -57,7 +60,7 @@ func GetBuiltinMarketplaceRecord() KnownMarketplace {
 	manifest := MarketplaceManifest{
 		Name:     BuiltinMarketplaceName,
 		Owner:    MarketplaceAuthor{Name: "TNT"},
-		Metadata: &MarketplaceMetadata{Description: "Plugins bundled with TNT"},
+		Metadata: &MarketplaceMetadata{Description: i18n.T("plugin.bundledMarketplaceDesc", nil)},
 		Plugins:  []MarketplacePluginEntry{bundledMarketplaceEntry()},
 	}
 	if encoded, err := marshalJSONPretty(manifest); err == nil {
@@ -74,7 +77,7 @@ func GetBuiltinMarketplaceRecord() KnownMarketplace {
 	}{
 		Name:        BundledLSPPluginName,
 		Version:     BundledLSPPluginVersion,
-		Description: bundledLSPDescription,
+		Description: bundledLSPDescription(),
 		LSPServers:  "./lsp.json",
 	}
 	if encoded, err := marshalJSONPretty(manifestVals); err == nil {

@@ -30,6 +30,7 @@ func newTUIChatVoice(onText func(string)) *VoiceController {
 		Cancel:         v.cancel,
 		Phase:          func() string { v.mu.Lock(); defer v.mu.Unlock(); return v.phase },
 		Error:          func() string { v.mu.Lock(); defer v.mu.Unlock(); return v.err },
+		ClearError:     func() { v.setError("") },
 		Levels:         func() []float64 { v.mu.Lock(); defer v.mu.Unlock(); return append([]float64(nil), v.levels...) },
 		ElapsedSeconds: func() int { v.mu.Lock(); defer v.mu.Unlock(); return v.elapsed },
 		StopKeyLabel:   func() string { return "Ctrl+Q" },

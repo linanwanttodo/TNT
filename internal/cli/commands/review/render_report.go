@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 // ReviewResult 是单个评审代理的运行结果。
@@ -172,9 +173,9 @@ func renderTextReport(results []ReviewResult) string {
 			lines = append(lines, header)
 			errorText := result.Error
 			if errorText == "" {
-				errorText = "Unknown error"
+				errorText = i18n.T("reviewReport.unknownError", nil)
 			}
-			lines = append(lines, "Error: "+errorText)
+			lines = append(lines, i18n.T("reviewReport.errorLine", map[string]any{"message": errorText}))
 		} else {
 			header := paint(isTTY, ansiRed, "## ✗ "+result.Name, ansiEnd) + " " +
 				paint(isTTY, ansiDim, durationStr, ansiDimEnd)
@@ -190,7 +191,7 @@ func renderTextReport(results []ReviewResult) string {
 				ordered = OrderFindings(parsed.Findings)
 			}
 			if len(ordered) > 0 {
-				lines = append(lines, "### Findings")
+				lines = append(lines, i18n.T("reviewReport.findings", map[string]any{"hashes": "###"}))
 				for _, finding := range ordered {
 					lines = append(lines, "- "+findingLine(finding))
 				}
@@ -222,7 +223,7 @@ func renderTextReport(results []ReviewResult) string {
 			}
 
 			if strings.TrimSpace(result.Patch) != "" {
-				lines = append(lines, "### Suggested changes:")
+				lines = append(lines, i18n.T("reviewReport.suggestedChanges", map[string]any{"hashes": "###"}))
 				lines = append(lines, "```diff")
 				lines = append(lines, strings.TrimSpace(result.Patch))
 				lines = append(lines, "```")
@@ -233,7 +234,7 @@ func renderTextReport(results []ReviewResult) string {
 
 	if len(failedResults) > 0 {
 		lines = append(lines, "---")
-		summary := fmt.Sprintf("**%d of %d reviews failed.**", len(failedResults), len(results))
+		summary := i18n.T("reviewReport.summary", map[string]any{"failed": len(failedResults), "total": len(results)})
 		lines = append(lines, paint(isTTY, ansiRed, summary, ansiEnd))
 		lines = append(lines, "")
 	}

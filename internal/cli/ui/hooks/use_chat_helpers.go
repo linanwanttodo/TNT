@@ -23,6 +23,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/attachments"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/telemetry"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
@@ -226,7 +227,7 @@ func FormatMessageWithFiles(options FormatMessageWithFilesOptions) core.ChatHist
 		if err != nil {
 			attachmentParts = append(attachmentParts, core.MessagePart{
 				Type: "text",
-				Text: fmt.Sprintf("[Image not attached: %s (%s)]", filepath.Base(file.Path), coreutils.FormatError(err)),
+				Text: i18n.T("uiHooks.imageNotAttached", map[string]any{"name": filepath.Base(file.Path), "error": coreutils.FormatError(err)}),
 			})
 			continue
 		}
@@ -364,7 +365,7 @@ func fetchRemoteDiff(remoteURL, token string) (string, error) {
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return "", fmt.Errorf("Failed to fetch diff: %s", httpStatusText(response))
+		return "", fmt.Errorf("%s", i18n.T("uiHooks.fetchDiffFailed", map[string]any{"message": httpStatusText(response)}))
 	}
 	var payload map[string]any
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
@@ -380,7 +381,7 @@ func handleRemoteDiffCommand(remoteURL string, onShowDiff func(string), token st
 	if err != nil {
 		coreutil.Logger.Error("Failed to fetch diff from remote server:", err)
 		if onShowDiff != nil {
-			onShowDiff(fmt.Sprintf("Error: Failed to fetch diff - %s", coreutils.FormatError(err)))
+			onShowDiff(i18n.T("uiHooks.fetchDiffRemoteFailed", map[string]any{"message": coreutils.FormatError(err)}))
 		}
 		return
 	}
@@ -395,13 +396,13 @@ func handleRemoteApplyCommand(remoteURL string, onShowStatusMessage func(string)
 	if err != nil {
 		coreutil.Logger.Error("Failed to fetch diff from remote server:", err)
 		if onShowStatusMessage != nil {
-			onShowStatusMessage(fmt.Sprintf("✗ Failed to fetch diff: %s", coreutils.FormatError(err)))
+			onShowStatusMessage(i18n.T("uiHooks.fetchDiffFailedCross", map[string]any{"message": coreutils.FormatError(err)}))
 		}
 		return
 	}
 	if strings.TrimSpace(diffContent) == "" {
 		if onShowStatusMessage != nil {
-			onShowStatusMessage("No changes to apply")
+			onShowStatusMessage(i18n.T("uiHooks.applyNoChanges", nil))
 		}
 		return
 	}
@@ -417,12 +418,12 @@ func handleRemoteApplyCommand(remoteURL string, onShowStatusMessage func(string)
 			message = trimmed
 		}
 		if onShowStatusMessage != nil {
-			onShowStatusMessage("✗ Failed to apply diff: " + message)
+			onShowStatusMessage(i18n.T("uiHooks.applyFailed", map[string]any{"message": message}))
 		}
 		return
 	}
 	if onShowStatusMessage != nil {
-		onShowStatusMessage(ui.CurrentSymbols().Check + " Successfully applied diff to local working tree")
+		onShowStatusMessage(i18n.T("uiHooks.applySucceeded", map[string]any{"check": ui.CurrentSymbols().Check}))
 	}
 }
 
@@ -457,7 +458,7 @@ func HandleSpecialCommands(options HandleSpecialCommandsOptions) bool {
 			command = "/diff"
 		}
 		if options.OnShowStatusMessage != nil {
-			options.OnShowStatusMessage(fmt.Sprintf("%s works with a remote server (tnt --remote). Locally, use /checkpoint to inspect or restore workspace checkpoints.", command))
+			options.OnShowStatusMessage(i18n.T("uiHooks.worksWithRemote", map[string]any{"name": command}))
 		}
 		return true
 	}

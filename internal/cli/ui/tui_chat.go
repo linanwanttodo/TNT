@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	clicache "github.com/linanwanttodo/TNT/internal/cli/cache"
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	clisession "github.com/linanwanttodo/TNT/internal/cli/session"
@@ -116,8 +117,11 @@ type TUIChat struct {
 	statusMessageAt time.Time
 
 	// Voice 是输入框的语音输入控制器；转写文本经 voiceResults 交回输入框。
-	Voice        *VoiceController
-	voiceResults chan string
+	Voice          *VoiceController
+	voiceResults   chan string
+	lastVoiceError string
+	copyToast      string
+	copyToastAt    time.Time
 
 	EditSelectorOpen  bool
 	ExpandedTools     map[string]bool
@@ -315,6 +319,46 @@ func (c *TUIChat) drainVoiceText() {
 		default:
 			return
 		}
+	}
+}
+
+// visibleHistoryCount 是转录中可见的对话消息数，用作本地提示的锚点。
+func (c *TUIChat) visibleHistoryCount() int {
+	count := 0
+	for _, item := range c.ChatHistory {
+		if item.Hidden {
+			continue
+		}
+		if item.Message.Role == "system" && strings.TrimSpace(messageContentString(item.Message.Content)) == "" {
+			continue
+		}
+		count++
+	}
+	return count
+}
+
+// appendLocalNotice 把仅终端可见的提示写进消息流，不进会话历史也不进模型上下文。
+func (c *TUIChat) appendLocalNotice(text string) {
+	AppendSessionNotice(uiutils.SanitizeTerminalText(text), c.visibleHistoryCount())
+}
+
+// drainVoiceNotice 把语音控制的报错转成转录里的本地提示。
+func (c *TUIChat) drainVoiceNotice() {
+	if c.Voice == nil || c.IsRemoteMode {
+		return
+	}
+	errText := c.Voice.Error()
+	if errText == "" {
+		c.lastVoiceError = ""
+		return
+	}
+	if errText == c.lastVoiceError {
+		return
+	}
+	c.lastVoiceError = errText
+	c.appendLocalNotice(errText)
+	if c.Voice.ClearError != nil {
+		c.Voice.ClearError()
 	}
 }
 
@@ -590,7 +634,7 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		if item.Hidden {
 			continue
 		}
-		props := MemoizedMessageProps{Item: item, Index: index}
+		props := MemoizedMessageProps{Item: item, Index: index, Width: c.Props.Columns}
 		if expanded, ok := c.ExpandedReasoning[itoa(index)]; ok {
 			props.ReasoningExpanded = &expanded
 		}
@@ -642,7 +686,7 @@ func (c *TUIChat) historyItems() []VirtualItem {
 				Metadata: map[string]any{"isStreaming": true},
 			},
 		}
-		streamProps := MemoizedMessageProps{Item: live, Index: len(c.ChatHistory)}
+		streamProps := MemoizedMessageProps{Item: live, Index: len(c.ChatHistory), Width: c.Props.Columns}
 		if lines := streamProps.RenderLines(); len(lines) > 0 {
 			items = append(items, virtualItemFor("streaming", lines))
 		}
@@ -733,7 +777,7 @@ func toolOutputLines(state core.ToolCallState) []string {
 		lines = append(lines, strings.Split(output.Content, "\n")...)
 	}
 	if len(lines) == 0 {
-		lines = append(lines, "(no output)")
+		lines = append(lines, i18n.T("ui.noOutput", nil))
 	}
 	return lines
 }
@@ -953,10 +997,6 @@ func (c *TUIChat) composerLines() []string {
 			}), th.Text.Secondary, false, false, true))
 		case "transcribing":
 			lines = append(lines, tuiStyle("  "+i18n.T("composer.voiceTranscribing", nil), th.Text.Secondary, false, false, true))
-		default:
-			if errText := c.Voice.Error(); errText != "" {
-				lines = append(lines, tuiStyle("  "+errText, th.Status.Error, false, false, false))
-			}
 		}
 	}
 	if len(c.QueuedMessages) > 0 {
@@ -1701,6 +1741,7 @@ func (c *TUIChat) transcriptCapacity() int {
 // HandleKey 处理一次按键。
 func (c *TUIChat) HandleKey(input string, key lo18Key) {
 	c.drainVoiceText()
+	c.drainVoiceNotice()
 	if c.modal != nil {
 		c.modal.HandleKey(input, key)
 		return
@@ -2347,6 +2388,7 @@ func (c *TUIChat) copyComposerSelection() {
 	} else {
 		c.SetStatusMessage(i18n.T("selection.copiedLines", map[string]any{"count": lines}))
 	}
+	c.showCopyToast()
 }
 
 func (c *TUIChat) selectAllComposer() {
@@ -2501,6 +2543,7 @@ func (c *TUIChat) copyTranscriptSelection(keepSelection ...bool) {
 	} else {
 		c.SetStatusMessage(i18n.T("selection.copiedLines", map[string]any{"count": lines}))
 	}
+	c.showCopyToast()
 }
 
 // tuiHighlightTranscriptLine 在已着色行上给选中的码点区间加反显，保留原有颜色序列。
@@ -2840,6 +2883,7 @@ func (c *TUIChat) HandleSuggestionHover(row int) bool {
 // View 渲染整个界面文本，并记录每行可点击区域。
 func (c *TUIChat) View() string {
 	c.drainVoiceText()
+	c.drainVoiceNotice()
 	if c.ActiveScreen() {
 		c.lastRowMeta = nil
 		c.lastRendered = true
@@ -2931,8 +2975,9 @@ func (c *TUIChat) View() string {
 	if showJumpHint {
 		th := tuiTheme()
 		hint := i18n.T("ui.jumpToLatest", nil)
-		pad := maxInt(0, (c.Props.Columns-compRunewidth(hint))/2)
-		addLine(strings.Repeat(" ", pad)+tuiStyle(hint, th.Accent, false, false, false), "jump")
+		label := " " + hint + " "
+		pad := maxInt(0, (c.Props.Columns-compRunewidth(label))/2)
+		addLine(strings.Repeat(" ", pad)+compStyle(label, th.Text.Primary, th.Background.Composer, false, false, false, false, false), "jump")
 	}
 	// 内容不足一屏时补空行，把输入区压在屏幕底部，不随内容长度上下浮动。
 	if useViewport && c.Props.Rows > 0 {
@@ -2971,9 +3016,43 @@ func (c *TUIChat) View() string {
 	}
 	c.composerInputTopRow = composerTop + c.composerInputOffset
 	lines = c.contextMenuOverlay(lines)
+	if c.copyToast != "" {
+		if c.now().Sub(c.copyToastAt) >= time.Second {
+			c.copyToast = ""
+		} else if len(lines) > 0 {
+			lines[0] = c.overlayCopyToast(lines[0])
+		}
+	}
 	c.lastRowMeta = meta
 	c.lastRendered = true
 	return strings.Join(lines, "\n")
+}
+
+// showCopyToast 在右上角显示短暂的“已复制”提示。
+func (c *TUIChat) showCopyToast() {
+	c.copyToast = "Copied!"
+	if i18n.GetLocale() == i18n.LocaleZhCN {
+		c.copyToast = "已复制"
+	}
+	c.copyToastAt = c.now()
+}
+
+func (c *TUIChat) overlayCopyToast(line string) string {
+	if c.Props.Columns <= 0 {
+		return line
+	}
+	th := tuiTheme()
+	label := " " + c.copyToast + " "
+	labelWidth := ansi.StringWidth(label)
+	if labelWidth >= c.Props.Columns {
+		return line
+	}
+	leftWidth := c.Props.Columns - labelWidth
+	left := ansi.Truncate(line, leftWidth, "")
+	if width := ansi.StringWidth(left); width < leftWidth {
+		left += strings.Repeat(" ", leftWidth-width)
+	}
+	return left + compStyle(label, th.Text.Inverse, th.Accent, true, false, false, false, false)
 }
 
 // InputHasFocus 报告输入区当前是否接受按键。

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/protocol"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreSession "github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/relay"
 )
@@ -214,7 +215,7 @@ func relayStatusText(active, phoneConnected bool) string {
 		return ""
 	}
 	if phoneConnected {
-		return "phone connected"
+		return i18n.T("uiHooks.phoneConnected", nil)
 	}
-	return "phone disconnected"
+	return i18n.T("uiHooks.phoneDisconnected", nil)
 }

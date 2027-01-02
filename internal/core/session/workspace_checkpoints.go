@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -146,10 +147,10 @@ func normalizeCheckpointPaths(root string, paths []string) ([]string, error) {
 	for _, raw := range paths {
 		cleaned := filepath.Clean(strings.TrimSpace(raw))
 		if cleaned == "" || cleaned == "." {
-			return nil, fmt.Errorf("Invalid path: %s", raw)
+			return nil, fmt.Errorf("%s", i18n.T("sessionCore.invalidPath", map[string]any{"path": raw}))
 		}
 		if filepath.IsAbs(cleaned) {
-			return nil, fmt.Errorf("Refusing to touch a path outside the workspace: %s", raw)
+			return nil, fmt.Errorf("%s", i18n.T("sessionCore.outsideWorkspace", map[string]any{"path": raw}))
 		}
 		if _, err := resolveInside(root, cleaned); err != nil {
 			return nil, err
@@ -163,11 +164,11 @@ func normalizeCheckpointPaths(root string, paths []string) ([]string, error) {
 func DiffWorkspaceCheckpoint(options DiffWorkspaceCheckpointOptions) (*WorkspaceCheckpointDiff, error) {
 	entry := FindWorkspaceCheckpoint(options.SessionID, options.CheckpointID)
 	if entry == nil {
-		return nil, fmt.Errorf("Unknown checkpoint: %s", options.CheckpointID)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.unknownCheckpoint", map[string]any{"checkpoint": options.CheckpointID}))
 	}
 	root := checkpointRoot(entry, options.WorkspaceDir)
 	if root == "" {
-		return nil, fmt.Errorf("%s is not inside a git repository", options.WorkspaceDir)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.notGitRepo", map[string]any{"path": options.WorkspaceDir}))
 	}
 	scratchIndex := scratchIndexPath(options.SessionID, root)
 	currentTree, err := buildTreeFromWorktree(root, scratchIndex)
@@ -764,11 +765,11 @@ func verifyAgainstScratch(root, tree, scratchIndex string) error {
 func RestoreWorkspaceCheckpoint(options RestoreWorkspaceCheckpointOptions) (*RestoreWorkspaceCheckpointResult, error) {
 	entry := FindWorkspaceCheckpoint(options.SessionID, options.CheckpointID)
 	if entry == nil {
-		return nil, fmt.Errorf("Unknown checkpoint: %s", options.CheckpointID)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.unknownCheckpoint", map[string]any{"checkpoint": options.CheckpointID}))
 	}
 	root := checkpointRoot(entry, options.WorkspaceDir)
 	if root == "" {
-		return nil, fmt.Errorf("%s is not inside a git repository", options.WorkspaceDir)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.notGitRepo", map[string]any{"path": options.WorkspaceDir}))
 	}
 	txDir := checkpointDir(options.SessionID)
 	scratchIndex := scratchIndexPath(options.SessionID, root)

@@ -303,7 +303,19 @@ func (d *ToolItemDisplay) Render() []string {
 	toolName := state.ToolCall.Function.Name
 	args := state.ParsedArgs
 	dot := ToolDotStyleFor(state.Status, theme)
-	dotGlyph := ToolDotGlyph(dot, true)
+	dotColor := dot.Color
+	if ToolDotIsLive(state.Status) {
+		elapsed := int64(0)
+		if d.startedAt != nil {
+			elapsed = nowMs - *d.startedAt
+		}
+		if BlinkVisibleAt(elapsed) {
+			dotColor = theme.Text.Primary
+		} else {
+			dotColor = theme.Text.Subtle
+		}
+	}
+	dotGlyph := tuiStyle(ToolDotGlyph(dot, true), dotColor, false, false, dot.Dim)
 	displayName := tools.GetToolDisplayName(toolName)
 	description := uiutils.SanitizeTerminalText(describeCall(toolName, args))
 	rawOutput := c192ToolOutputText(state)
@@ -418,6 +430,8 @@ type ToolGroupThinking struct {
 type ToolGroupDisplayProps struct {
 	ToolStates []core.ToolCallState
 	Thinking   *ToolGroupThinking
+	// Width 是展开面板铺背景时的终端宽度；0 表示不铺背景。
+	Width int
 }
 
 // ToolGroupDisplay 是工具分组展示的状态。
@@ -527,10 +541,16 @@ func (g *ToolGroupDisplay) Render() []string {
 	if zh {
 		joiner = "，"
 	}
-	line := "  " + strings.Join(mainTexts, joiner)
+	th := tuiTheme()
+	lineText := tuiStyle(strings.Join(mainTexts, joiner), th.Text.Secondary, false, true, false)
 	for _, part := range tailParts {
-		line += " · " + part.Text
+		color := th.Status.Error
+		if part.Kind == "canceled" {
+			color = th.Status.Warning
+		}
+		lineText += " · " + tuiStyle(part.Text, color, false, false, false)
 	}
+	line := "  " + lineText
 
 	lines := []string{line}
 	if expanded && thinking != nil && strings.TrimSpace(thinking.Text) != "" {
@@ -548,6 +568,11 @@ func (g *ToolGroupDisplay) Render() []string {
 		}
 		item := g.itemFor(state, index, expanded)
 		lines = append(lines, item.Render()...)
+	}
+	if expanded && g.Props.Width > 0 {
+		for index := 1; index < len(lines); index++ {
+			lines[index] = padLineBackground(lines[index], th.Background.Composer, g.Props.Width)
+		}
 	}
 	return lines
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/attachments"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -76,7 +77,7 @@ func mbLabel(size int) string {
 }
 
 func largeImageMessage(size int) string {
-	return fmt.Sprintf("[Large image skipped (%sMB exceeds the 10MB limit) - reduce image size and try again]", mbLabel(size))
+	return i18n.T("uiHooks.largeImageSkipped", map[string]any{"size": mbLabel(size)})
 }
 
 // ProcessImagePlaceholder 处理一个图片占位符，把文本与附件部件追加到 messageParts，
@@ -109,7 +110,7 @@ func ProcessImagePlaceholder(
 		}
 		util.Logger.Error(fmt.Sprintf("Failed to process image %s:", placeholder), err)
 		return strings.ReplaceAll(textContent, placeholder,
-			fmt.Sprintf("[Image processing failed (%sMB): %s]", mbLabel(len(originalImageBuffer)), err.Error()))
+			i18n.T("uiHooks.imageProcessingFailed", map[string]any{"size": mbLabel(len(originalImageBuffer)), "message": err.Error()}))
 	}
 	util.Logger.Debug(fmt.Sprintf("Image stored as attachment (%s, %d bytes)", mimeType, len(processedImageBuffer)), nil)
 

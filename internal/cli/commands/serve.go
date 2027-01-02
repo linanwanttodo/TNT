@@ -168,7 +168,7 @@ func serveProcessMessages(state *ServerState, llmAPI apis.BaseLlmApi, options Se
 		if prepared.Blocked {
 			reason := prepared.BlockReason
 			if reason == "" {
-				reason = "blocked by UserPromptSubmit hook"
+				reason = i18n.T("serveCli.blockedByHook", nil)
 			}
 			recordBlockedServedPrompt(state, reason)
 			cancel()
@@ -387,7 +387,7 @@ func Serve(prompt string, options ServeOptions) error {
 			Message any `json:"message"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeServedJSONError(w, http.StatusBadRequest, "Message field is required")
+			writeServedJSONError(w, http.StatusBadRequest, i18n.T("serveCli.messageRequired", nil))
 			return
 		}
 		message := ""
@@ -397,7 +397,7 @@ func Serve(prompt string, options ServeOptions) error {
 			}
 		}
 		if message == "" {
-			writeServedJSONError(w, http.StatusBadRequest, "Message field is required")
+			writeServedJSONError(w, http.StatusBadRequest, i18n.T("serveCli.messageRequired", nil))
 			return
 		}
 		stream.MessageQueueInstance.EnqueueMessage(message, nil, nil)
@@ -417,11 +417,11 @@ func Serve(prompt string, options ServeOptions) error {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		if state.PendingPermission == nil {
-			writeServedJSONError(w, http.StatusBadRequest, "No pending permission request")
+			writeServedJSONError(w, http.StatusBadRequest, i18n.T("serveCli.noPendingPermission", nil))
 			return
 		}
 		if state.PendingPermission.RequestID != body.RequestID {
-			writeServedJSONError(w, http.StatusBadRequest, "Invalid request ID")
+			writeServedJSONError(w, http.StatusBadRequest, i18n.T("serveCli.invalidRequestID", nil))
 			return
 		}
 		if body.Approved {
@@ -464,7 +464,7 @@ func Serve(prompt string, options ServeOptions) error {
 
 	mux.HandleFunc("/exit", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Println(i18n.T("serve.exitRequested", nil))
-		writeServedJSON(w, http.StatusOK, map[string]any{"message": "Server shutting down", "success": true})
+		writeServedJSON(w, http.StatusOK, map[string]any{"message": i18n.T("serveCli.shuttingDown", nil), "success": true})
 		state.ServerRunning = false
 		stopStorageSync()
 		if state.CurrentAbortController != nil {

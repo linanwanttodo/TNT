@@ -94,7 +94,7 @@ func (b *SkillsBrowser) runSelected(row SkillRow) {
 		return
 	}
 	if b.Props.OnRun != nil {
-		b.Props.OnRun(`Load the skill using the **Skills** tool and then set the **skill_name** parameter to "` + row.Name + `".`)
+		b.Props.OnRun(i18n.T("skills.browser.loadPrompt", map[string]any{"name": row.Name}))
 	}
 }
 

@@ -106,7 +106,7 @@ func RunGraphCLI(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, arg := range args {
 		if arg == "--help" || arg == "-h" {
-			_, _ = fmt.Fprint(stdout, graphUsageText)
+			_, _ = fmt.Fprint(stdout, i18n.T("graphCli.usage", nil))
 			return 0
 		}
 	}
@@ -117,7 +117,7 @@ func RunGraphCLI(args []string, stdout, stderr io.Writer) int {
 	}
 	info, err := os.Stat(root)
 	if err != nil || !info.IsDir() {
-		_, _ = fmt.Fprintf(stderr, "graph root is not a directory: %s\n", root)
+		_, _ = fmt.Fprintln(stderr, i18n.T("graphCli.notDirectory", map[string]any{"path": root}))
 		return 1
 	}
 	built, err := graph.Build(context.Background(), root, graph.Options{
@@ -158,29 +158,13 @@ func RunGraphCLI(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stderr, err.Error())
 			return 1
 		}
-		_, _ = fmt.Fprintf(stdout, "wrote %s (%d nodes, %d edges)\n", target, len(built.Nodes), len(built.Edges))
+		_, _ = fmt.Fprintln(stdout, i18n.T("graphCli.wrote", map[string]any{"path": target, "nodes": len(built.Nodes), "edges": len(built.Edges)}))
 	default:
 		nodes, edges := built.Counts()
-		_, _ = fmt.Fprintf(stdout, "code graph for %s\n", built.Root)
-		_, _ = fmt.Fprintf(stdout, "nodes: total=%d dir=%d file=%d symbol=%d\n",
-			len(built.Nodes), nodes[graph.KindDir], nodes[graph.KindFile], nodes[graph.KindSymbol])
-		_, _ = fmt.Fprintf(stdout, "edges: total=%d contains=%d imports=%d defines=%d tests=%d cochange=%d\n",
-			len(built.Edges), edges[graph.EdgeContains], edges[graph.EdgeImports], edges[graph.EdgeDefines], edges[graph.EdgeTests], edges[graph.EdgeCoChange])
-		_, _ = fmt.Fprintln(stdout, "use --json, --html [path] or --mermaid for output")
+		_, _ = fmt.Fprintln(stdout, i18n.T("graphCli.header", map[string]any{"root": built.Root}))
+		_, _ = fmt.Fprintln(stdout, i18n.T("graphCli.nodesLine", map[string]any{"total": len(built.Nodes), "dir": nodes[graph.KindDir], "file": nodes[graph.KindFile], "symbol": nodes[graph.KindSymbol]}))
+		_, _ = fmt.Fprintln(stdout, i18n.T("graphCli.edgesLine", map[string]any{"total": len(built.Edges), "contains": edges[graph.EdgeContains], "imports": edges[graph.EdgeImports], "defines": edges[graph.EdgeDefines], "tests": edges[graph.EdgeTests], "cochange": edges[graph.EdgeCoChange]}))
+		_, _ = fmt.Fprintln(stdout, i18n.T("graphCli.outputHint", nil))
 	}
 	return 0
 }
-
-const graphUsageText = `Usage: tnt graph [path] [options]
-
-Build a code relationship graph (dirs, files, symbols; contains/imports/defines/tests/cochange edges).
-
-Options:
-  --json                 Output {nodes, edges} as JSON
-  --html [path]          Write a self-contained interactive HTML graph (default code-graph.html, '-' for stdout)
-  --mermaid              Output a Mermaid flowchart
-  --store <path>         SQLite store path (default under the TNT index folder)
-  --no-incremental       Ignore cached graph and rebuild everything
-  --no-cochange          Skip git co-change sampling
-  --max-files <n>        Cap scanned source files
-`

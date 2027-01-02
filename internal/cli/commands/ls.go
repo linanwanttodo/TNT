@@ -84,9 +84,9 @@ func ListSessionsCommand(options ListSessionsOptions) error {
 	}
 	sessionHistory := session.LoadSessionByID(selectedID)
 	if sessionHistory == nil {
-		util.SessionLog.Error(fmt.Sprintf("Session %s could not be loaded.", selectedID), nil)
+		util.SessionLog.Error(i18n.T("ls.sessionLoadFailed", map[string]any{"session": selectedID}), nil)
 		return nil
 	}
-	util.SessionLog.Info(fmt.Sprintf("Loading session: %s", selectedID), nil)
+	util.SessionLog.Info(i18n.T("ls.loadingSession", map[string]any{"session": selectedID}), nil)
 	return Chat(nil, ChatOptions{Resume: true, Headless: false, SessionID: selectedID})
 }

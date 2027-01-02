@@ -111,7 +111,7 @@ func HandleCompactCommand(options HandleCompactCommandOptions) {
 		}
 		reason := preCompact.BlockReason
 		if reason == "" {
-			reason = "Blocked by PreCompact hook"
+			reason = corei18n.T("uiHooks.blockedByPreCompactHook", nil)
 		}
 		// hook 自己的原话，不是界面文案：原因是 hook 给的。
 		if options.SetChatHistory != nil {

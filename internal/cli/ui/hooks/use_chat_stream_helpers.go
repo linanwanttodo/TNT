@@ -17,6 +17,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/ui/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/compaction"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/loop"
 	coreSession "github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/stream"
@@ -348,8 +349,8 @@ func (b *StreamCallbacksBundle) OnToolResult(result, toolName string, status cor
 					state.Status = status
 					state.Output = []core.ContextItem{{
 						Content:     result,
-						Name:        "Tool Result: " + toolName,
-						Description: "Tool execution result",
+						Name:        i18n.T("uiHooks.toolResultName", map[string]any{"name": toolName}),
+						Description: i18n.T("uiHooks.toolResultDesc", nil),
 					}}
 					return newHistory
 				}
@@ -385,8 +386,8 @@ func (b *StreamCallbacksBundle) OnToolError(errorText string, toolName ...string
 						state.Status = "errored"
 						state.Output = []core.ContextItem{{
 							Content:     errorText,
-							Name:        "Tool Error: " + name,
-							Description: "Tool execution error",
+							Name:        i18n.T("uiHooks.toolErrorName", map[string]any{"name": name}),
+							Description: i18n.T("uiHooks.toolErrorDesc", nil),
 						}}
 						return newHistory
 					}

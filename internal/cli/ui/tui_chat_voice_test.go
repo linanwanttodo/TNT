@@ -105,6 +105,8 @@ func TestTUIChatVoiceTranscriptFillsInputWithoutSubmitting(t *testing.T) {
 
 func TestTUIChatVoiceNoRecorderError(t *testing.T) {
 	t18SetLocale(t, i18n.LocaleEn)
+	ClearSessionNotices()
+	t.Cleanup(ClearSessionNotices)
 	t.Setenv("PATH", "")
 	chat := t18Chat("")
 
@@ -112,6 +114,15 @@ func TestTUIChatVoiceNoRecorderError(t *testing.T) {
 	frame := chat.View()
 	if !strings.Contains(frame, "No audio recorder found") {
 		t.Fatalf("frame missing recorder error:\n%s", frame)
+	}
+	if strings.Contains(strings.Join(chat.composerLines(), "\n"), "No audio recorder") {
+		t.Fatalf("voice error should not stay above composer:\n%s", strings.Join(chat.composerLines(), "\n"))
+	}
+	if len(chat.ChatHistory) != 0 {
+		t.Fatalf("voice notice leaked into model history: %+v", chat.ChatHistory)
+	}
+	if notices := GetSessionNotices(); len(notices) != 1 || !strings.Contains(notices[0].Text, "No audio recorder found") {
+		t.Fatalf("voice error should be a local session notice, got %+v", notices)
 	}
 	// 安装提示按平台给出：Linux 提示 parecord，macOS 提示 brew，Windows 提示 ffmpeg。
 	hint := "parecord"

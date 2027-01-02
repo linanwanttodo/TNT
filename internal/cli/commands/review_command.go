@@ -13,27 +13,6 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
-const reviewCommandUsage = `Run AI-powered reviews on your changes
-
-Usage: tnt review [options]
-
-Options:
-  --base <ref>                  Base git ref to diff against (default: auto-detect)
-  --uncommitted                 Review only uncommitted changes (staged and unstaged) instead of the branch diff
-  --commit <ref>                Review one commit as it stood, instead of the branch diff
-  --range <spec>                Review an arbitrary git range (e.g. main...HEAD, HEAD~3)
-  --pr <number>                 Review a GitHub pull request and post the results back to it (diff read with gh)
-  --check                       Post a tnt review check run with the verdict (with --pr)
-  --format <format>             Output format (text, json)
-  --fix                         Automatically apply suggested fixes
-  --patch                       Show patches
-  --fail-fast                   Stop on first failure
-  --review-agents <agents...>   Specific review agents to run
-  --review-model <name>         Run the review agents on this model instead of the session model
-  --verbose                     Enable verbose logging
-  -h, --help                    Show this help
-`
-
 // RunReviewCommand 解析 argv 并执行 review 子命令；返回进程退出码。
 func RunReviewCommand(args []string) int {
 	options := ReviewOptions{}
@@ -42,7 +21,7 @@ func RunReviewCommand(args []string) int {
 
 	nextValue := func(index int, flag string) (string, bool) {
 		if index+1 >= len(args) {
-			fmt.Fprintf(os.Stderr, "error: option '%s' argument missing\n", flag)
+			fmt.Fprintln(os.Stderr, i18n.T("reviewCli.optionMissing", map[string]any{"option": flag}))
 			return "", false
 		}
 		return args[index+1], true
@@ -69,7 +48,7 @@ func RunReviewCommand(args []string) int {
 
 		switch name {
 		case "-h", "--help":
-			fmt.Print(reviewCommandUsage)
+			fmt.Print(i18n.T("reviewCli.usage", nil))
 			return 0
 		case "--base":
 			value, ok := valueFor()
@@ -151,10 +130,10 @@ func RunReviewCommand(args []string) int {
 			options.Verbose = true
 		default:
 			if strings.HasPrefix(arg, "-") {
-				fmt.Fprintf(os.Stderr, "error: unknown option '%s'\n", arg)
+				fmt.Fprintln(os.Stderr, i18n.T("reviewCli.unknownOption", map[string]any{"option": arg}))
 				return 1
 			}
-			fmt.Fprintf(os.Stderr, "error: unexpected argument '%s'\n", arg)
+			fmt.Fprintln(os.Stderr, i18n.T("reviewCli.unexpectedArg", map[string]any{"arg": arg}))
 			return 1
 		}
 	}

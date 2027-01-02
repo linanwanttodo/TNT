@@ -19,6 +19,7 @@ import (
 	"rsc.io/qr"
 
 	"github.com/linanwanttodo/TNT/internal/core/auth"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/relay"
@@ -36,12 +37,6 @@ const (
 // pairingPollInterval 是轮询配对状态与连接请求的间隔；测试可改小。
 var pairingPollInterval = 2 * time.Second
 
-const remotePairUsage = `Usage: tnt --remote [--session-id <id>]
-       tnt remote --pair [--server <url>] [--session-id <id>]
-
-Sign in first, then scan the QR code with the tnt mobile app to bind this device.
-Press Ctrl+C to cancel; the code refreshes automatically when it expires.`
-
 // RemotePairOptions 是二维码配对流程的选项。
 type RemotePairOptions struct {
 	Server    string
@@ -58,11 +53,11 @@ func RunRemotePair(args []string) int {
 		switch {
 		case arg == "--pair":
 		case arg == "--help" || arg == "-h":
-			fmt.Fprintln(opts.Stdout, remotePairUsage)
+			fmt.Fprintln(opts.Stdout, i18n.T("remotePair.usage", nil))
 			return 0
 		case arg == "--server":
 			if i+1 >= len(args) {
-				fmt.Fprintln(opts.Stderr, "error: option '--server' argument missing")
+				fmt.Fprintln(opts.Stderr, i18n.T("remotePair.optionServerMissing", nil))
 				return 1
 			}
 			opts.Server = args[i+1]
@@ -71,7 +66,7 @@ func RunRemotePair(args []string) int {
 			opts.Server = strings.TrimPrefix(arg, "--server=")
 		case arg == "--session-id":
 			if i+1 >= len(args) {
-				fmt.Fprintln(opts.Stderr, "error: option '--session-id' argument missing")
+				fmt.Fprintln(opts.Stderr, i18n.T("remotePair.optionSessionMissing", nil))
 				return 1
 			}
 			opts.SessionID = args[i+1]
@@ -79,7 +74,7 @@ func RunRemotePair(args []string) int {
 		case strings.HasPrefix(arg, "--session-id="):
 			opts.SessionID = strings.TrimPrefix(arg, "--session-id=")
 		default:
-			fmt.Fprintf(opts.Stderr, "error: unknown option '%s'\n", arg)
+			fmt.Fprintln(opts.Stderr, i18n.T("remotePair.unknownOption", map[string]any{"option": arg}))
 			return 1
 		}
 	}
@@ -97,9 +92,9 @@ func PairRemote(opts RemotePairOptions) int {
 	}
 	account, signedIn := signedInAccount()
 	if !signedIn {
-		fmt.Fprintln(errOut, "Remote control requires a signed-in account.")
-		fmt.Fprintln(errOut, "Sign in first by running `tnt` and finishing the login prompt, then run `tnt --remote` again.")
-		fmt.Fprintln(errOut, "Local sessions keep working without it; `tnt auth list` shows the current login state.")
+		fmt.Fprintln(errOut, i18n.T("remotePair.needsAccount", nil))
+		fmt.Fprintln(errOut, i18n.T("remotePair.signInFirst", nil))
+		fmt.Fprintln(errOut, i18n.T("remotePair.localStillWorks", nil))
 		return 1
 	}
 	server, err := resolvePairingServer(opts.Server)
@@ -113,12 +108,12 @@ func PairRemote(opts RemotePairOptions) int {
 	if session := auth.LoadOpenCodeLogin(""); session != nil && session.ExpiresAt > 0 && time.Now().UnixMilli() >= session.ExpiresAt {
 		refreshed, err := refreshLoginSession(ctx, *session)
 		if err != nil {
-			fmt.Fprintln(errOut, "Your login expired. Run `tnt login` to sign in again.")
+			fmt.Fprintln(errOut, i18n.T("remotePair.loginExpired", nil))
 			return 1
 		}
 		_ = auth.SaveOpenCodeLogin(refreshed, "")
 	}
-	fmt.Fprintf(out, "Signed in as %s · server %s\n", account, server)
+	fmt.Fprintln(out, i18n.T("remotePair.signedInAs", map[string]any{"account": account, "server": server}))
 	return runRemotePair(ctx, newPairClient(server), opts.SessionID, out, errOut)
 }
 
@@ -291,7 +286,7 @@ func (c *pairClient) createCode(ctx context.Context) (pairingCodeResponse, error
 		return pairingCodeResponse{}, err
 	}
 	if created.Code == "" {
-		return pairingCodeResponse{}, pairingError("server returned no pairing code")
+		return pairingCodeResponse{}, pairingError(i18n.T("remotePair.noPairingCode", nil))
 	}
 	if created.ExpiresInSeconds <= 0 {
 		created.ExpiresInSeconds = 300
@@ -384,18 +379,18 @@ func runRemotePair(ctx context.Context, client *pairClient, pinnedSession string
 	if exitCode != 0 {
 		return exitCode
 	}
-	fmt.Fprintf(out, "\nPaired device: %s (%s · %s)\n", device.name(), device.ID, nonEmpty(device.Platform, "unknown"))
+	fmt.Fprintln(out, i18n.T("remotePair.pairedDevice", map[string]any{"name": device.name(), "id": device.ID, "platform": nonEmpty(device.Platform, i18n.T("remotePair.unknownPlatform", nil))}))
 	sessionID, title := remoteSessionChoice(pinnedSession)
 	if sessionID != "" {
-		fmt.Fprintf(out, "Controlling session: %s %s\n", sessionID, title)
+		fmt.Fprintln(out, i18n.T("remotePair.controllingSession", map[string]any{"session": sessionID, "title": title}))
 	} else {
-		fmt.Fprintln(out, "Controlling session: none yet — start `tnt` in a project folder, then the phone can attach.")
+		fmt.Fprintln(out, i18n.T("remotePair.controllingNone", nil))
 	}
 	printSessionList(out)
-	fmt.Fprintln(out, "Waiting for the phone to connect (Ctrl+C to stop).")
+	fmt.Fprintln(out, i18n.T("remotePair.waitingPhone", nil))
 	watchConnectRequests(ctx, client, device.ID, sessionID, out, errOut)
 	if ctx.Err() != nil {
-		fmt.Fprintln(out, "\nRemote control stopped.")
+		fmt.Fprintln(out, i18n.T("remotePair.stopped", nil))
 		return 130
 	}
 	return 0
@@ -415,14 +410,14 @@ func waitForPairedDevice(ctx context.Context, client *pairClient, out, errOut io
 		created, err := client.createCode(ctx)
 		if err != nil {
 			if ctx.Err() != nil {
-				fmt.Fprintln(errOut, "\nRemote pairing cancelled.")
+				fmt.Fprintln(errOut, i18n.T("remotePair.cancelled", nil))
 				return pairedDevice{}, 130
 			}
-			fmt.Fprintf(errOut, "error: could not create a pairing code: %v\n", err)
+			fmt.Fprintln(errOut, i18n.T("remotePair.createCodeFailed", map[string]any{"message": err.Error()}))
 			return pairedDevice{}, 1
 		}
 		if refreshed {
-			fmt.Fprintln(out, "Pairing code expired — generated a new one.")
+			fmt.Fprintln(out, i18n.T("remotePair.codeRefreshed", nil))
 		}
 		refreshed = true
 		renderPairingScreen(out, client, created)
@@ -430,7 +425,7 @@ func waitForPairedDevice(ctx context.Context, client *pairClient, out, errOut io
 			return device, 0
 		}
 		if ctx.Err() != nil {
-			fmt.Fprintln(errOut, "\nRemote pairing cancelled.")
+			fmt.Fprintln(errOut, i18n.T("remotePair.cancelled", nil))
 			return pairedDevice{}, 130
 		}
 	}
@@ -464,17 +459,17 @@ func renderPairingScreen(out io.Writer, client *pairClient, created pairingCodeR
 	if payload == "" {
 		payload = "tnt://pair?code=" + url.QueryEscape(created.Code) + "&host=" + url.QueryEscape(client.host)
 	}
-	fmt.Fprintln(out, "\nScan this QR code with the tnt mobile app to pair this device.")
+	fmt.Fprintln(out, i18n.T("remotePair.scanQR", nil))
 	if qrText, err := renderQR(payload); err == nil {
 		for _, line := range strings.Split(strings.TrimRight(qrText, "\n"), "\n") {
 			fmt.Fprintf(out, "  %s\n", line)
 		}
 	} else {
-		fmt.Fprintf(out, "  (QR code unavailable: %v)\n", err)
+		fmt.Fprintln(out, i18n.T("remotePair.qrUnavailable", map[string]any{"message": err.Error()}))
 	}
 	ttl := created.ExpiresInSeconds
-	fmt.Fprintf(out, "\n  Pairing code: %s · expires in %d:%02d · Ctrl+C to cancel\n", created.Code, ttl/60, ttl%60)
-	fmt.Fprintln(out, "  The code refreshes automatically when it expires.")
+	fmt.Fprintln(out, i18n.T("remotePair.pairingCode", map[string]any{"code": created.Code, "minutes": ttl / 60, "seconds": ttl % 60}))
+	fmt.Fprintln(out, i18n.T("remotePair.codeRefreshes", nil))
 }
 
 // renderQR 用半块字符渲染二维码；黑模块固定为黑字白底，深色终端也能扫。
@@ -520,7 +515,7 @@ func remoteSessionChoice(pinned string) (string, string) {
 		}
 	}
 	if pinned != "" {
-		return pinned, "(not found locally)"
+		return pinned, i18n.T("remotePair.notFoundLocally", nil)
 	}
 	if pointer, ok := relay.ReadSessionPointer(); ok {
 		for _, item := range sessions {
@@ -528,7 +523,7 @@ func remoteSessionChoice(pinned string) (string, string) {
 				return item.SessionID, sessionLabel(item.Title, item.FirstUserMessage)
 			}
 		}
-		return pointer.SessionID, "(running TUI)"
+		return pointer.SessionID, i18n.T("remotePair.runningTUI", nil)
 	}
 	if len(sessions) == 0 {
 		return "", ""
@@ -542,7 +537,7 @@ func sessionLabel(title, firstMessage string) string {
 		label = strings.TrimSpace(firstMessage)
 	}
 	if label == "" {
-		return "(untitled)"
+		return i18n.T("remotePair.untitled", nil)
 	}
 	return shortenLine(label, 60)
 }
@@ -560,7 +555,7 @@ func printSessionList(out io.Writer) {
 	if len(sessions) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "Local sessions the phone can attach to:")
+	fmt.Fprintln(out, i18n.T("remotePair.localSessions", nil))
 	for i, item := range sessions {
 		if i >= 5 {
 			break
@@ -584,7 +579,7 @@ func watchConnectRequests(ctx context.Context, client *pairClient, deviceID, def
 			if ctx.Err() != nil {
 				return
 			}
-			fmt.Fprintf(errOut, "warning: could not read connect requests: %v\n", err)
+			fmt.Fprintln(errOut, i18n.T("remotePair.readRequestsWarn", map[string]any{"message": err.Error()}))
 		}
 		for _, request := range requests {
 			sessionID := nonEmpty(request.SessionID, defaultSessionID)
@@ -593,7 +588,7 @@ func watchConnectRequests(ctx context.Context, client *pairClient, deviceID, def
 				if ctx.Err() != nil {
 					return
 				}
-				fmt.Fprintf(errOut, "warning: could not accept connect request %s: %v\n", request.RequestID, err)
+				fmt.Fprintln(errOut, i18n.T("remotePair.acceptRequestWarn", map[string]any{"id": request.RequestID, "message": err.Error()}))
 				continue
 			}
 			relayLabel := ""
@@ -608,13 +603,13 @@ func watchConnectRequests(ctx context.Context, client *pairClient, deviceID, def
 						ExpiresAt: accepted.RelaySession.ExpiresAt,
 					}
 					if err := relay.WriteGrant(grant); err != nil {
-						fmt.Fprintf(errOut, "warning: could not hand relay to TUI: %v\n", err)
+						fmt.Fprintln(errOut, i18n.T("remotePair.handRelayWarn", map[string]any{"message": err.Error()}))
 					} else {
 						latestGrant = grant.SID
 					}
 				}
 			}
-			fmt.Fprintf(out, "Phone connected to session %s%s\n", nonEmpty(accepted.SessionID, "(none)"), relayLabel)
+			fmt.Fprintln(out, i18n.T("remotePair.phoneConnected", map[string]any{"session": nonEmpty(accepted.SessionID, i18n.T("remotePair.noSession", nil)), "relay": relayLabel}))
 		}
 		select {
 		case <-ctx.Done():

@@ -14,6 +14,7 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 const (
@@ -394,10 +395,10 @@ func SearchSessions(query string, limit int) ([]SessionSearchHit, error) {
 // FormatSessionSearchHits 把命中渲染成给模型/终端阅读的文本。
 func FormatSessionSearchHits(query string, hits []SessionSearchHit) string {
 	if len(hits) == 0 {
-		return fmt.Sprintf("No session messages matched %q.", query)
+		return i18n.T("sessionCore.searchNoMatch", map[string]any{"query": fmt.Sprintf("%q", query)})
 	}
 	var builder strings.Builder
-	fmt.Fprintf(&builder, "%d session matches for %q:\n", len(hits), query)
+	fmt.Fprintf(&builder, "%s\n", i18n.T("sessionCore.searchMatches", map[string]any{"count": len(hits), "query": fmt.Sprintf("%q", query)}))
 	for _, hit := range hits {
 		title := strings.TrimSpace(hit.Title)
 		if title == "" {

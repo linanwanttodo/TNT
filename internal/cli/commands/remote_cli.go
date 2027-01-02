@@ -45,17 +45,17 @@ func RunRemoteCommand(args []string) int {
 		case strings.HasPrefix(arg, "--token="):
 			token = strings.TrimPrefix(arg, "--token=")
 		case arg == "--help" || arg == "-h":
-			fmt.Println("Usage: tnt remote <url> [prompt] [--token <token>]")
+			fmt.Println(i18n.T("remoteCli.usage", nil))
 			return 0
 		case strings.HasPrefix(arg, "-"):
-			fmt.Fprintf(os.Stderr, "error: unknown option '%s'\n", arg)
+			fmt.Fprintln(os.Stderr, i18n.T("remoteCli.unknownOption", map[string]any{"option": arg}))
 			return 1
 		default:
 			positional = append(positional, arg)
 		}
 	}
 	if len(positional) == 0 {
-		fmt.Fprintln(os.Stderr, "error: missing required argument 'url'")
+		fmt.Fprintln(os.Stderr, i18n.T("remoteCli.missingUrl", nil))
 		return 1
 	}
 	url := positional[0]
@@ -70,7 +70,7 @@ func RunRemoteCommand(args []string) int {
 	}
 	normalized := strings.TrimRight(url, "/")
 	if StartRemoteTUIChatHook == nil {
-		fmt.Fprintln(os.Stderr, "remote TUI is not available in this build")
+		fmt.Fprintln(os.Stderr, i18n.T("remoteCli.unavailable", nil))
 		return 1
 	}
 	if err := StartRemoteTUIChatHook(normalized, prompt, token); err != nil {

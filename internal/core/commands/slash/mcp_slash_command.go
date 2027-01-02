@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 // MCPPromptContent 是 MCP prompt 消息内容（text 类型）。
@@ -33,7 +34,7 @@ type MCPPromptResult struct {
 // client 参数保留与 TS 对齐的签名，当前实现不使用。
 func ConstructMcpSlashCommand(client any, name string, description string, args []string) core.SlashCommandWithSource {
 	if description == "" {
-		description = "MCP Prompt"
+		description = i18n.T("mcpSlash.promptDefault", nil)
 	}
 	return core.SlashCommandWithSource{
 		SlashCommandDescription: core.SlashCommandDescription{
@@ -51,9 +52,7 @@ func StringifyMcpPrompt(prompt MCPPromptResult) string {
 	stringified := ""
 	for _, message := range prompt.Messages {
 		if message.Content.Type != "text" {
-			fmt.Fprintf(os.Stderr,
-				"MCP Prompt conversion warning: %s content is not yet supported, message skipped\n",
-				message.Content.Type)
+			fmt.Fprintln(os.Stderr, i18n.T("mcpSlash.unsupportedWarning", map[string]any{"type": message.Content.Type}))
 			continue
 		}
 		role := "assistant"

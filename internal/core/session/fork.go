@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 // ForkSessionFromStepOptions 是分叉参数。
@@ -24,14 +25,14 @@ func ForkSessionFromStep(options ForkSessionFromStepOptions) (*core.Session, err
 	sourceID := strings.TrimSpace(options.SessionID)
 	stepID := strings.TrimSpace(options.StepID)
 	if sourceID == "" {
-		return nil, fmt.Errorf("SessionID is required")
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.forkNeedsSessionID", nil))
 	}
 	if stepID == "" {
-		return nil, fmt.Errorf("StepID is required")
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.forkNeedsStepID", nil))
 	}
 	source := LoadSessionByID(sourceID)
 	if source == nil {
-		return nil, fmt.Errorf("Unknown session: %s", sourceID)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.unknownSession", map[string]any{"session": sourceID}))
 	}
 	targetIndex := -1
 	for index := range source.History {
@@ -41,7 +42,7 @@ func ForkSessionFromStep(options ForkSessionFromStepOptions) (*core.Session, err
 		}
 	}
 	if targetIndex < 0 {
-		return nil, fmt.Errorf("Unknown step: %s", stepID)
+		return nil, fmt.Errorf("%s", i18n.T("sessionCore.unknownStep", map[string]any{"step": stepID}))
 	}
 	newID := strings.TrimSpace(options.NewSessionID)
 	if newID == "" {

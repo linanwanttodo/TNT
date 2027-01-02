@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/protocol"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
@@ -290,10 +291,10 @@ func (h *SubagentTreeHook) handleEvent(event protocol.AgentEvent) {
 				content = subagentTreeFirstLine(*event.Content)
 			}
 			status := ui.SubagentStatusRunning
-			info := "Steered: " + content
+			info := i18n.T("uiHooks.steered", map[string]any{"content": content})
 			if event.Type == "subagent.ping" {
 				status = ui.SubagentStatusWaitingInput
-				info = "Waiting for parent: " + content
+				info = i18n.T("uiHooks.waitingForParent", map[string]any{"content": content})
 			}
 			h.patch(id, func(entry *ui.SubagentTreeEntry) {
 				entry.Status = status

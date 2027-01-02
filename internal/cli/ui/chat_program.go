@@ -180,7 +180,7 @@ func (m *chatTUIModel) Init() tea.Cmd {
 // needsTick 报告界面是否处于需要定时刷新的动态状态：回合运行/压缩（spinner）、
 // 状态消息 TTL 到期清理、语音录音与转写波形。空闲时不需要任何定时重绘。
 func (m *chatTUIModel) needsTick() bool {
-	if m.chat.IsWaitingForResponse || m.chat.IsCompacting || m.chat.StatusMessage != "" {
+	if m.chat.IsWaitingForResponse || m.chat.IsCompacting || m.chat.StatusMessage != "" || m.chat.copyToast != "" {
 		return true
 	}
 	if ticker, ok := m.chat.navModel.(interface{ NeedsTick() bool }); ok && ticker.NeedsTick() {

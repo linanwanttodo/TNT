@@ -3,9 +3,9 @@
 package storage
 
 import (
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // StorageDeletedPath 是被删的一个条目。
@@ -81,11 +81,11 @@ func measurePath(target string) int64 {
 func DeleteStorageCategory(root string, category StorageCategoryID) StorageDeleteResult {
 	result := StorageDeleteResult{Category: category, DeletedPaths: []StorageDeletedPath{}, Errors: []StorageDeleteError{}}
 	if !categoryKnown(category) {
-		result.Errors = append(result.Errors, StorageDeleteError{Path: root, Message: "unknown storage category: " + string(category)})
+		result.Errors = append(result.Errors, StorageDeleteError{Path: root, Message: i18n.T("storageCli.unknownCategory", map[string]any{"category": string(category), "expected": ""})})
 		return result
 	}
 	if !categoryDeletable(category) {
-		result.Errors = append(result.Errors, StorageDeleteError{Path: root, Message: "storage category " + strconv.Quote(string(category)) + " is not deletable"})
+		result.Errors = append(result.Errors, StorageDeleteError{Path: root, Message: i18n.T("storageCli.cannotDelete", map[string]any{"category": string(category)})})
 		return result
 	}
 	var visit func(dir, relativeDir string)

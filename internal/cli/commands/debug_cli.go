@@ -13,29 +13,12 @@ import (
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/core/auth"
 	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/subagent"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
-
-const debugCLIUsage = `Usage: tnt debug <paths|config|agents> [options]
-
-Actions:
-  paths                      List state directory paths and whether they exist
-  config                     Show config files, settings layers and load errors
-  agents                     List markdown agent definitions
-
-Options:
-  --json                     Emit machine-readable JSON
-  -q, --quiet                Print only names
-  -h, --help                 Show this help
-
-Examples:
-  tnt debug paths --json
-  tnt debug config
-  tnt debug agents -q
-`
 
 type debugPathEntry struct {
 	Name   string `json:"name"`
@@ -150,11 +133,11 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			jsonOut = true
 		case "--help", "-h":
-			_, _ = fmt.Fprint(stdout, debugCLIUsage)
+			_, _ = fmt.Fprint(stdout, i18n.T("debugCli.usage", nil))
 			return 0
 		default:
 			if strings.HasPrefix(arg, "-") {
-				_, _ = fmt.Fprintf(stderr, "error: unknown option '%s'\n", arg)
+				_, _ = fmt.Fprintln(stderr, i18n.T("debugCli.unknownOption", map[string]any{"option": arg}))
 				return 2
 			}
 			if action == "" {
@@ -163,7 +146,7 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if action == "" {
-		_, _ = fmt.Fprint(stderr, debugCLIUsage)
+		_, _ = fmt.Fprint(stderr, i18n.T("debugCli.usage", nil))
 		return 2
 	}
 	if outFlags.Effective() == output.JSON {
@@ -244,8 +227,8 @@ func RunDebugCLI(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "error: unknown debug action '%s'\n", action)
-		_, _ = fmt.Fprint(stderr, debugCLIUsage)
+		_, _ = fmt.Fprintln(stderr, i18n.T("debugCli.unknownAction", map[string]any{"action": action}))
+		_, _ = fmt.Fprint(stderr, i18n.T("debugCli.usage", nil))
 		return 2
 	}
 }

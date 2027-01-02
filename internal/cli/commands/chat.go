@@ -123,7 +123,7 @@ func chatProcessJSONOutput(response string) string {
 	encoded, _ := json.Marshal(map[string]any{
 		"response": trimmed,
 		"status":   "success",
-		"note":     "Response was not valid JSON, so it was wrapped in a JSON object",
+		"note":     i18n.T("chatCli.invalidJsonWrapped", nil),
 	})
 	return string(encoded)
 }
@@ -137,7 +137,7 @@ func InitializeChatHistory(options ChatOptions) []core.ChatHistoryItem {
 			newSession := session.StartNewSession(sessionToFork.History)
 			return newSession.History
 		}
-		util.Logger.Error(fmt.Sprintf(`Session with ID "%s" not found.`, options.Fork), nil)
+		util.Logger.Error(i18n.T("chatCli.sessionNotFound", map[string]any{"id": options.Fork}), nil)
 		coreutils.GracefulExit(1)
 	}
 	if options.Resume {
@@ -167,7 +167,7 @@ func handleManualCompaction(
 			historyService.Compact(compacted, compactionIndex)
 		}, nil)
 	if err != nil {
-		errorMsg := "Compaction error: " + coreutils.FormatError(err)
+		errorMsg := i18n.T("chatCli.compactionError", map[string]any{"message": coreutils.FormatError(err)})
 		if isHeadless {
 			encoded, _ := json.Marshal(map[string]any{"status": "error", "message": errorMsg})
 			startup.SafeStdout(string(encoded) + "\n")
@@ -179,7 +179,7 @@ func handleManualCompaction(
 	if isHeadless {
 		encoded, _ := json.Marshal(map[string]any{
 			"status":        "success",
-			"message":       "Chat history compacted",
+			"message":       i18n.T("chatCli.compacted", nil),
 			"historyLength": len(historyService.GetHistory()),
 		})
 		startup.SafeStdout(string(encoded) + "\n")
@@ -380,7 +380,7 @@ func handleAutoCompaction(
 						coreutils.CountChatHistoryTokens(historyForLLM(nil), usageModel), usageModel)
 					encoded, _ := json.Marshal(map[string]any{
 						"status":       "info",
-						"message":      "Auto-compacting triggered",
+						"message":      i18n.T("chatCli.autoCompacting", nil),
 						"contextUsage": fmt.Sprintf("%d%%", usage),
 					})
 					startup.SafeStdout(string(encoded) + "\n")
@@ -391,7 +391,7 @@ func handleAutoCompaction(
 				} else if format == coreconfig.OutputFormatJSON {
 					encoded, _ := json.Marshal(map[string]any{
 						"status":  "success",
-						"message": "Auto-compacted successfully",
+						"message": i18n.T("chatCli.autoCompacted", nil),
 					})
 					startup.SafeStdout(string(encoded) + "\n")
 				}
@@ -402,7 +402,7 @@ func handleAutoCompaction(
 				} else if format == coreconfig.OutputFormatJSON {
 					encoded, _ := json.Marshal(map[string]any{
 						"status":  "warning",
-						"message": "Auto-compaction failed, continuing without compaction",
+						"message": i18n.T("chatCli.autoCompactionFailed", nil),
 					})
 					startup.SafeStdout(string(encoded) + "\n")
 				}
@@ -600,7 +600,7 @@ func processMessage(options ProcessMessageOptions) (processMessageResult, error)
 				SessionID:    current.SessionID,
 				WorkspaceDir: cwd,
 				TurnIndex:    turnIndex,
-				Label:        fmt.Sprintf("before turn %d", turnIndex),
+				Label:        i18n.T("chatCli.checkpointLabel", map[string]any{"turn": turnIndex}),
 			})
 		}()
 	}
@@ -865,7 +865,7 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 			if reason == "" {
 				reason = i18n.T("chat.blockedByPromptHook", nil)
 			}
-			startup.SafeStderr("Error: " + reason + "\n")
+			startup.SafeStderr(i18n.T("chatCli.errorPrefix", map[string]any{"message": reason}) + "\n")
 			hooks.FireSessionEnd(context.Background(), hooks.SessionEndReasonOther)
 			coreutils.GracefulExit(1)
 			return nil
@@ -1089,7 +1089,7 @@ func handleChatError(_ *string, options ChatOptions, err error) {
 			startup.SafeStdout(StreamJsonErrorLine(err.Error(), ResultMeta{}))
 		}
 	} else {
-		coreutils.Error(startup.AgentPrefix() + "Fatal error: " + coreutils.FormatError(err))
+		coreutils.Error(startup.AgentPrefix() + i18n.T("chatCli.fatalPrefix", map[string]any{"message": coreutils.FormatError(err)}))
 	}
 	telemetry.TelemetryServiceInstance.StopActiveTime()
 	coreutils.GracefulExit(1)

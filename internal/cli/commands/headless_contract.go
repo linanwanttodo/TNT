@@ -4,11 +4,11 @@ package commands
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/loop"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	"github.com/linanwanttodo/TNT/internal/core/session"
@@ -168,7 +168,7 @@ func formatDenialWarning(denials []PermissionDenial) string {
 		seen[denial.ToolName] = true
 		names = append(names, denial.ToolName)
 	}
-	return fmt.Sprintf("warning: the permission policy refused %d tool call(s): %s\n", len(denials), strings.Join(names, ", "))
+	return i18n.T("headless.permissionDenied", map[string]any{"count": len(denials), "tools": strings.Join(names, ", ")}) + "\n"
 }
 
 // EnrichJSONOutput 把 permission_denials/readiness 并入 `--format json` 的答案对象。

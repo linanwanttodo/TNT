@@ -28,24 +28,26 @@ const (
 
 // StorageCategoryDef 是一个分类的展示与可删除性定义。
 type StorageCategoryDef struct {
-	ID          StorageCategoryID `json:"id"`
-	Label       string            `json:"label"`
-	Description string            `json:"description"`
+	ID             StorageCategoryID `json:"id"`
+	Label          string            `json:"label"`
+	LabelKey       string            `json:"labelKey,omitempty"`
+	Description    string            `json:"description"`
+	DescriptionKey string            `json:"descriptionKey,omitempty"`
 	// Deletable 表示 `tnt storage --clean <id>` / GUI 可以删除它。
 	Deletable bool `json:"deletable"`
 }
 
 // StorageCategories 是分类清单（与 TS 顺序一致）。
 var StorageCategories = []StorageCategoryDef{
-	{ID: CategorySessions, Label: "Sessions", Description: "Conversations, trash, sidecars and input history", Deletable: true},
-	{ID: CategoryIndex, Label: "Index", Description: "Code index, embeddings cache and repo maps", Deletable: true},
-	{ID: CategoryCache, Label: "Cache", Description: "Disposable downloads and spilled tool output", Deletable: true},
-	{ID: CategoryLogs, Label: "Logs", Description: "Logs, dev data and the audit trail", Deletable: true},
-	{ID: CategoryModels, Label: "Models", Description: "Downloaded local models (voice)", Deletable: true},
-	{ID: CategoryPlugins, Label: "Plugins", Description: "Plugins, skills, agents, rules and team memory", Deletable: true},
-	{ID: CategoryConfig, Label: "Config", Description: "Settings, models, credentials references and rules", Deletable: true},
-	{ID: CategoryInstall, Label: "Install", Description: "Installed CLI program (use `tnt uninstall` to remove)", Deletable: false},
-	{ID: CategoryOther, Label: "Other", Description: "Files not yet assigned to a category", Deletable: false},
+	{ID: CategorySessions, Label: "Sessions", LabelKey: "storageCat.sessions.label", Description: "Conversations, trash, sidecars and input history", DescriptionKey: "storageCat.sessions.desc", Deletable: true},
+	{ID: CategoryIndex, Label: "Index", LabelKey: "storageCat.index.label", Description: "Code index, embeddings cache and repo maps", DescriptionKey: "storageCat.index.desc", Deletable: true},
+	{ID: CategoryCache, Label: "Cache", LabelKey: "storageCat.cache.label", Description: "Disposable downloads and spilled tool output", DescriptionKey: "storageCat.cache.desc", Deletable: true},
+	{ID: CategoryLogs, Label: "Logs", LabelKey: "storageCat.logs.label", Description: "Logs, dev data and the audit trail", DescriptionKey: "storageCat.logs.desc", Deletable: true},
+	{ID: CategoryModels, Label: "Models", LabelKey: "storageCat.models.label", Description: "Downloaded local models (voice)", DescriptionKey: "storageCat.models.desc", Deletable: true},
+	{ID: CategoryPlugins, Label: "Plugins", LabelKey: "storageCat.plugins.label", Description: "Plugins, skills, agents, rules and team memory", DescriptionKey: "storageCat.plugins.desc", Deletable: true},
+	{ID: CategoryConfig, Label: "Config", LabelKey: "storageCat.config.label", Description: "Settings, models, credentials references and rules", DescriptionKey: "storageCat.config.desc", Deletable: true},
+	{ID: CategoryInstall, Label: "Install", LabelKey: "storageCat.install.label", Description: "Installed CLI program (use `tnt uninstall` to remove)", DescriptionKey: "storageCat.install.desc", Deletable: false},
+	{ID: CategoryOther, Label: "Other", LabelKey: "storageCat.other.label", Description: "Files not yet assigned to a category", DescriptionKey: "storageCat.other.desc", Deletable: false},
 }
 
 // StorageCategoryIDs 是分类 id 顺序列表。

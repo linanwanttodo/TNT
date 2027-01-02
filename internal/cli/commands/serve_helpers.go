@@ -221,7 +221,7 @@ func BuildServedStreamCallbacks(state *ServerState) *stream.StreamCallbacks {
 				Timestamp:       time.Now().UnixMilli(),
 				ToolCallPreview: preview,
 			}
-			addSystemMessage(fmt.Sprintf("WARNING: Tool %s requires permission", toolName), map[string]any{
+			addSystemMessage(i18n.T("serveCli.toolNeedsPermission", map[string]any{"tool": toolName}), map[string]any{
 				"context":   "onToolPermissionRequest",
 				"toolName":  toolName,
 				"requestId": requestID,
@@ -283,16 +283,16 @@ func PauseServedRun(state *ServerState) (bool, string) {
 	stoppedBackground := coresubagent.StopAllBackgroundSubagents()
 	if !state.IsProcessing {
 		if stoppedBackground > 0 {
-			return true, fmt.Sprintf("Stopped %d background run(s)", stoppedBackground)
+			return true, i18n.T("serveCli.pausedRuns", map[string]any{"count": stoppedBackground})
 		}
-		return false, "No active processing to pause"
+		return false, i18n.T("serveCli.nothingToPause", nil)
 	}
 
 	if state.CurrentAbortController != nil {
 		state.CurrentAbortController()
 	}
 	state.IsProcessing = false
-	return true, "Agent run paused"
+	return true, i18n.T("serveCli.agentPaused", nil)
 }
 
 var originSchemePattern = regexp.MustCompile(`(?i)^https?://`)
@@ -312,7 +312,7 @@ func AttachBrowserOriginGuard(next http.Handler, port int, boundHost string) htt
 		if origin := r.Header.Get("Origin"); origin != "" {
 			originHost := strings.ToLower(originSchemePattern.ReplaceAllString(origin, ""))
 			if _, ok := loopbackHosts[originHost]; !ok {
-				writeServedJSONError(w, http.StatusForbidden, "Cross-origin requests are not accepted")
+				writeServedJSONError(w, http.StatusForbidden, i18n.T("serveCli.crossOriginRejected", nil))
 				return
 			}
 		}
@@ -320,7 +320,7 @@ func AttachBrowserOriginGuard(next http.Handler, port int, boundHost string) htt
 			host := strings.ToLower(r.Host)
 			if host != "" {
 				if _, ok := loopbackHosts[host]; !ok {
-					writeServedJSONError(w, http.StatusForbidden, "Host header does not match the loopback server")
+					writeServedJSONError(w, http.StatusForbidden, i18n.T("serveCli.hostMismatch", nil))
 					return
 				}
 			}
@@ -450,14 +450,14 @@ func RegisterDiffRoute(mux *http.ServeMux, state *ServerState) {
 		if err != nil {
 			coreutil.SessionLog.Error("Git diff error: "+coreutils.FormatError(err), err)
 			writeServedJSON(w, http.StatusInternalServerError, map[string]any{
-				"error": "Failed to get git diff: " + coreutils.FormatError(err),
+				"error": i18n.T("serveCli.gitDiffFailed", map[string]any{"message": coreutils.FormatError(err)}),
 				"diff":  "",
 			})
 			return
 		}
 		if !diffResult.RepoFound {
 			writeServedJSON(w, http.StatusNotFound, map[string]any{
-				"error": "Not in a git repository or main branch doesn't exist",
+				"error": i18n.T("serveCli.notGitRepo", nil),
 				"diff":  "",
 			})
 			return

@@ -10,10 +10,35 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	cliutils "github.com/linanwanttodo/TNT/internal/cli/utils"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
+
+// uiBackgroundOpen 返回设置纯背景色的 ANSI 前缀；终端不支持颜色时为空。
+func uiBackgroundOpen(bg string) string {
+	styled := uiStyle("x", "", bg, false, false, false, false, false)
+	if index := strings.Index(styled, "x"); index >= 0 {
+		return styled[:index]
+	}
+	return ""
+}
+
+// padLineBackground 把整行铺到终端宽度并挂上背景色，内嵌样式重置后重新补背景。
+func padLineBackground(line, bg string, width int) string {
+	if width > 0 {
+		if visible := ansi.StringWidth(line); visible < width {
+			line += strings.Repeat(" ", width-visible)
+		}
+	}
+	open := uiBackgroundOpen(bg)
+	if open == "" {
+		return line
+	}
+	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+open)
+	return open + line + "\x1b[0m"
+}
 
 // FormatMessageContentForDisplay 把消息内容变回用户读到的文本：
 // 图片与附件用 [Image #1]、[File: name] 之类的占位符，未知分片转成 JSON。
@@ -189,6 +214,8 @@ type MemoizedMessageProps struct {
 	ReasoningExpanded *bool
 	// ToolsExpanded 覆盖工具分组的展开状态；nil 时按全局偏好。
 	ToolsExpanded *bool
+	// Width 是终端宽度，用于给用户消息条与展开面板铺底色；0 表示不铺。
+	Width int
 }
 
 // ToolThinking 是合并进工具聚合行的思考信息。
@@ -370,7 +397,7 @@ func renderThinkingMessage(thought string, isStreaming bool, expanded *bool, dur
 }
 
 // renderToolGroupDisplay 渲染工具分组（使用 ToolGroupDisplay 组件）。
-func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThinking, expanded *bool) string {
+func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThinking, expanded *bool, width int) string {
 	var groupThinking *ToolGroupThinking
 	if thinking != nil {
 		groupThinking = &ToolGroupThinking{
@@ -381,7 +408,7 @@ func renderToolGroupDisplay(toolStates []core.ToolCallState, thinking *ToolThink
 			ThinkingActive:  thinking.ThinkingActive,
 		}
 	}
-	group := NewToolGroupDisplay(ToolGroupDisplayProps{ToolStates: toolStates, Thinking: groupThinking})
+	group := NewToolGroupDisplay(ToolGroupDisplayProps{ToolStates: toolStates, Thinking: groupThinking, Width: width})
 	if expanded != nil {
 		group.Override = expanded
 	}
@@ -448,12 +475,13 @@ func (m MemoizedMessageProps) RenderLines() []tuiTranscriptLine {
 	if view.HasContent || view.IsUser || view.IsStreaming {
 		if view.IsUser {
 			for partIndex, part := range strings.Split(view.FormattedContent, "\n") {
-				text := compStyle(part, theme.Text.Primary, "", false, false, false, false, false)
+				text := compStyle(part, theme.Text.Primary, theme.Background.Composer, false, false, false, false, false)
 				if partIndex == 0 {
-					text = compStyle("  > ", theme.Text.Subtle, "", false, false, false, false, false) + text
+					text = compStyle("  > ", theme.Text.Subtle, theme.Background.Composer, false, false, false, false, false) + text
 				} else {
-					text = "    " + text
+					text = compStyle("    ", theme.Text.Primary, theme.Background.Composer, false, false, false, false, false) + text
 				}
+				text = padLineBackground(text, theme.Background.Composer, m.Width)
 				lines = append(lines, tuiTranscriptLine{text: text})
 			}
 		} else {
@@ -474,7 +502,7 @@ func (m MemoizedMessageProps) RenderLines() []tuiTranscriptLine {
 	}
 	if view.HasTools {
 		toolKey := memToolGroupKey(m.Index, item.ToolCallStates)
-		rendered := renderToolGroupDisplay(item.ToolCallStates, view.ToolThinking, m.ToolsExpanded)
+		rendered := renderToolGroupDisplay(item.ToolCallStates, view.ToolThinking, m.ToolsExpanded, m.Width)
 		for _, line := range strings.Split(rendered, "\n") {
 			lines = append(lines, tuiTranscriptLine{text: line, clickKey: toolKey})
 		}

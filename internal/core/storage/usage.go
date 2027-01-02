@@ -3,6 +3,7 @@
 package storage
 
 import (
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"math"
 	"os"
 	"path/filepath"
@@ -122,16 +123,10 @@ func BuildStorageWarnings(usage []StorageCategoryUsage, limits StorageLimits) []
 	warnings := []string{}
 	for _, category := range usage {
 		if category.ID == CategoryIndex && category.SizeBytes > limits.IndexMaxBytes {
-			warnings = append(warnings,
-				"Index uses "+FormatStorageBytes(category.SizeBytes)+", over the "+
-					FormatStorageBytes(limits.IndexMaxBytes)+" cap; it will be trimmed "+
-					"(disposable caches first, then the index itself until it is rebuilt).")
+			warnings = append(warnings, i18n.T("storage.warnIndex", map[string]any{"size": FormatStorageBytes(category.SizeBytes), "cap": FormatStorageBytes(limits.IndexMaxBytes)}))
 		}
 		if category.ID == CategoryCache && category.SizeBytes > limits.CacheMaxBytes {
-			warnings = append(warnings,
-				"Cache uses "+FormatStorageBytes(category.SizeBytes)+", over the "+
-					FormatStorageBytes(limits.CacheMaxBytes)+" cap; the oldest cache "+
-					"files are evicted automatically.")
+			warnings = append(warnings, i18n.T("storage.warnCache", map[string]any{"size": FormatStorageBytes(category.SizeBytes), "cap": FormatStorageBytes(limits.CacheMaxBytes)}))
 		}
 	}
 	return warnings
@@ -191,8 +186,8 @@ func CollectStorageUsageSync(root string, options CollectStorageUsageOptions) St
 		sort.Strings(paths)
 		item := StorageCategoryUsage{
 			ID:          definition.ID,
-			Label:       definition.Label,
-			Description: definition.Description,
+			Label:       storageCategoryLabel(definition),
+			Description: storageCategoryDescription(definition),
 			Deletable:   definition.Deletable,
 			Paths:       paths,
 			SizeBytes:   current.sizeBytes,
@@ -259,4 +254,18 @@ func StorageUsageRows(report StorageUsageReport) []StorageUsageRow {
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+func storageCategoryLabel(definition StorageCategoryDef) string {
+	if definition.LabelKey != "" {
+		return i18n.T(definition.LabelKey, nil)
+	}
+	return definition.Label
+}
+
+func storageCategoryDescription(definition StorageCategoryDef) string {
+	if definition.DescriptionKey != "" {
+		return i18n.T(definition.DescriptionKey, nil)
+	}
+	return definition.Description
 }

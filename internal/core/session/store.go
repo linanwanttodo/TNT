@@ -19,6 +19,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/config"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
@@ -145,9 +146,9 @@ type SessionLeaseError struct {
 
 func (e *SessionLeaseError) Error() string {
 	if e.Holder != nil {
-		return fmt.Sprintf("Session %s is already open by pid %d", e.SessionID, int64(e.Holder.PID))
+		return i18n.T("sessionCore.alreadyOpenPid", map[string]any{"session": e.SessionID, "pid": int64(e.Holder.PID)})
 	}
-	return fmt.Sprintf("Session %s is already open", e.SessionID)
+	return i18n.T("sessionCore.alreadyOpen", map[string]any{"session": e.SessionID})
 }
 func (e *SessionLeaseError) ErrorCode() string { return string(StoreErrLeased) }
 
@@ -2005,7 +2006,7 @@ func (s *SessionStore) checkoutLocked(session core.Session, options SessionCheck
 		return nil, &SessionStoreError{Code: StoreErrNotFound, Message: fmt.Sprintf("Session %s transcript is gone", session.SessionID)}
 	}
 	if info.Size() != previous.meta.SizeBytes {
-		return nil, &SessionStoreError{Code: StoreErrConflict, Message: fmt.Sprintf("Session %s changed on disk since it was loaded; reload before branching", session.SessionID)}
+		return nil, &SessionStoreError{Code: StoreErrConflict, Message: i18n.T("sessionCore.changedOnDisk", map[string]any{"session": session.SessionID})}
 	}
 	tree := s.replayTree(transcriptPath, true)
 	leafID := migratedTarget(tree, options.LeafID)
@@ -2172,7 +2173,7 @@ func (s *SessionStore) syncLocked(session core.Session, force bool) error {
 	}
 	transcriptPath := GetTranscriptPath(session.SessionID)
 	if info, err := os.Stat(transcriptPath); err == nil && info.Size() != previous.meta.SizeBytes {
-		return &SessionStoreError{Code: StoreErrConflict, Message: fmt.Sprintf("Session %s changed on disk since it was loaded; reload before saving", session.SessionID)}
+		return &SessionStoreError{Code: StoreErrConflict, Message: i18n.T("sessionCore.changedOnDisk", map[string]any{"session": session.SessionID})}
 	}
 	if _, err := os.Stat(transcriptPath); err != nil {
 		s.createFromSession(session, previous.meta.Source)
@@ -2230,7 +2231,7 @@ func (s *SessionStore) syncLocked(session core.Session, force bool) error {
 	s.mu.Unlock()
 	s.scheduleMetaWrite(session.SessionID, meta)
 	if projection.tooLarge {
-		return &SessionStoreError{Code: StoreErrTooLarge, Message: fmt.Sprintf("Session %s is %d bytes, over the %d-byte limit", session.SessionID, projection.sizeBytes, maxTranscriptBytes())}
+		return &SessionStoreError{Code: StoreErrTooLarge, Message: i18n.T("sessionCore.sessionTooLarge", map[string]any{"session": session.SessionID, "size": projection.sizeBytes, "limit": maxTranscriptBytes()})}
 	}
 	return nil
 }

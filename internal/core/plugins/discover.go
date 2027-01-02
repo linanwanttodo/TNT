@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -60,10 +61,10 @@ func EnsureDefaultMarketplace() (EnsureDefaultResult, error) {
 	}
 	parts := make([]string, 0)
 	if len(added) > 0 {
-		parts = append(parts, "Added marketplaces: "+strings.Join(added, ", "))
+		parts = append(parts, i18n.T("plugin.discover.added", map[string]any{"names": strings.Join(added, ", ")}))
 	}
 	if len(failures) > 0 {
-		parts = append(parts, "Could not add: "+strings.Join(failures, "; ")+". /plugins marketplace add <source> still works")
+		parts = append(parts, i18n.T("plugin.discover.couldNotAdd", map[string]any{"names": strings.Join(failures, "; ")}))
 	}
 	return EnsureDefaultResult{Registered: len(added) > 0, Message: strings.Join(parts, " ")}, nil
 }

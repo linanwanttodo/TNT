@@ -5,7 +5,6 @@
 package hooks
 
 import (
-	"fmt"
 	"sync"
 	"time"
 
@@ -263,12 +262,12 @@ func (v *VoiceInput) Toggle() {
 			reason := info.Signal
 			if reason == "" {
 				if info.Code != nil {
-					reason = fmt.Sprintf("code %d", *info.Code)
+					reason = i18n.T("voice.recorderCode", map[string]any{"code": *info.Code})
 				} else {
-					reason = "code unknown"
+					reason = i18n.T("voice.recorderCodeUnknown", nil)
 				}
 			}
-			v.finishRecording(fmt.Sprintf("Recorder exited early (%s); transcribing what was captured.", reason))
+			v.finishRecording(i18n.T("voice.recorderExited", map[string]any{"code": reason}))
 		},
 	})
 	if startErr != nil {

@@ -126,7 +126,7 @@ func TestThinkingMessage(t *testing.T) {
 		i18n.SetLocale(i18n.LocaleZhCN)
 		defer i18n.SetLocale(i18n.LocaleEn)
 		frame := c192ThinkingFrame("first line", false)
-		if !strings.Contains(frame, "Thought") || strings.Contains(frame, "Thinking...") {
+		if !strings.Contains(frame, "思考") || strings.Contains(frame, "Thought") || strings.Contains(frame, "Thinking...") {
 			t.Fatalf("unexpected zh frame:\n%s", frame)
 		}
 	})

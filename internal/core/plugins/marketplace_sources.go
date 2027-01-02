@@ -105,7 +105,7 @@ func pathOutside(base, target string) bool {
 func escapeError(relative string) error {
 	return &MarketplaceFetchError{
 		Message: i18n.T("plugins.couldNotFetch", map[string]any{
-			"reason": "path escapes the checkout: " + relative,
+			"reason": i18n.T("plugins.reasonPathEscapes", map[string]any{"relative": relative}),
 		}),
 	}
 }
@@ -170,7 +170,7 @@ func MarketplaceCacheDir(name string) string {
 
 func runDepsCommand(deps MarketplaceDeps, file string, args []string, options CommandOptions) CommandResult {
 	if deps.Run == nil {
-		return CommandResult{Code: 1, Stderr: "command runner is not configured"}
+		return CommandResult{Code: 1, Stderr: i18n.T("plugins.commandRunnerNotConfigured", nil)}
 	}
 	result, err := deps.Run(file, args, options)
 	if err != nil {
@@ -189,7 +189,7 @@ func GitClone(deps MarketplaceDeps, url, target string, source GitSourceOptions)
 	if source.Ref != "" && !IsSafeGitRef(source.Ref) {
 		return CommandResult{}, &MarketplaceFetchError{
 			Message: i18n.T("plugins.couldNotFetch", map[string]any{
-				"reason": `unsafe ref "` + source.Ref + `"`,
+				"reason": i18n.T("plugins.reasonUnsafeRef", map[string]any{"ref": source.Ref}),
 			}),
 		}
 	}
@@ -224,7 +224,7 @@ func ensureMarketplaceGitCheckout(deps MarketplaceDeps, urls []string, target st
 		if !IsSafeGitRef(ref) {
 			return false, &MarketplaceFetchError{
 				Message: i18n.T("plugins.couldNotFetch", map[string]any{
-					"reason": `unsafe ref "` + ref + `"`,
+					"reason": i18n.T("plugins.reasonUnsafeRef", map[string]any{"ref": ref}),
 				}),
 			}
 		}
@@ -267,7 +267,7 @@ func GitHubUrls(repo string) ([]string, error) {
 	if !githubRepoPattern.MatchString(repo) {
 		return nil, &MarketplaceFetchError{
 			Message: i18n.T("plugins.couldNotFetch", map[string]any{
-				"reason": `invalid github repo "` + repo + `"`,
+				"reason": i18n.T("plugins.reasonInvalidGithubRepo", map[string]any{"repo": repo}),
 			}),
 		}
 	}
@@ -298,7 +298,7 @@ func fetchToCache(deps MarketplaceDeps, url string, headers map[string]string, c
 		merged[key] = value
 	}
 	if deps.FetchJSON == nil {
-		return "", errors.New("fetch is not configured")
+		return "", errors.New(i18n.T("plugins.fetchNotConfigured", nil))
 	}
 	payload, err := deps.FetchJSON(url, merged)
 	if err != nil {
@@ -334,7 +334,7 @@ func UnpackNpm(deps MarketplaceDeps, pkg, cacheDir string) (string, error) {
 		return "", &MarketplaceFetchError{
 			Message: i18n.T("plugins.npmPackFailed", map[string]any{
 				"pkg":    pkg,
-				"reason": "package spec may not begin with '-'",
+				"reason": i18n.T("plugins.reasonNpmSpecDash", nil),
 			}),
 		}
 	}

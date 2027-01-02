@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
@@ -22,39 +23,37 @@ import (
 // FormatDoctorReport 把报告渲染为文本。
 func FormatDoctorReport(report DoctorReport) string {
 	lines := []string{}
-	lines = append(lines, "TNT state directory: "+report.Root)
-	lines = append(lines, "Total: "+FormatBytes(report.TotalBytes))
+	lines = append(lines, i18n.T("doctorCli.stateDir", map[string]any{"root": report.Root}))
+	lines = append(lines, i18n.T("doctorCli.total", map[string]any{"size": FormatBytes(report.TotalBytes)}))
 	lines = append(lines, "")
 	tableOrder := []string{"chunks", "chunk_tags", "lance_db_cache", "code_snippets"}
 	for _, dir := range report.Directories {
 		if !dir.Present {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("  %s %s  (%d files)",
-			padEndDoctor(dir.Name, 16), padStartDoctor(FormatBytes(dir.SizeBytes), 10), dir.FileCount))
+		lines = append(lines, i18n.T("doctorCli.dirLine", map[string]any{"name": padEndDoctor(dir.Name, 16), "size": padStartDoctor(FormatBytes(dir.SizeBytes), 10), "count": dir.FileCount}))
 	}
 	if report.RootFilesBytes > 0 {
-		lines = append(lines, fmt.Sprintf("  %s %s",
-			padEndDoctor("(root files)", 16), padStartDoctor(FormatBytes(report.RootFilesBytes), 10)))
+		lines = append(lines, i18n.T("doctorCli.rootFiles", map[string]any{"label": padEndDoctor(i18n.T("doctorCli.rootFilesLabel", nil), 16), "size": padStartDoctor(FormatBytes(report.RootFilesBytes), 10)}))
 	}
 	lines = append(lines, "")
-	lines = append(lines, fmt.Sprintf("Sessions: %d, %s", report.Sessions.Count, FormatBytes(report.Sessions.TotalBytes)))
+	lines = append(lines, i18n.T("doctorCli.sessionsLine", map[string]any{"count": report.Sessions.Count, "size": FormatBytes(report.Sessions.TotalBytes)}))
 	for _, item := range report.Sessions.Largest {
 		updated := item.UpdatedAt
 		if len(updated) > 10 {
 			updated = updated[:10]
 		}
-		line := fmt.Sprintf("  %s  %s", padStartDoctor(FormatBytes(item.SizeBytes), 10), item.ID)
+		line := i18n.T("doctorCli.sessionLine", map[string]any{"size": padStartDoctor(FormatBytes(item.SizeBytes), 10), "id": item.ID})
 		if item.Title != "" {
 			line += "  " + item.Title
 		}
-		line += "  (updated " + updated + ")"
+		line += i18n.T("doctorCli.sessionUpdated", map[string]any{"date": updated})
 		lines = append(lines, line)
 	}
 	if report.Index.Present {
-		indexLine := "Index: index.sqlite " + FormatBytes(report.Index.SQLiteBytes)
+		indexLine := i18n.T("doctorCli.indexLine", map[string]any{"size": FormatBytes(report.Index.SQLiteBytes)})
 		if report.Index.WALBytes > 0 {
-			indexLine += " + WAL " + FormatBytes(report.Index.WALBytes)
+			indexLine += i18n.T("doctorCli.indexWal", map[string]any{"size": FormatBytes(report.Index.WALBytes)})
 		}
 		lines = append(lines, indexLine)
 		if report.Index.Tables != nil {
@@ -65,18 +64,17 @@ func FormatDoctorReport(report DoctorReport) string {
 				}
 			}
 			if len(parts) > 0 {
-				lines = append(lines, "  rows: "+strings.Join(parts, ", "))
+				lines = append(lines, i18n.T("doctorCli.rowsLine", map[string]any{"rows": strings.Join(parts, ", ")}))
 			}
 		}
 		if orphans := report.Index.OrphanEstimate; orphans != nil {
-			lines = append(lines, fmt.Sprintf("  orphan estimate: %d dangling chunk tags, %d duplicate chunks",
-				orphans.DanglingChunkTags, orphans.DuplicateChunks))
+			lines = append(lines, i18n.T("doctorCli.orphanEstimate", map[string]any{"dangling": orphans.DanglingChunkTags, "duplicate": orphans.DuplicateChunks}))
 		}
 		if report.Index.Note != "" {
-			lines = append(lines, "  note: "+report.Index.Note)
+			lines = append(lines, i18n.T("doctorCli.note", map[string]any{"note": report.Index.Note}))
 		}
 	}
-	lines = append(lines, fmt.Sprintf("Trash: %d entr(ies), %s", report.Trash.Entries, FormatBytes(report.Trash.TotalBytes)))
+	lines = append(lines, i18n.T("doctorCli.trashLine", map[string]any{"count": report.Trash.Entries, "size": FormatBytes(report.Trash.TotalBytes)}))
 	for _, hook := range report.Hooks {
 		if hook.Name != "attachments" || hook.FileCount == nil {
 			continue
@@ -89,15 +87,15 @@ func FormatDoctorReport(report DoctorReport) string {
 		if hook.ExpiredBytes != nil {
 			expiredBytes = *hook.ExpiredBytes
 		}
-		line := fmt.Sprintf("Attachments: %d files, %s", *hook.FileCount, FormatBytes(expiredBytes))
+		line := i18n.T("doctorCli.attachmentsLine", map[string]any{"count": *hook.FileCount, "size": FormatBytes(expiredBytes)})
 		if expiredCount > 0 {
 			actionableCount := 0
 			if hook.ActionableCount != nil {
 				actionableCount = *hook.ActionableCount
 			}
-			line += fmt.Sprintf(" (%d past the age limit", expiredCount)
+			line += i18n.T("doctorCli.attachmentsPast", map[string]any{"count": expiredCount})
 			if actionableCount == 0 {
-				line += ", kept: no reference information registered)"
+				line += i18n.T("doctorCli.attachmentsKept", nil)
 			} else {
 				line += ")"
 			}
@@ -105,19 +103,20 @@ func FormatDoctorReport(report DoctorReport) string {
 		lines = append(lines, line)
 		break
 	}
-	retentionState := "off"
+	retentionState := i18n.T("doctorCli.retentionOff", nil)
 	if report.Retention.Enabled {
-		retentionState = "on"
+		retentionState = i18n.T("doctorCli.retentionOn", nil)
 	}
-	lines = append(lines, fmt.Sprintf("Retention: %s (%s); sessions %dd / %s, trash %dd / %s",
-		retentionState,
-		report.Retention.Source,
-		roundDays(report.Retention.Policy.SessionMaxAgeMs),
-		FormatBytes(report.Retention.Policy.SessionMaxTotalBytes),
-		roundDays(report.Retention.Policy.TrashMaxAgeMs),
-		FormatBytes(report.Retention.Policy.TrashMaxTotalBytes)))
+	lines = append(lines, i18n.T("doctorCli.retentionLine", map[string]any{
+		"state":        retentionState,
+		"source":       report.Retention.Source,
+		"sessionDays":  roundDays(report.Retention.Policy.SessionMaxAgeMs),
+		"sessionLimit": FormatBytes(report.Retention.Policy.SessionMaxTotalBytes),
+		"trashDays":    roundDays(report.Retention.Policy.TrashMaxAgeMs),
+		"trashLimit":   FormatBytes(report.Retention.Policy.TrashMaxTotalBytes),
+	}))
 	lines = append(lines, "")
-	lines = append(lines, "Recommendations:")
+	lines = append(lines, i18n.T("doctorCli.recommendations", nil))
 	for _, recommendation := range report.Recommendations {
 		lines = append(lines, "  - "+recommendation)
 	}
@@ -176,21 +175,19 @@ func promptDoctorConfirm(question string) (bool, error) {
 
 // formatCleanPlan 渲染确认提示前的逐条清理计划。
 func formatCleanPlan(plan util.RetentionReport) string {
-	lines := []string{"\nCleanup plan:"}
+	lines := []string{i18n.T("doctorCli.cleanupPlan", nil)}
 	for _, removed := range plan.Sessions.Removed {
-		lines = append(lines, fmt.Sprintf("  move session %s (%s, %s) to trash",
-			removed.ID, FormatBytes(removed.SizeBytes), removed.Reason))
+		lines = append(lines, i18n.T("doctorCli.moveSession", map[string]any{"id": removed.ID, "size": FormatBytes(removed.SizeBytes), "reason": removed.Reason}))
 	}
 	for _, removed := range plan.Trash.Removed {
-		lines = append(lines, fmt.Sprintf("  delete trash %s (%s, %s)",
-			removed.Path, FormatBytes(removed.SizeBytes), removed.Reason))
+		lines = append(lines, i18n.T("doctorCli.deleteTrash", map[string]any{"path": removed.Path, "size": FormatBytes(removed.SizeBytes), "reason": removed.Reason}))
 	}
 	for _, hook := range plan.Hooks {
 		// 只有真正会被移除的内容才列进计划；过期但被挡住的文件（没有引用信息
 		// 的附件）只在汇总里报告，不在这里承诺。
 		actionable := hookActionableCount(hook)
 		if actionable > 0 {
-			line := fmt.Sprintf("  %s: %d expired file(s)", hook.Name, actionable)
+			line := i18n.T("doctorCli.hookExpired", map[string]any{"name": hook.Name, "count": actionable})
 			if hook.Note != "" {
 				line += " - " + hook.Note
 			}
@@ -273,7 +270,7 @@ func DoctorCommand(options DoctorOptions) (DoctorOutcome, error) {
 			write(string(encoded))
 		} else {
 			write(FormatDoctorReport(report))
-			write("\nNothing to clean: everything is within the retention limits.")
+			write(i18n.T("doctorCli.nothingToClean", nil))
 		}
 		outcome.CleanResult = &plan
 		return outcome, nil
@@ -296,8 +293,7 @@ func DoctorCommand(options DoctorOptions) (DoctorOutcome, error) {
 				write(string(encoded))
 			} else {
 				write(FormatDoctorReport(report))
-				write("\nRe-run with --yes to apply this cleanup (stdin is not a TTY, " +
-					"so no confirmation prompt is possible).")
+				write(i18n.T("doctorCli.rerunYes", nil))
 			}
 			return outcome, nil
 		}
@@ -307,12 +303,12 @@ func DoctorCommand(options DoctorOptions) (DoctorOutcome, error) {
 		if confirm == nil {
 			confirm = promptDoctorConfirm
 		}
-		confirmed, err := confirm("Apply this cleanup? [y/N] ")
+		confirmed, err := confirm(i18n.T("doctorCli.confirmCleanup", nil))
 		if err != nil {
 			return outcome, err
 		}
 		if !confirmed {
-			write("Aborted; nothing was changed.")
+			write(i18n.T("doctorCli.aborted", nil))
 			outcome.NeedsConfirmation = true
 			outcome.CleanResult = &plan
 			return outcome, nil
@@ -335,10 +331,9 @@ func DoctorCommand(options DoctorOptions) (DoctorOutcome, error) {
 		if options.Yes {
 			write(FormatDoctorReport(report))
 		}
-		write(fmt.Sprintf("\nCleaned: %d session(s) moved to trash, %d trash entr(ies) deleted, %s freed.",
-			len(result.Sessions.Removed), len(result.Trash.Removed), FormatBytes(result.FreedBytes)))
+		write(i18n.T("doctorCli.cleaned", map[string]any{"sessions": len(result.Sessions.Removed), "trash": len(result.Trash.Removed), "size": FormatBytes(result.FreedBytes)}))
 		for _, entry := range result.Errors {
-			write(fmt.Sprintf("  error: %s: %s", entry.Path, entry.Message))
+			write(i18n.T("doctorCli.errorLine", map[string]any{"path": entry.Path, "message": entry.Message}))
 		}
 	}
 	return outcome, nil
@@ -390,9 +385,7 @@ func ScheduleAutoRetention() {
 			removedSessions := len(result.Report.Sessions.Removed)
 			removedTrash := len(result.Report.Trash.Removed)
 			if removedSessions > 0 || removedTrash > 0 {
-				util.SessionLog.Info(fmt.Sprintf(
-					"Retention: moved %d expired session(s) to trash, deleted %d trash entr(ies), freed %s. Disable with TNT_RETENTION=off.",
-					removedSessions, removedTrash, FormatBytes(result.Report.FreedBytes)), nil)
+				util.SessionLog.Info(i18n.T("doctorCli.retentionLog", map[string]any{"sessions": removedSessions, "trash": removedTrash, "size": FormatBytes(result.Report.FreedBytes)}), nil)
 			}
 		}
 	}()

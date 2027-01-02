@@ -126,7 +126,7 @@ func runReviewInWorker(agentSource, worktreePath string, diffContext review.Diff
 
 	timeout := time.AfterFunc(5*time.Minute, func() {
 		kill()
-		resolve(reviewErrorResult("Review timed out after 5 minutes"))
+		resolve(reviewErrorResult(i18n.T("reviewCli.timedOut", nil)))
 	})
 
 	go func() {
@@ -142,9 +142,9 @@ func runReviewInWorker(agentSource, worktreePath string, diffContext review.Diff
 					code = 1
 				}
 				if code != 0 {
-					resolve(reviewErrorResult(fmt.Sprintf("Worker exited with code %d", code)))
+					resolve(reviewErrorResult(i18n.T("reviewCli.workerExited", map[string]any{"code": code})))
 				} else {
-					resolve(reviewErrorResult("Worker exited without a result"))
+					resolve(reviewErrorResult(i18n.T("reviewCli.workerNoResult", nil)))
 				}
 				return
 			}

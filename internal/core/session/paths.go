@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
@@ -26,7 +27,7 @@ type InvalidSessionIDError struct {
 
 func (e *InvalidSessionIDError) Error() string {
 	encoded, _ := json.Marshal(e.SessionID)
-	return "Invalid session id: " + string(encoded)
+	return i18n.T("sessionCore.invalidSessionID", map[string]any{"id": string(encoded)})
 }
 
 // AssertSessionID 校验会话 id；不合法时返回 InvalidSessionIDError。

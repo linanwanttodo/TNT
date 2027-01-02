@@ -6,6 +6,7 @@ package permissions
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -40,11 +41,11 @@ func OutsideWorkspaceNotice(filePath any, boundary *WorkspaceBoundary) string {
 	if boundary == nil {
 		boundary = DefaultWorkspaceBoundary
 	}
-	named := "the path this call names"
+	named := i18n.T("permissions.outsideWorkspaceDefaultPath", nil)
 	if text, ok := filePath.(string); ok && strings.TrimSpace(text) != "" {
 		named = text
 	}
-	return "Outside the workspace: " + named + " is not inside " + boundary.Root() + ". A write into another directory is the user's own decision, so approve this one or keep the write inside the workspace."
+	return i18n.T("permissions.outsideWorkspaceNotice", map[string]any{"path": named, "root": boundary.Root()})
 }
 
 var (
@@ -668,12 +669,12 @@ func narrowDangerousAllow(toolCall ToolCallRequest, matchedPolicy *ToolPermissio
 
 func narrowedAllowNotice(command any, boundary *WorkspaceBoundary) string {
 	if IsDestructiveCommand(command, boundary) {
-		return DestructiveCommandNotice
+		return i18n.T("permissions.destructiveNotice", nil)
 	}
 	if HasConfigDefinedGitCommand(command) {
-		return GitAliasAllowNotice
+		return i18n.T("permissions.gitAliasAllowNotice", nil)
 	}
-	return DangerousAllowNotice
+	return i18n.T("permissions.dangerousAllowNotice", nil)
 }
 
 func resultReason(command any, basePermission, narrowed PermissionPolicy, boundary *WorkspaceBoundary) string {
@@ -681,7 +682,7 @@ func resultReason(command any, basePermission, narrowed PermissionPolicy, bounda
 		return narrowedAllowNotice(command, boundary)
 	}
 	if narrowed == PermissionAsk && HasConfigDefinedGitCommand(command) {
-		return GitAliasAllowNotice
+		return i18n.T("permissions.gitAliasAllowNotice", nil)
 	}
 	return ""
 }
@@ -720,7 +721,7 @@ func documentOnlyVerdict(matchedPolicy *ToolPermissionPolicy, toolCall ToolCallR
 		return &PermissionCheckResult{
 			Permission:    PermissionExclude,
 			MatchedPolicy: matchedPolicy,
-			Reason:        DocumentOnlyModeDenial,
+			Reason:        i18n.T("permissions.documentOnlyModeDenial", nil),
 		}
 	}
 	return nil
@@ -817,7 +818,7 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 			return PermissionCheckResult{
 				Permission:    readOnlyNarrowed,
 				MatchedPolicy: matchedPolicy,
-				Reason:        ToolNarrowedAllowNotice,
+				Reason:        i18n.T("permissions.toolNarrowedAllowNotice", nil),
 			}
 		}
 
@@ -839,7 +840,7 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 				return PermissionCheckResult{
 					Permission:    PermissionExclude,
 					MatchedPolicy: matchedPolicy,
-					Reason:        ReadOnlyModeDenial,
+					Reason:        i18n.T("permissions.readOnlyModeDenial", nil),
 				}
 			}
 		}
@@ -858,7 +859,7 @@ func CheckToolPermission(toolCall ToolCallRequest, permissions ToolPermissions, 
 			return PermissionCheckResult{
 				Permission:    PermissionExclude,
 				MatchedPolicy: matchedPolicy,
-				Reason:        ReadOnlyModeDenial,
+				Reason:        i18n.T("permissions.readOnlyModeDenial", nil),
 			}
 		}
 	}

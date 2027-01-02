@@ -5,6 +5,7 @@ package permissions
 
 import (
 	"context"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"reflect"
 	"strings"
 	"sync"
@@ -421,7 +422,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 	outsideAutoRead := mode == PermissionModeAuto && p.isOutsideWorkspaceRead(toolCall)
 	if outsideAutoRead && check.Permission == PermissionAllow {
 		check.Permission = PermissionAsk
-		check.Reason = "This read reaches outside the workspace, so auto mode needs an explicit decision from you."
+		check.Reason = i18n.T("permissions.outsideReadNotice", nil)
 	}
 	if check.Permission == PermissionAllow {
 		p.noteWriteGrant(toolCall)
@@ -517,7 +518,7 @@ func (p *PermissionEngine) Authorize(toolCall ToolCallRequest, options Authorize
 
 func (p *PermissionEngine) classify(toolCall ToolCallRequest, options AuthorizeOptions) *AutoClassifierVerdict {
 	if _, ok := AutoSafeTools[toolCall.Name]; ok {
-		return &AutoClassifierVerdict{Outcome: "allow", Reason: "Read-only tool."}
+		return &AutoClassifierVerdict{Outcome: "allow", Reason: i18n.T("permissions.readOnlyTool", nil)}
 	}
 	if p.DenialTracker.ShouldPrompt() {
 		return nil
@@ -554,7 +555,7 @@ func (p *PermissionEngine) classify(toolCall ToolCallRequest, options AuthorizeO
 		}, ctx)
 	}()
 	if panicHit {
-		return &AutoClassifierVerdict{Outcome: "unavailable", Reason: "Classifier unavailable."}
+		return &AutoClassifierVerdict{Outcome: "unavailable", Reason: i18n.T("permissions.classifierUnavailableShort", nil)}
 	}
 	return &verdict
 }

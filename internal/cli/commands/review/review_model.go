@@ -5,6 +5,7 @@
 package review
 
 import (
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/packages/config_yaml/schemas"
 )
@@ -41,7 +42,7 @@ func ResolveReviewModelState(session ReadyModelState, requested string) ReadyMod
 		return *named
 	}
 	reviewModelWarn(
-		`Review model "`+requested+`" not found; using the session model`,
+		i18n.T("reviewModel.notFound", map[string]any{"model": requested}),
 		map[string]any{"requested": requested},
 	)
 	return session

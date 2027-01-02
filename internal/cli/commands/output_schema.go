@@ -13,6 +13,8 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 )
 
 // OutputSchemaError 是 schema 加载与校验失败的错误。
@@ -89,13 +91,13 @@ func assertSupported(schema any, path string, problems *[]string) {
 			continue
 		}
 		if _, ok := specKeywords[key]; ok {
-			*problems = append(*problems, fmt.Sprintf(`%s: "%s" is not supported by --output-schema`, path, key))
+			*problems = append(*problems, i18n.T("outputSchema.unsupportedKeyword", map[string]any{"path": path, "key": key}))
 		}
 	}
 	if pattern, ok := record["pattern"]; ok && pattern != nil {
 		if text, ok := pattern.(string); ok {
 			if _, err := regexp.Compile(text); err != nil {
-				*problems = append(*problems, fmt.Sprintf(`%s: "pattern" is not a valid regular expression`, path))
+				*problems = append(*problems, i18n.T("outputSchema.invalidPattern", map[string]any{"path": path}))
 			}
 		}
 	}
@@ -112,22 +114,20 @@ func assertSupported(schema any, path string, problems *[]string) {
 // LoadOutputSchema 读取并解析 schema 文件，拒绝这个校验器无法强制的 schema。
 func LoadOutputSchema(filePath string) (any, error) {
 	if _, err := os.Stat(filePath); err != nil && os.IsNotExist(err) {
-		return nil, &OutputSchemaError{Message: fmt.Sprintf("Output schema file not found: %s", filePath)}
+		return nil, &OutputSchemaError{Message: i18n.T("outputSchema.fileNotFound", map[string]any{"path": filePath})}
 	}
 	raw, err := os.ReadFile(filePath)
 	if err != nil {
-		return nil, &OutputSchemaError{Message: fmt.Sprintf("Output schema at %s is not valid JSON: %v", filePath, err)}
+		return nil, &OutputSchemaError{Message: i18n.T("outputSchema.invalidJSON", map[string]any{"path": filePath, "message": err.Error()})}
 	}
 	var parsed any
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return nil, &OutputSchemaError{Message: fmt.Sprintf("Output schema at %s is not valid JSON: %v", filePath, err)}
+		return nil, &OutputSchemaError{Message: i18n.T("outputSchema.invalidJSON", map[string]any{"path": filePath, "message": err.Error()})}
 	}
 	problems := []string{}
 	assertSupported(parsed, "$", &problems)
 	if len(problems) > 0 {
-		return nil, &OutputSchemaError{Message: fmt.Sprintf(
-			"Output schema at %s uses keywords this validator cannot enforce:\n- %s",
-			filePath, strings.Join(problems, "\n- "))}
+		return nil, &OutputSchemaError{Message: i18n.T("outputSchema.unsupportedKeywords", map[string]any{"path": filePath, "keywords": strings.Join(problems, "\n- ")})}
 	}
 	return parsed, nil
 }
@@ -203,8 +203,7 @@ func checkSchemaType(value any, record map[string]any, path string, errorsList *
 			return true
 		}
 	}
-	*errorsList = append(*errorsList, fmt.Sprintf("%s: expected %s, got %s",
-		path, strings.Join(types, " or "), schemaTypeName(value)))
+	*errorsList = append(*errorsList, i18n.T("outputSchema.typeMismatch", map[string]any{"path": path, "expected": strings.Join(types, " or "), "actual": schemaTypeName(value)}))
 	return false
 }
 
@@ -218,11 +217,11 @@ func checkEnumAndConst(value any, record map[string]any, path string, errorsList
 			}
 		}
 		if !matched {
-			*errorsList = append(*errorsList, fmt.Sprintf("%s: value is not one of the allowed values", path))
+			*errorsList = append(*errorsList, i18n.T("outputSchema.notAllowed", map[string]any{"path": path}))
 		}
 	}
 	if constant, exists := record["const"]; exists && !schemaDeepEqual(value, constant) {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: value is not the required constant", path))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.notConst", map[string]any{"path": path}))
 	}
 }
 
@@ -234,7 +233,7 @@ func checkSchemaObject(obj map[string]any, record map[string]any, path string, e
 				continue
 			}
 			if _, exists := obj[key]; !exists {
-				*errorsList = append(*errorsList, fmt.Sprintf(`%s: missing required property "%s"`, path, key))
+				*errorsList = append(*errorsList, i18n.T("outputSchema.missingRequired", map[string]any{"path": path, "key": key}))
 			}
 		}
 	}
@@ -250,7 +249,7 @@ func checkSchemaObject(obj map[string]any, record map[string]any, path string, e
 	if additional, ok := record["additionalProperties"].(bool); ok && !additional {
 		for key := range obj {
 			if _, exists := properties[key]; !exists {
-				*errorsList = append(*errorsList, fmt.Sprintf(`%s: unexpected property "%s"`, path, key))
+				*errorsList = append(*errorsList, i18n.T("outputSchema.unexpectedProperty", map[string]any{"path": path, "key": key}))
 			}
 		}
 	}
@@ -263,10 +262,10 @@ func checkSchemaArray(value []any, record map[string]any, path string, errorsLis
 		}
 	}
 	if minItems, ok := record["minItems"].(float64); ok && float64(len(value)) < minItems {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected at least %v items", path, formatSchemaNumber(minItems)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.minItems", map[string]any{"path": path, "count": formatSchemaNumber(minItems)}))
 	}
 	if maxItems, ok := record["maxItems"].(float64); ok && float64(len(value)) > maxItems {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected at most %v items", path, formatSchemaNumber(maxItems)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.maxItems", map[string]any{"path": path, "count": formatSchemaNumber(maxItems)}))
 	}
 }
 
@@ -274,24 +273,24 @@ func checkSchemaString(value string, record map[string]any, path string, errorsL
 	// 按码点而不是 UTF-16 单元计数，长度限制对非 ASCII 文本才有意义。
 	length := float64(utf8.RuneCountInString(value))
 	if minLength, ok := record["minLength"].(float64); ok && length < minLength {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected at least %v characters", path, formatSchemaNumber(minLength)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.minLength", map[string]any{"path": path, "count": formatSchemaNumber(minLength)}))
 	}
 	if maxLength, ok := record["maxLength"].(float64); ok && length > maxLength {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected at most %v characters", path, formatSchemaNumber(maxLength)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.maxLength", map[string]any{"path": path, "count": formatSchemaNumber(maxLength)}))
 	}
 	if pattern, ok := record["pattern"].(string); ok {
 		if compiled, err := regexp.Compile(pattern); err == nil && !compiled.MatchString(value) {
-			*errorsList = append(*errorsList, fmt.Sprintf("%s: does not match the required pattern", path))
+			*errorsList = append(*errorsList, i18n.T("outputSchema.patternMismatch", map[string]any{"path": path}))
 		}
 	}
 }
 
 func checkSchemaNumber(value float64, record map[string]any, path string, errorsList *[]string) {
 	if minimum, ok := record["minimum"].(float64); ok && value < minimum {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected a value >= %v", path, formatSchemaNumber(minimum)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.minimum", map[string]any{"path": path, "value": formatSchemaNumber(minimum)}))
 	}
 	if maximum, ok := record["maximum"].(float64); ok && value > maximum {
-		*errorsList = append(*errorsList, fmt.Sprintf("%s: expected a value <= %v", path, formatSchemaNumber(maximum)))
+		*errorsList = append(*errorsList, i18n.T("outputSchema.maximum", map[string]any{"path": path, "value": formatSchemaNumber(maximum)}))
 	}
 }
 
@@ -331,7 +330,7 @@ func validateSchemaValue(value any, schema any, path string, errorsList *[]strin
 func ValidateAgainstSchema(response string, schema any) []string {
 	var parsed any
 	if err := json.Unmarshal([]byte(strings.TrimSpace(response)), &parsed); err != nil {
-		return []string{fmt.Sprintf("the response is not valid JSON: %v", err)}
+		return []string{i18n.T("outputSchema.invalidResponseJSON", map[string]any{"message": err.Error()})}
 	}
 	errorsList := []string{}
 	validateSchemaValue(parsed, schema, "$", &errorsList)
@@ -357,9 +356,7 @@ func EnforceOutputSchema(
 	if len(secondErrors) == 0 {
 		return repaired, nil
 	}
-	return "", &OutputSchemaError{Message: fmt.Sprintf(
-		"The final response does not match --output-schema after one repair attempt:\n- %s",
-		strings.Join(secondErrors, "\n- "))}
+	return "", &OutputSchemaError{Message: i18n.T("outputSchema.finalMismatch", map[string]any{"errors": strings.Join(secondErrors, "\n- ")})}
 }
 
 // DescribeSchemaForPrompt 返回告诉模型答案形状的提示词块。

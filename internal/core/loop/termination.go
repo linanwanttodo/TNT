@@ -4,7 +4,11 @@
 // 来源：core/loop/termination.ts
 package loop
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
+)
 
 // TerminationReason 是轮次终止原因。
 type TerminationReason string
@@ -80,27 +84,27 @@ func DescribeTermination(reason TerminationReason, detail *TerminationDetail) *s
 	case TerminationNoToolCalls, TerminationUserAbort, TerminationHookStop, TerminationToolStop:
 		return nil
 	case TerminationMaxSteps:
-		limit := "the configured maximum"
+		limit := i18n.T("loop.termination.maxStepsDefault", nil)
 		if detail != nil && detail.MaxSteps != nil {
 			limit = fmt.Sprintf("%d", *detail.MaxSteps)
 		}
-		text = "Stopped after reaching the step limit of " + limit + ". The work may be incomplete."
+		text = i18n.T("loop.termination.maxSteps", map[string]any{"limit": limit})
 	case TerminationCompactionCircuitOpen:
-		text = "Stopped because automatic context compaction kept failing. The work may be incomplete."
+		text = i18n.T("loop.termination.compactionCircuit", nil)
 	case TerminationStreamStall:
-		text = "Stopped because the model response kept ending before it finished. The work may be incomplete."
+		text = i18n.T("loop.termination.streamStall", nil)
 	case TerminationContextUnrecoverable:
-		text = "Stopped because the conversation no longer fits the context window and compaction could not shrink it. The work may be incomplete."
+		text = i18n.T("loop.termination.contextUnrecoverable", nil)
 	case TerminationLoopDetected:
-		text = "Stopped because the output repeated itself without making progress. The work may be incomplete."
+		text = i18n.T("loop.termination.loopDetected", nil)
 	case TerminationRequestTimeout:
-		text = "Stopped because the request reached its time limit. The work may be incomplete."
+		text = i18n.T("loop.termination.requestTimeout", nil)
 	case TerminationVerificationFailed:
-		text = "Stopped because the project's checks did not pass after the changes. The work is not verified."
+		text = i18n.T("loop.termination.verificationFailed", nil)
 	case TerminationEmptyResponse:
-		text = "Stopped because the model returned an empty reply. The work may be incomplete."
+		text = i18n.T("loop.termination.emptyResponse", nil)
 	case TerminationContentFiltered:
-		text = "Stopped because the model's reply was blocked by a content filter."
+		text = i18n.T("loop.termination.contentFiltered", nil)
 	default:
 		return nil
 	}

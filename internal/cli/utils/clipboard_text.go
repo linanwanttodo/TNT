@@ -126,7 +126,8 @@ func writeClipboardCommand(command ClipboardCommand, text string, timeoutMs int6
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, command.Command, command.Args...)
-	cmd.Stderr = io.Discard
+	// stderr left nil (/dev/null): io.Discard would make os/exec build a pipe
+	// that the daemonized xclip inherits, leaving Wait blocked forever.
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return false

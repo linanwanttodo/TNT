@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 )
 
@@ -72,7 +73,7 @@ func officialPluginSources(root string) []ExternalPluginSource {
 	if len(entries) > 0 {
 		sources = append(sources, ExternalPluginSource{
 			Name:          claudeOfficialMarketplace,
-			Description:   "Claude Code official marketplace (local cache)",
+			Description:   i18n.T("plugin.externalOfficial", nil),
 			Entries:       entries,
 			PublisherType: "official",
 		})
@@ -109,7 +110,7 @@ func officialPluginSources(root string) []ExternalPluginSource {
 			if len(extra) > 0 {
 				sources = append(sources, ExternalPluginSource{
 					Name:          "claude-" + name,
-					Description:   "Claude Code marketplace: " + name,
+					Description:   i18n.T("plugin.externalMarketplace", map[string]any{"name": name}),
 					Entries:       extra,
 					PublisherType: "community",
 				})
@@ -135,7 +136,7 @@ func directoryPluginSource(root string) *ExternalPluginSource {
 	}
 	return &ExternalPluginSource{
 		Name:          claudeDirectoryMarketplace,
-		Description:   "Claude Code community plugin directory (local cache)",
+		Description:   i18n.T("plugin.externalDirectory", nil),
 		Entries:       entries,
 		PublisherType: "community",
 	}

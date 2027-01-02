@@ -17,6 +17,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreutil "github.com/linanwanttodo/TNT/internal/core/util"
 	coreutils "github.com/linanwanttodo/TNT/internal/core/utils"
 )
@@ -73,7 +74,7 @@ func PollRemoteServerState(remoteURL, token string) *RemoteServerState {
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		coreutil.Logger.Error("Failed to poll server state:", fmt.Errorf("Failed to fetch state: %s", httpStatusText(response)))
+		coreutil.Logger.Error("Failed to poll server state:", fmt.Errorf("%s", i18n.T("uiHooks.fetchStateFailed", map[string]any{"message": httpStatusText(response)})))
 		return nil
 	}
 	var state RemoteServerState
@@ -190,13 +191,13 @@ func addSystemMessageSafe(message string) {
 func HandleRemoteExit(remoteURL string, exit func(), token string) {
 	if _, err := coreutil.AssertConfiguredHTTPURL(remoteURL + "/exit"); err != nil {
 		coreutil.Logger.Error("Failed to send exit request to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server for shutdown")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectShutdown", nil))
 		return
 	}
 	request, err := http.NewRequest(http.MethodPost, remoteURL+"/exit", nil)
 	if err != nil {
 		coreutil.Logger.Error("Failed to send exit request to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server for shutdown")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectShutdown", nil))
 		return
 	}
 	for key, value := range RemoteServeHeaders(token) {
@@ -205,12 +206,12 @@ func HandleRemoteExit(remoteURL string, exit func(), token string) {
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		coreutil.Logger.Error("Failed to send exit request to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server for shutdown")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectShutdown", nil))
 		return
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
-		addSystemMessageSafe("Remote environment is shutting down...")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteShuttingDown", nil))
 		time.AfterFunc(time.Second, func() {
 			if exit != nil {
 				exit()
@@ -221,7 +222,7 @@ func HandleRemoteExit(remoteURL string, exit func(), token string) {
 	var body bytes.Buffer
 	_, _ = body.ReadFrom(response.Body)
 	coreutil.Logger.Error("Remote shutdown failed:", body.String())
-	addSystemMessageSafe("Failed to shutdown remote environment")
+	addSystemMessageSafe(i18n.T("uiHooks.remoteShutdownFailed", nil))
 }
 
 // HandleRemoteMessageOptions 是远程消息发送参数。
@@ -235,14 +236,14 @@ type HandleRemoteMessageOptions struct {
 func HandleRemoteMessage(options HandleRemoteMessageOptions) {
 	if _, err := coreutil.AssertConfiguredHTTPURL(options.RemoteURL + "/message"); err != nil {
 		coreutil.Logger.Error("Failed to send message to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return
 	}
 	payload, _ := json.Marshal(map[string]any{"message": options.MessageContent})
 	request, err := http.NewRequest(http.MethodPost, options.RemoteURL+"/message", bytes.NewReader(payload))
 	if err != nil {
 		coreutil.Logger.Error("Failed to send message to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return
 	}
 	request.Header.Set("Content-Type", "application/json")
@@ -252,7 +253,7 @@ func HandleRemoteMessage(options HandleRemoteMessageOptions) {
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		coreutil.Logger.Error("Failed to send message to remote server:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return
 	}
 	defer response.Body.Close()
@@ -261,9 +262,9 @@ func HandleRemoteMessage(options HandleRemoteMessageOptions) {
 		_ = json.NewDecoder(response.Body).Decode(&errorBody)
 		errorMessage, _ := errorBody["error"].(string)
 		if errorMessage == "" {
-			errorMessage = "Failed to send message"
+			errorMessage = i18n.T("uiHooks.remoteSendFailed", nil)
 		}
-		addSystemMessageSafe("Error: " + errorMessage)
+		addSystemMessageSafe(i18n.T("chatCli.errorPrefix", map[string]any{"message": errorMessage}))
 	}
 }
 
@@ -309,14 +310,14 @@ type HandleRemotePermissionOptions struct {
 func HandleRemotePermissionResponse(options HandleRemotePermissionOptions) bool {
 	if _, err := coreutil.AssertConfiguredHTTPURL(options.RemoteURL + "/permission"); err != nil {
 		coreutil.Logger.Error("Failed to answer remote permission request:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return false
 	}
 	payload, _ := json.Marshal(map[string]any{"requestId": options.RequestID, "approved": options.Approved})
 	request, err := http.NewRequest(http.MethodPost, options.RemoteURL+"/permission", bytes.NewReader(payload))
 	if err != nil {
 		coreutil.Logger.Error("Failed to answer remote permission request:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return false
 	}
 	request.Header.Set("Content-Type", "application/json")
@@ -326,7 +327,7 @@ func HandleRemotePermissionResponse(options HandleRemotePermissionOptions) bool 
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		coreutil.Logger.Error("Failed to answer remote permission request:", err)
-		addSystemMessageSafe("Error: Failed to connect to remote server")
+		addSystemMessageSafe(i18n.T("uiHooks.remoteConnectFailed", nil))
 		return false
 	}
 	defer response.Body.Close()
@@ -335,9 +336,9 @@ func HandleRemotePermissionResponse(options HandleRemotePermissionOptions) bool 
 		_ = json.NewDecoder(response.Body).Decode(&errorBody)
 		errorMessage, _ := errorBody["error"].(string)
 		if errorMessage == "" {
-			errorMessage = "Failed to answer permission request"
+			errorMessage = i18n.T("uiHooks.remoteAnswerFailed", nil)
 		}
-		addSystemMessageSafe("Error: " + errorMessage)
+		addSystemMessageSafe(i18n.T("chatCli.errorPrefix", map[string]any{"message": errorMessage}))
 		return false
 	}
 	return true
@@ -375,14 +376,14 @@ func HandleRemoteDiff(remoteURL, token string) {
 	diffContent, err := fetchRemoteDiffForRemote(remoteURL, token)
 	if err != nil {
 		coreutil.Logger.Error("Failed to fetch diff from remote server:", err)
-		addSystemMessageSafe("Failed to fetch diff: " + coreutils.FormatError(err))
+		addSystemMessageSafe(i18n.T("uiHooks.fetchDiffFailed", map[string]any{"message": coreutils.FormatError(err)}))
 		return
 	}
 	if strings.TrimSpace(diffContent) == "" {
-		addSystemMessageSafe("No changes to display")
+		addSystemMessageSafe(i18n.T("diff.empty", nil))
 		return
 	}
-	addSystemMessageSafe("Diff:\n" + diffContent)
+	addSystemMessageSafe(i18n.T("uiHooks.remoteDiffPrefix", map[string]any{"diff": diffContent}))
 }
 
 // HandleRemoteApply 处理远程模式的 /apply 命令。
@@ -390,11 +391,11 @@ func HandleRemoteApply(remoteURL, token string) {
 	diffContent, err := fetchRemoteDiffForRemote(remoteURL, token)
 	if err != nil {
 		coreutil.Logger.Error("Failed to fetch diff from remote server:", err)
-		addSystemMessageSafe("Failed to fetch diff: " + coreutils.FormatError(err))
+		addSystemMessageSafe(i18n.T("uiHooks.fetchDiffFailed", map[string]any{"message": coreutils.FormatError(err)}))
 		return
 	}
 	if strings.TrimSpace(diffContent) == "" {
-		addSystemMessageSafe("No changes to apply")
+		addSystemMessageSafe(i18n.T("uiHooks.applyNoChanges", nil))
 		return
 	}
 	command := exec.Command("git", "apply")
@@ -406,8 +407,8 @@ func HandleRemoteApply(remoteURL, token string) {
 		if trimmed := strings.TrimSpace(stderr.String()); trimmed != "" {
 			message = trimmed
 		}
-		addSystemMessageSafe("Failed to apply diff: " + message)
+		addSystemMessageSafe(i18n.T("uiHooks.applyDiffFailed", map[string]any{"message": message}))
 		return
 	}
-	addSystemMessageSafe("Successfully applied diff to local working tree")
+	addSystemMessageSafe(i18n.T("uiHooks.applySucceeded", map[string]any{"check": ""}))
 }

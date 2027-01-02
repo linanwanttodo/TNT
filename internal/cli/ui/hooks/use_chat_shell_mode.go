@@ -17,6 +17,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core"
 	"github.com/linanwanttodo/TNT/internal/core/engine"
 	"github.com/linanwanttodo/TNT/internal/core/hooks"
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/permissions"
 	"github.com/linanwanttodo/TNT/internal/core/stream"
 	"github.com/linanwanttodo/TNT/internal/core/tools"
@@ -61,7 +62,7 @@ func runTerminalCommandTool(ctx context.Context, args map[string]any, toolCallID
 		}
 	}
 	if runtimeTool == nil {
-		return "", fmt.Errorf("terminal command tool unavailable")
+		return "", fmt.Errorf("%s", i18n.T("uiHooks.terminalToolUnavailable", nil))
 	}
 	encoded, _ := json.Marshal(args)
 	call := tools.PreprocessedToolCall{
@@ -143,7 +144,7 @@ func HandleBashModeProcessing(message string, callbacks *ShellModeCallbacks) *st
 	if preHook.Blocked {
 		blockMessage := preHook.BlockReason
 		if blockMessage == "" {
-			blockMessage = "Hook blocked Bash"
+			blockMessage = i18n.T("uiHooks.hookBlockedBash", nil)
 		}
 		chatHistory.AddToolResult(toolCallID, blockMessage, "canceled")
 		return nil
@@ -164,7 +165,7 @@ func HandleBashModeProcessing(message string, callbacks *ShellModeCallbacks) *st
 			if recovered := recover(); recovered != nil {
 				panicked = true
 				errText := coreutils.FormatError(recovered)
-				errorMessage := util.RedactToolResultForModel("Bash command failed: "+errText, "Bash")
+				errorMessage := util.RedactToolResultForModel(i18n.T("uiHooks.bashCommandFailed", map[string]any{"message": errText}), "Bash")
 				chatHistory.AddToolResult(toolCallID, errorMessage, "errored")
 			}
 		}()
@@ -177,7 +178,7 @@ func HandleBashModeProcessing(message string, callbacks *ShellModeCallbacks) *st
 		if preHook.PermissionDecision == "ask" {
 			reason := preHook.PermissionDecisionReason
 			if reason == "" {
-				reason = "A PreToolUse hook asked you to confirm this call."
+				reason = i18n.T("uiHooks.preToolUseConfirm", nil)
 			}
 			hookAskReason = &reason
 		}
@@ -202,7 +203,7 @@ func HandleBashModeProcessing(message string, callbacks *ShellModeCallbacks) *st
 		if permissionResult.Message != nil {
 			deniedMessage = *permissionResult.Message
 		} else if permissionResult.DenialReason == "policy" {
-			deniedMessage = "Command blocked by security policy"
+			deniedMessage = i18n.T("uiHooks.commandBlockedByPolicy", nil)
 		}
 		chatHistory.AddToolResult(toolCallID, deniedMessage, "canceled")
 		return nil
@@ -224,7 +225,7 @@ func HandleBashModeProcessing(message string, callbacks *ShellModeCallbacks) *st
 	go func() {
 		content, err := runTerminalCommandForShell(context.Background(), finalArgs, toolCallID)
 		if err != nil {
-			errorMessage := util.RedactToolResultForModel("Bash command failed: "+coreutils.GetErrorString(err), "Bash")
+			errorMessage := util.RedactToolResultForModel(i18n.T("uiHooks.bashCommandFailed", map[string]any{"message": coreutils.GetErrorString(err)}), "Bash")
 			services.Services.ChatHistory.AddToolResult(toolCallID, errorMessage, "errored")
 			return
 		}

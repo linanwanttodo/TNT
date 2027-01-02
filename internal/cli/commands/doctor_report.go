@@ -13,6 +13,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 
 	_ "modernc.org/sqlite"
@@ -422,9 +423,7 @@ func buildDoctorRecommendations(report DoctorReport) []string {
 	}
 
 	if !report.Retention.Enabled {
-		out = append(out,
-			fmt.Sprintf("Automatic retention is off (%s); sessions ", report.Retention.Source)+
-				"and trash will grow until `tnt doctor --clean` is run by hand.")
+		out = append(out, i18n.T("doctorCli.recRetentionOff", map[string]any{"source": report.Retention.Source}))
 	}
 	expiredSessions := len(report.Retention.WouldRemoveSessions)
 	if expiredSessions > 0 {
@@ -432,52 +431,30 @@ func buildDoctorRecommendations(report DoctorReport) []string {
 		for _, session := range report.Retention.WouldRemoveSessions {
 			bytes += session.SizeBytes
 		}
-		out = append(out,
-			fmt.Sprintf("%d session(s) (%s) are past the ", expiredSessions, FormatBytes(bytes))+
-				"retention limits; `tnt doctor --clean` moves them to the trash.")
+		out = append(out, i18n.T("doctorCli.recExpiredSessions", map[string]any{"count": expiredSessions, "size": FormatBytes(bytes)}))
 	}
 	if report.Sessions.TotalBytes > policy.SessionMaxTotalBytes {
-		out = append(out,
-			fmt.Sprintf("Sessions total %s, over the ", FormatBytes(report.Sessions.TotalBytes))+
-				fmt.Sprintf("%s cap; active sessions ", FormatBytes(policy.SessionMaxTotalBytes))+
-				"are kept regardless, so this converges as they go idle.")
+		out = append(out, i18n.T("doctorCli.recOverCap", map[string]any{"total": FormatBytes(report.Sessions.TotalBytes), "cap": FormatBytes(policy.SessionMaxTotalBytes)}))
 	}
 	for _, oversize := range report.Sessions.Oversize {
-		out = append(out,
-			fmt.Sprintf("Session %s is %s, over ", oversize.ID, FormatBytes(oversize.SizeBytes))+
-				fmt.Sprintf("the %s single-session ", FormatBytes(policy.SessionOversizeBytes))+
-				"threshold. Compaction shrinks the visible history but does not "+
-				"yet rewrite the transcript, so the file will not shrink until "+
-				"transcript rewrite lands; deleting the session is the only "+
-				"reclaim today.")
+		out = append(out, i18n.T("doctorCli.recOversize", map[string]any{"id": oversize.ID, "size": FormatBytes(oversize.SizeBytes), "limit": FormatBytes(policy.SessionOversizeBytes)}))
 	}
 	if len(report.Retention.WouldRemoveTrash) > 0 {
 		var bytes int64
 		for _, entry := range report.Retention.WouldRemoveTrash {
 			bytes += entry.SizeBytes
 		}
-		out = append(out,
-			fmt.Sprintf("%d trash entr(ies) ", len(report.Retention.WouldRemoveTrash))+
-				fmt.Sprintf("(%s) are past the trash limits and would be ", FormatBytes(bytes))+
-				"deleted by `tnt doctor --clean`.")
+		out = append(out, i18n.T("doctorCli.recTrash", map[string]any{"count": len(report.Retention.WouldRemoveTrash), "size": FormatBytes(bytes)}))
 	}
 	devData := findDir("dev_data")
 	if devData != nil && devData.Present && devData.SizeBytes > 100*1024*1024 {
-		out = append(out,
-			fmt.Sprintf("dev_data is %s; event logs there ", FormatBytes(devData.SizeBytes))+
-				"are not covered by retention.")
+		out = append(out, i18n.T("doctorCli.recDevData", map[string]any{"size": FormatBytes(devData.SizeBytes)}))
 	}
 	if orphans := report.Index.OrphanEstimate; orphans != nil && orphans.DanglingChunkTags+orphans.DuplicateChunks > 0 {
-		out = append(out,
-			fmt.Sprintf("Index looks like it holds ~%d orphaned row(s) (%d dangling chunk tags, ",
-				orphans.DanglingChunkTags+orphans.DuplicateChunks, orphans.DanglingChunkTags)+
-				fmt.Sprintf("%d duplicate chunks); a force reindex ", orphans.DuplicateChunks)+
-				"rebuilds it clean.")
+		out = append(out, i18n.T("doctorCli.recOrphans", map[string]any{"total": orphans.DanglingChunkTags + orphans.DuplicateChunks, "dangling": orphans.DanglingChunkTags, "duplicate": orphans.DuplicateChunks}))
 	}
 	if report.Index.ReclaimableBytes != nil && *report.Index.ReclaimableBytes > 16*1024*1024 {
-		out = append(out,
-			fmt.Sprintf("Index database has %s ", FormatBytes(*report.Index.ReclaimableBytes))+
-				"of free pages a VACUUM or force reindex would reclaim.")
+		out = append(out, i18n.T("doctorCli.recReclaimable", map[string]any{"size": FormatBytes(*report.Index.ReclaimableBytes)}))
 	}
 	if attachments := findHook("attachments"); attachments != nil && attachments.ExpiredCount != nil && *attachments.ExpiredCount > 0 {
 		expiredBytes := int64(0)
@@ -488,13 +465,10 @@ func buildDoctorRecommendations(report DoctorReport) []string {
 		if attachments.Note != "" {
 			suffix = "; " + attachments.Note + "."
 		}
-		out = append(out,
-			fmt.Sprintf("%d attachment file(s) ", *attachments.ExpiredCount)+
-				fmt.Sprintf("(%s) are past the ", FormatBytes(expiredBytes))+
-				"attachment age limit"+suffix)
+		out = append(out, i18n.T("doctorCli.recAttachments", map[string]any{"count": *attachments.ExpiredCount, "size": FormatBytes(expiredBytes), "suffix": suffix}))
 	}
 	if len(out) == 0 {
-		out = append(out, "Nothing to clean up; the state directory is within limits.")
+		out = append(out, i18n.T("doctorCli.recNothing", nil))
 	}
 	return out
 }
