@@ -171,16 +171,24 @@ func RenderBrandBanner(props BrandBannerProps) string {
 	// 全称艺术字最后一行留空处用普通白字再写一遍名字，对齐艺术字左边缘。
 	if brandTaglineFits(columns) && len(logoLines) > 0 {
 		last := len(logoLines) - 1
-		start := brandLogoLeftMargin + brandRuneWidth(logo) + brandTaglineGap
-		width := ansi.StringWidth(logoLines[last])
-		plain := compStyle(brandTaglineText, th.Text.Primary, "", false, false, false, false, false)
-		line := ansi.Truncate(logoLines[last], start, "")
+		logoWidth := brandRuneWidth(brandLogoFor(columns))
+		start := brandLogoLeftMargin + logoWidth + brandTaglineGap
+		totalWidth := ansi.StringWidth(logoLines[last])
+		plainRow := logo[last]
+		if logoWidth < len([]rune(plainRow)) {
+			plainRow = string([]rune(plainRow)[:logoWidth])
+		}
+		row := renderBrandWordmark([]string{plainRow}, props.Frame, color, th)
+		line := ""
+		if len(row) == 1 {
+			line = row[0]
+		}
 		if gap := start - ansi.StringWidth(line); gap > 0 {
 			line += strings.Repeat(" ", gap)
 		}
-		line += plain
-		if padded := width - ansi.StringWidth(line); padded > 0 {
-			line += strings.Repeat(" ", padded)
+		line += compStyle(brandTaglineText, th.Text.Primary, "", false, false, false, false, false)
+		if padding := totalWidth - ansi.StringWidth(line); padding > 0 {
+			line += strings.Repeat(" ", padding)
 		}
 		logoLines[last] = line
 	}
