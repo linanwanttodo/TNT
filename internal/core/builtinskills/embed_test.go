@@ -3,6 +3,7 @@ package builtinskills
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -44,4 +45,20 @@ func mustRead(t *testing.T, name string) []byte {
 		t.Fatal(err)
 	}
 	return data
+}
+
+func TestProjectSkillMatchesBuiltin(t *testing.T) {
+	_, file, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("cannot locate test file")
+	}
+	root := filepath.Join(filepath.Dir(file), "..", "..", "..")
+	projectCopy := filepath.Join(root, ".tnt", "skills", "use-tnt", "SKILL.md")
+	got, err := os.ReadFile(projectCopy)
+	if err != nil {
+		t.Fatalf("project skill copy missing: %v", err)
+	}
+	if string(got) != string(mustRead(t, "use-tnt/SKILL.md")) {
+		t.Fatal("project .tnt skill copy is stale; sync it with internal/core/builtinskills/use-tnt/SKILL.md")
+	}
 }

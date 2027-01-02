@@ -261,6 +261,9 @@ func LoadMarkdownSkills(cwdOverride ...string) LoadSkillsResult {
 
 	offer := func(skill Skill) bool {
 		if winner, exists := claimed[skillKey(skill.Name)]; exists {
+			if winner.Description == skill.Description && winner.Content == skill.Content {
+				return false
+			}
 			diagnostics = append(diagnostics, SkillDiagnostic{
 				Kind:       "duplicate",
 				Name:       skill.Name,
