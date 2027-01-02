@@ -108,6 +108,10 @@ func declaredYamlModels(file string) []string {
 
 // WriteSelectedModelName 写入所选模型名；默认配置只写 settings.json，
 // 显式配置文件写回该 YAML 文件。
+// BuiltinModelNamesProvider 由宿主注入内置模型名（如 OpenCode 免费模型），
+// 让 /model 选择内置模型后也能写进设置并跨重启记住。
+var BuiltinModelNamesProvider func() []string
+
 func WriteSelectedModelName(modelName string, fileArg ...string) error {
 	file := DefaultConfigPath()
 	if len(fileArg) > 0 && fileArg[0] != "" {
@@ -130,6 +134,11 @@ func WriteSelectedModelName(modelName string, fileArg ...string) error {
 	}
 	for _, name := range declaredYamlModels(file) {
 		declared[name] = struct{}{}
+	}
+	if BuiltinModelNamesProvider != nil {
+		for _, name := range BuiltinModelNamesProvider() {
+			declared[name] = struct{}{}
+		}
 	}
 	if len(declared) > 0 {
 		if _, ok := declared[modelName]; !ok {

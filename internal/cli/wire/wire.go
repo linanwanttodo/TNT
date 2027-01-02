@@ -59,6 +59,7 @@ func init() {
 		_, err := ui.StartRemoteTUIChat(url, prompt, token)
 		return err
 	}
+	coreconfig.BuiltinModelNamesProvider = coreservices.BuiltinOpencodeFreeModelNames
 	ui.ChatBridgeFactory = newChatBridge
 	ui.RegisterChatModals()
 	commands.SelectSessionFn = ui.RunSessionSelector
