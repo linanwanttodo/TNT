@@ -7,6 +7,14 @@ import (
 	"testing"
 )
 
+func resolvedPath(t *testing.T, path string) string {
+	t.Helper()
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
+}
+
 func writeFile(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -115,15 +123,15 @@ func TestSearchPrefersProjectPageAndFormatsPath(t *testing.T) {
 		t.Fatal("expected a match")
 	}
 	first := result.Matches[0]
-	wantPath := filepath.Join(projectRoot, "git", "undo.md")
-	if first.Path != wantPath {
+	wantPath := resolvedPath(t, filepath.Join(projectRoot, "git", "undo.md"))
+	if resolvedPath(t, first.Path) != wantPath {
 		t.Fatalf("first path = %q, want project override %q", first.Path, wantPath)
 	}
 	if first.Title != "Project undo commit" {
 		t.Fatalf("title = %q", first.Title)
 	}
 	formatted := FormatSearch(result)
-	if !strings.Contains(formatted, wantPath) || !strings.Contains(formatted, "Read the chosen page with Read") {
+	if !strings.Contains(formatted, first.Path) || !strings.Contains(formatted, "Read the chosen page with Read") {
 		t.Fatalf("formatted = %q", formatted)
 	}
 	if strings.Contains(formatted, "Recover a lost commit") {
@@ -141,7 +149,7 @@ func TestSearchMatchesErrorAndChineseSymptoms(t *testing.T) {
 	if len(chinese.Matches) == 0 {
 		t.Fatalf("Chinese symptom should match the global page: %+v", chinese.Matches)
 	}
-	if chinese.Matches[0].Path != filepath.Join(globalRoot, "git", "reflog-chinese.md") {
+	if resolvedPath(t, chinese.Matches[0].Path) != resolvedPath(t, filepath.Join(globalRoot, "git", "reflog-chinese.md")) {
 		t.Fatalf("Chinese match path = %q", chinese.Matches[0].Path)
 	}
 }
@@ -175,7 +183,7 @@ func TestSearchUsesJSONIndexWhenPresent(t *testing.T) {
 	if len(result.Matches) == 0 {
 		t.Fatal("expected JSON index match")
 	}
-	if result.Matches[0].Path != filepath.Join(projectRoot, "deploy", "tls.md") {
+	if resolvedPath(t, result.Matches[0].Path) != resolvedPath(t, filepath.Join(projectRoot, "deploy", "tls.md")) {
 		t.Fatalf("path = %q", result.Matches[0].Path)
 	}
 	formatted := FormatSearch(result)
