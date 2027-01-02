@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/linanwanttodo/TNT/internal/core/indexing"
 	"github.com/linanwanttodo/TNT/internal/core/plugins"
 )
 
@@ -63,6 +64,7 @@ func setupPluginsTest(t *testing.T) (cacheDir, marketDir, officialDir string) {
 	t.Setenv("TNT_CLAUDE_PLUGINS_DIR", filepath.Join(cacheDir, "no-claude-plugins"))
 	plugins.InvalidatePluginCache()
 	t.Cleanup(plugins.InvalidatePluginCache)
+	t.Cleanup(func() { _ = indexing.SqliteDb.Close() })
 	return cacheDir, marketDir, officialDir
 }
 

@@ -82,6 +82,9 @@ func httpJSON(t *testing.T, method, url string, body any) map[string]any {
 }
 
 func TestE2ERemoteRelayClosedLoop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("pty is not supported on Windows")
+	}
 	root, _ := filepath.Abs(filepath.Join("..", "..", ".."))
 	serverBin := filepath.Join(t.TempDir(), "tnt-server")
 	if runtime.GOOS == "windows" {

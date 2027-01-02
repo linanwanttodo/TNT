@@ -540,8 +540,8 @@ func TestSyncCoalescing(t *testing.T) {
 		if got := readMeta()["entryCount"]; got != float64(1) {
 			t.Fatalf("entryCount inside throttle window = %v, want 1", got)
 		}
-		// 定时器到点后的落盘受调度影响，轮询等到窗口末尾的那次写入，最多等 5 秒。
-		deadline := time.Now().Add(5 * time.Second)
+		// 定时器到点后的落盘受调度影响，轮询等到窗口末尾的那次写入，最多等 15 秒。
+		deadline := time.Now().Add(15 * time.Second)
 		for readMeta()["entryCount"] != float64(2) {
 			if time.Now().After(deadline) {
 				t.Fatalf("entryCount after throttle window = %v, want 2", readMeta()["entryCount"])

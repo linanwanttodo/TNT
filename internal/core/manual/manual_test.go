@@ -107,7 +107,7 @@ func TestLookupRootAndDomainIndex(t *testing.T) {
 		t.Fatalf("root index lookup = %q", root)
 	}
 	domain := Lookup("", "docker", DefaultLimit)
-	if !strings.Contains(domain, "Docker Manual Index") || !strings.Contains(domain, "docker/INDEX.md") {
+	if !strings.Contains(domain, "Docker Manual Index") || !strings.Contains(domain, filepath.Join("docker", "INDEX.md")) {
 		t.Fatalf("domain lookup = %q", domain)
 	}
 	missing := Lookup("", "nope", DefaultLimit)
@@ -187,7 +187,7 @@ func TestSearchUsesJSONIndexWhenPresent(t *testing.T) {
 		t.Fatalf("path = %q", result.Matches[0].Path)
 	}
 	formatted := FormatSearch(result)
-	if !strings.Contains(formatted, "Check the trust store") || !strings.Contains(formatted, "deploy/tls.md") {
+	if !strings.Contains(formatted, "Check the trust store") || !strings.Contains(formatted, filepath.Join("deploy", "tls.md")) {
 		t.Fatalf("formatted = %q", formatted)
 	}
 }
