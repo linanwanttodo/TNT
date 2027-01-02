@@ -160,7 +160,9 @@ func runStreamChatResponse(
 		}
 		advertise = runOverrides.Advertise
 	}
-	rawTools := selection.GetRequestTools(isHeadless, permissionTable, canDelegate, advertise)
+	fullMode := selection.SessionFullModeEnabled()
+	largeTask := !fullMode && selection.IsLargeTaskHistory(chatHistory)
+	rawTools := selection.GetRequestToolsForMode(isHeadless, permissionTable, canDelegate, advertise, largeTask, fullMode)
 	var toolOverrides map[string]schemas.ToolOverrideConfig
 	if model.ChatOptions != nil {
 		toolOverrides = model.ChatOptions.ToolOverrides

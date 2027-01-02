@@ -59,6 +59,7 @@ type rootInvocation struct {
 	trustProject     bool
 	verbose          bool
 	betaStatusTool   bool
+	fullMode         bool
 	hasPipedInput    bool
 }
 
@@ -127,6 +128,7 @@ func parseRootArgs(args []string) (*rootInvocation, error) {
 		"--trust-project":                &out.trustProject,
 		"--verbose":                      &out.verbose,
 		"--beta-status-tool":             &out.betaStatusTool,
+		"--full":                         &out.fullMode,
 	}
 
 	for i := 0; i < len(args); i++ {
@@ -381,6 +383,7 @@ func runRoot(args []string, stdout, stderr io.Writer) int {
 		HasPipedInput:              inv.hasPipedInput,
 		EventsJSONL:                inv.eventsJSONL,
 		FailOnUnverified:           inv.failOnUnverified,
+		FullMode:                   inv.fullMode,
 	}
 	var promptPtr *string
 	if inv.hasPrompt {

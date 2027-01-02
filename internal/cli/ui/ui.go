@@ -61,6 +61,7 @@ type StartTUIChatOptions struct {
 	MaxSteps       int
 	Resume         bool
 	SkipOnboarding bool
+	FullMode       bool
 }
 
 // TUIRootProps 是传给根组件的属性（对应 TS 传给 AppRoot 的 props）。
@@ -71,6 +72,7 @@ type TUIRootProps struct {
 	SessionID         string
 	Fork              string
 	MaxSteps          int
+	FullMode          bool
 	AdditionalRules   []string
 	AdditionalPrompts []string
 	KeyMatchers       key.KeyMatchers
@@ -308,6 +310,7 @@ func StartTUIChat(options StartTUIChatOptions) (*TUIView, error) {
 		SessionID:         options.SessionID,
 		Fork:              options.Fork,
 		MaxSteps:          options.MaxSteps,
+		FullMode:          options.FullMode,
 		AdditionalRules:   options.Rule,
 		AdditionalPrompts: options.Prompt,
 		KeyMatchers:       keyMatchers,

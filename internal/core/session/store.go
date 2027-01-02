@@ -176,6 +176,7 @@ type sessionScalars struct {
 	goal                       string
 	outputStyle                string
 	promptProfile              string
+	fullMode                   bool
 	activeTeam                 string
 	teamRuns                   []core.TeamRunRecord
 	pendingSubagentMessages    []string
@@ -469,6 +470,7 @@ func scalarOf(session core.Session) sessionScalars {
 		goal:           session.Goal,
 		outputStyle:    session.OutputStyle,
 		promptProfile:  session.PromptProfile,
+		fullMode:       session.FullMode,
 		activeTeam:     session.ActiveTeam,
 	}
 	if len(session.TeamModelOverrides) > 0 {
@@ -501,6 +503,7 @@ func scalarsToMap(s sessionScalars) map[string]any {
 		"goal":                    s.goal,
 		"outputStyle":             s.outputStyle,
 		"promptProfile":           s.promptProfile,
+		"fullMode":                s.fullMode,
 		"activeTeam":              s.activeTeam,
 		"teamModelOverrides":      s.teamModelOverrides,
 		"teamRuns":                s.teamRuns,
@@ -544,6 +547,9 @@ func applyInfo(scalars *sessionScalars, record map[string]any) {
 	}
 	if value, ok := record["promptProfile"].(string); ok {
 		scalars.promptProfile = value
+	}
+	if value, ok := record["fullMode"].(bool); ok {
+		scalars.fullMode = value
 	}
 	if value, ok := record["activeTeam"].(string); ok {
 		scalars.activeTeam = value
@@ -611,6 +617,7 @@ func scalarsInfoRecord(s sessionScalars, timestamp string) map[string]any {
 		"goal":           nil,
 		"outputStyle":    s.outputStyle,
 		"promptProfile":  s.promptProfile,
+		"fullMode":       s.fullMode,
 		"activeTeam":     s.activeTeam,
 	}
 	if s.goal != "" {
@@ -2319,6 +2326,7 @@ func (s *SessionStore) infoFields(sessionID string, scalars sessionScalars) map[
 		"goal":                    nil,
 		"outputStyle":             scalars.outputStyle,
 		"promptProfile":           scalars.promptProfile,
+		"fullMode":                scalars.fullMode,
 		"activeTeam":              scalars.activeTeam,
 		"pendingSubagentMessages": nil,
 		"goalState":               nil,
@@ -3171,6 +3179,7 @@ func (s *SessionStore) loadTranscript(sessionID, transcriptPath string) (LoadedS
 		Goal:                    projected.scalars.goal,
 		OutputStyle:             projected.scalars.outputStyle,
 		PromptProfile:           projected.scalars.promptProfile,
+		FullMode:                projected.scalars.fullMode,
 		ActiveTeam:              projected.scalars.activeTeam,
 		TeamModelOverrides:      projected.scalars.teamModelOverrides,
 		TeamRuns:                projected.scalars.teamRuns,

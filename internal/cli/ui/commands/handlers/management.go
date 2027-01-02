@@ -357,6 +357,7 @@ var KnownConfigKeys = map[string]ConfigKeySpec{
 		Hint:   "config.hint.reasoningEffort",
 	},
 	"userBrief":        {Type: "boolean", Hint: "config.hint.userBrief"},
+	"fullMode":         {Type: "boolean", Hint: "config.hint.fullMode"},
 	"team.autoConvoke": {Type: "boolean", Hint: "config.hint.teamAutoConvoke"},
 	"disableAllHooks":  {Type: "boolean", Hint: "config.hint.disableAllHooks"},
 	"enabledPlugins":   {Type: "string[]", Hint: "config.hint.enabledPlugins"},
@@ -366,7 +367,7 @@ var KnownConfigKeys = map[string]ConfigKeySpec{
 
 // knownConfigKeyOrder 保持 TS 对象的声明顺序，输出可读且稳定。
 var knownConfigKeyOrder = []string{
-	"locale", "outputStyle", "defaultMode", "reasoningEffort", "userBrief",
+	"locale", "outputStyle", "defaultMode", "reasoningEffort", "userBrief", "fullMode",
 	"team.autoConvoke", "disableAllHooks", "enabledPlugins", "disabledHooks", "notify",
 }
 

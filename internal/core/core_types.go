@@ -268,6 +268,7 @@ type Session struct {
 	Goal                    string            `json:"goal,omitempty"`
 	OutputStyle             string            `json:"outputStyle,omitempty"`
 	PromptProfile           string            `json:"promptProfile,omitempty"`
+	FullMode                bool              `json:"fullMode,omitempty"`
 	ParentSessionID         string            `json:"parentSessionId,omitempty"`
 	SubagentType            string            `json:"subagentType,omitempty"`
 	DelegationDepth         int               `json:"delegationDepth,omitempty"`

@@ -95,6 +95,9 @@ func CreateCommandHandlers() map[string]CommandHandler {
 		"compact": func([]string, sdk.AssistantConfig) SlashCommandResult {
 			return SlashCommandResult{Compact: true}
 		},
+		"full": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
+			return HandleFull(args)
+		},
 		"checkpoint": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleCheckpoint(args)
 		},

@@ -83,6 +83,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	)),
 	builtin("init", "cmd.init", withKind(CommandKindPrompt)),
 	builtin("compact", "cmd.compact"),
+	builtin("full", "cmd.full"),
 	builtin("resume", "cmd.resume"),
 	builtin("fork", "cmd.fork"),
 	builtin("tree", "cmd.tree"),

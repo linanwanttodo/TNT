@@ -68,6 +68,12 @@ func HandleStatus() SlashCommandResult {
 	}
 	lines = append(lines, statusRow(i18n.T("status.field.permissions", nil), mode))
 
+	toolsMode := "tools.mode.core"
+	if session.GetSessionFullMode() {
+		toolsMode = "tools.mode.full"
+	}
+	lines = append(lines, statusRow(i18n.T("status.field.tools", nil), i18n.T(toolsMode, nil)))
+
 	servers := mcp.LoadMcpJSONServers(cwd, true)
 	lines = append(lines, statusRow(i18n.T("status.field.mcp", nil), strconv.Itoa(len(servers))))
 

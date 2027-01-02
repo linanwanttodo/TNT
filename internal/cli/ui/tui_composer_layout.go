@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -156,6 +157,9 @@ func (c *TUIChat) composerInputRule(th theme.Theme, top, focused bool) string {
 		mark = "↓ " + itoa(hidden)
 	}
 	if hidden <= 0 {
+		if top && session.GetSessionFullMode() {
+			return tuiFullComposerRule(th, c.Props.Columns, focused)
+		}
 		return tuiComposerRule(th, c.Props.Columns, focused)
 	}
 	width := maxInt(1, c.Props.Columns)

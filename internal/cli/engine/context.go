@@ -333,6 +333,7 @@ func init() {
 	}
 	coreagent.SetSystemMessageHost(coreagent.SystemMessageHost{
 		ActiveModelIdentity: activeModelIdentity,
+		SessionFullMode:     session.GetSessionFullMode,
 	})
 	cache.CurrentSessionIDs = func() (string, string, bool) {
 		id := cliSessionID()

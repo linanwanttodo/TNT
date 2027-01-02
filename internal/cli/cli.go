@@ -42,6 +42,7 @@ Options:
   --remote               Sign in, then pair this device to your phone with a QR code
   --readonly             Start in readonly mode
   --auto                 Start in auto mode
+  --full                 Start in Full mode: all tools and the full system prompt
   --rule <rule>          Add a rule from a file or inline text
   -h, --help             Show this help
   -v, --version          Print the version

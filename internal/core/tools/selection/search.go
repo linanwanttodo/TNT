@@ -272,9 +272,9 @@ func MatchDeferredTools(items []tools.Tool, query string, limit int) []tools.Too
 var ToolSearchTool = tools.Tool{
 	Name:        ToolSearchName,
 	DisplayName: "Tool Search",
-	Description: `Find the tools this request withheld and get their full parameter schema.
-Situational built-ins (web, GUI, notebook, LSP and similar) and connected MCP tools are listed under "Deferred tools" instead of being attached to the request. Search here before concluding a capability is missing, then call the returned name directly.
-Query with the capability you need, such as "search the web" or "create an issue". Prefix with select: and comma-separate exact names to load those. An empty query lists the deferred tools by name. Results rank a name match above a description match.`,
+	Description: `Find tools this request withheld and get their parameter schema. Only core tools are attached; plans, subagents, web, GUI, notebook, LSP and MCP tools live here.
+Call this before using a tool that is not attached, and before concluding a capability is missing. Then call the returned name directly.
+Query with the capability you need, such as "search the web", "plan a refactor" or "delegate a task". Prefix with select: and comma-separate exact names to load those. An empty query lists the deferred tools by name. Results rank a name match above a description match.`,
 	Parameters: tools.ToolParametersSchema{
 		Type:     "object",
 		Required: []string{"query"},
@@ -301,12 +301,7 @@ Query with the capability you need, such as "search the web" or "create an issue
 		if AvailableToolsProvider != nil {
 			available = AvailableToolsProvider(false, true)
 		}
-		deferred := make([]tools.Tool, 0)
-		for _, tool := range available {
-			if IsDeferredTool(tool) {
-				deferred = append(deferred, tool)
-			}
-		}
+		deferred := DeferredForRequest(available, DeferralOptions{})
 		matches := MatchDeferredTools(deferred, query, clampLimit(args["limit"]))
 		return FormatToolMatches(matches, len(deferred), query), nil
 	},

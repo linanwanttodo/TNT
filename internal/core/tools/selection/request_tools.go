@@ -23,6 +23,14 @@ var EnginePermissionStateProvider func() EnginePermissionState
 // 与 TS 一样回落到默认窗口。
 var EngineContextWindowProvider func() int
 
+// SessionFullModeProvider 报告当前会话是否开启全量模式。
+var SessionFullModeProvider func() bool
+
+// SessionFullModeEnabled 读取当前会话的全量模式标志。
+func SessionFullModeEnabled() bool {
+	return SessionFullModeProvider != nil && SessionFullModeProvider()
+}
+
 // CheckToolPermissionFn 判断一个工具调用是否放行（09.1 toolPermissionChecker
 // 落盘后注入）；nil 时保守按 allow 处理。
 var CheckToolPermissionFn func(call permissions.ToolCallRequest, perms permissions.ToolPermissions) permissions.PermissionCheckResult
@@ -34,6 +42,29 @@ func GetRequestTools(
 	perm *permissions.ToolPermissions,
 	canDelegate bool,
 	advertise *permissions.AdvertiseBasis,
+) []core.Tool {
+	return GetRequestToolsForMode(isHeadless, perm, canDelegate, advertise, false, false)
+}
+
+// GetRequestToolsTiered 与 GetRequestTools 相同，但允许大任务调用方请求工程工具面。
+func GetRequestToolsTiered(
+	isHeadless bool,
+	perm *permissions.ToolPermissions,
+	canDelegate bool,
+	advertise *permissions.AdvertiseBasis,
+	largeTask bool,
+) []core.Tool {
+	return GetRequestToolsForMode(isHeadless, perm, canDelegate, advertise, largeTask, false)
+}
+
+// GetRequestToolsForMode 按任务档位选择工具面：常规核心集、大任务工程集或全量模式。
+func GetRequestToolsForMode(
+	isHeadless bool,
+	perm *permissions.ToolPermissions,
+	canDelegate bool,
+	advertise *permissions.AdvertiseBasis,
+	largeTask bool,
+	fullMode bool,
 ) []core.Tool {
 	state := EnginePermissionState{Permissions: permissions.ToolPermissions{}, Mode: permissions.PermissionModeDefault}
 	if EnginePermissionStateProvider != nil {
@@ -95,18 +126,18 @@ func GetRequestTools(
 		}
 	}
 
-	deferralOptions := DeferralOptions{ContextWindow: contextWindow}
+	deferralOptions := DeferralOptions{ContextWindow: contextWindow, LargeTask: largeTask, FullMode: fullMode}
 	selected := SelectRequestTools(allowedTools, deferralOptions)
 	deferred := DeferredForRequest(allowedTools, deferralOptions)
 	catalog := ""
 	if len(deferred) > 0 {
-		catalog = BuildDeferredCatalog(deferred)
+		catalog = BuildDeferredIndex(deferred)
 	}
 
 	converted := make([]core.Tool, 0, len(selected))
 	for _, tool := range selected {
 		if tool.Name == ToolSearchName && catalog != "" {
-			tool.Description = tool.Description + "\n\nDeferred tools (schemas withheld; search for them or pass select:<name>):\n" + catalog
+			tool.Description = tool.Description + "\n\nDeferred tools (schemas withheld; call ToolSearch with an empty query for signatures, or pass select:<name>): " + catalog
 		}
 		converted = append(converted, convertToolToChatCompletionTool(tool))
 	}

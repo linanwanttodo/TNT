@@ -82,6 +82,7 @@ func init() {
 		}
 		return list
 	}
+	selection.SessionFullModeProvider = session.GetSessionFullMode
 	selection.EnginePermissionStateProvider = func() selection.EnginePermissionState {
 		state := services.Services.ToolPermissions.GetState()
 		return selection.EnginePermissionState{Permissions: state.Permissions, Mode: state.CurrentMode}
@@ -339,6 +340,7 @@ func startTUI(options commands.TUIChatOptions) error {
 		Prompt:                  options.Prompt,
 		ToolPermissionOverrides: overrides,
 		SkipOnboarding:          options.SkipOnboarding,
+		FullMode:                options.FullMode,
 	})
 	return err
 }
@@ -387,6 +389,7 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		SessionID:         props.SessionID,
 		Fork:              props.Fork,
 		MaxSteps:          maxSteps,
+		FullMode:          props.FullMode,
 		AdditionalRules:   props.AdditionalRules,
 		AdditionalPrompts: props.AdditionalPrompts,
 		IsRemoteMode:      props.RemoteURL != "",

@@ -171,8 +171,8 @@ func subNames(command CommandDescriptor) []string {
 }
 
 func TestBuiltinDescriptorsCover55UniqueNames(t *testing.T) {
-	if len(BuiltinCommandDescriptors) != 55 {
-		t.Fatalf("builtin count = %d, want 55", len(BuiltinCommandDescriptors))
+	if len(BuiltinCommandDescriptors) != 56 {
+		t.Fatalf("builtin count = %d, want 56", len(BuiltinCommandDescriptors))
 	}
 	seen := map[string]bool{}
 	for _, command := range BuiltinCommandDescriptors {

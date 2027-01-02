@@ -16,16 +16,45 @@ import (
 // ToolSearchName 是工具搜索目录工具的名字。
 const ToolSearchName = "ToolSearch"
 
-// deferredBuiltinTools 是情境型而非循环必需的内置工具，可延后到目录里按名列举。
-var deferredBuiltinTools = map[string]struct{}{
-	"Browser": {}, "CallHierarchy": {}, "Completion": {}, "Computer": {},
-	"Delete": {}, "Definition": {}, "Diagnostics": {}, "DocumentSymbol": {},
-	"FindSymbol": {}, "Hover": {}, "ImportGraph": {}, "NotebookEdit": {},
-	"References": {}, "UploadArtifact": {}, "WebSearch": {},
+// coreBuiltinTools 是每个请求默认内联的最小工具集：读写、编辑、命令、搜索与待办。
+// 其余内置工具（计划、子代理、网络、图形界面等）由 ToolSearch 目录按需给出 schema。
+var coreBuiltinTools = map[string]struct{}{
+	"Read": {}, "Write": {}, "Edit": {}, "Bash": {}, "Search": {},
+	"Glob": {}, "Todo": {}, ToolSearchName: {},
 }
 
-// DeferredBuiltinTools 暴露延后内置工具集合（只读检查用）。
-var DeferredBuiltinTools = deferredBuiltinTools
+// CoreBuiltinTools 暴露默认内联的核心工具集合（只读检查用）。
+var CoreBuiltinTools = coreBuiltinTools
+
+// largeTaskBuiltinTools 是跨文件/重构/长流程任务额外内联的工程工具：
+// 计划、子代理、任务、后台检查、验证与代码库检索。
+var largeTaskBuiltinTools = map[string]struct{}{
+	"EnterPlanMode": {}, "ExitPlanMode": {}, "UpdatePlan": {},
+	"Subagent": {}, "ListSubagents": {}, "SendMessage": {},
+	"TaskCreate": {}, "TaskGet": {}, "TaskList": {}, "TaskUpdate": {}, "TaskOutput": {}, "TaskStop": {},
+	"AssignTeamModel": {}, "SummonTeam": {}, "Peer": {}, "Workflow": {},
+	"CheckBackgroundJob": {}, "AskQuestion": {}, "Skills": {}, "Advisor": {},
+	"MultiEdit": {}, "ApplyPatch": {}, "CodebaseSearch": {}, "AstSearch": {},
+	"ContextSearch": {}, "SessionSearch": {}, "Diff": {}, "Checklist": {}, "Code": {},
+	"WebSearch": {}, "Fetch": {},
+}
+
+func isDeferredBuiltin(name string) bool { return isDeferredBuiltinFor(name, false, false) }
+
+func isDeferredBuiltinFor(name string, largeTask, fullMode bool) bool {
+	if fullMode || IsMcpTool(name) {
+		return false
+	}
+	if _, core := coreBuiltinTools[name]; core {
+		return false
+	}
+	if largeTask {
+		if _, extra := largeTaskBuiltinTools[name]; extra {
+			return false
+		}
+	}
+	return true
+}
 
 const builtinDeferralEnv = "TNT_DEFER_BUILTIN_TOOLS"
 const maxSignatureChars = 160
@@ -44,6 +73,11 @@ const minDeferredTokens = 1_000
 type DeferralOptions struct {
 	// ContextWindow 是模型上下文窗口；nil 表示未知，使用默认 200k。
 	ContextWindow *int
+	// LargeTask 为大任务额外内联计划、子代理、任务与验证工具，
+	// 情境型工具（图形界面、语言服务器、笔记本）仍留在目录里。
+	LargeTask bool
+	// FullMode 内联全部内置工具（全量模式）。
+	FullMode bool
 }
 
 // DelegationToolNames 是达到委托深度上限的运行不应看到的工具。
@@ -85,13 +119,12 @@ func builtinDeferralEnabled() bool {
 	return !(value == "0" || value == "false" || value == "off")
 }
 
-// IsDeferredTool 判断工具是否属于可延后集合。
+// IsDeferredTool 判断工具是否默认藏在目录后：MCP 与核心集以外的内置工具。
 func IsDeferredTool(tool tools.Tool) bool {
 	if IsMcpTool(tool.Name) {
 		return true
 	}
-	_, ok := deferredBuiltinTools[tool.Name]
-	return ok
+	return builtinDeferralEnabled() && isDeferredBuiltin(tool.Name)
 }
 
 func renderFieldType(schema tools.ParameterSchema) string {
@@ -179,6 +212,19 @@ func minInt(a, b int) int {
 	return b
 }
 
+// BuildDeferredIndex 只列出隐藏工具名，作为目录工具描述里的紧凑索引；
+// 完整签名由 ToolSearch 查询结果按需返回。
+func BuildDeferredIndex(items []tools.Tool) string {
+	sorted := make([]tools.Tool, len(items))
+	copy(sorted, items)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+	names := make([]string, 0, len(sorted))
+	for _, tool := range sorted {
+		names = append(names, tool.Name)
+	}
+	return strings.Join(names, ", ")
+}
+
 // BuildDeferredCatalog 生成追加到目录工具描述后的清单。
 func BuildDeferredCatalog(items []tools.Tool) string {
 	sorted := make([]tools.Tool, len(items))
@@ -216,7 +262,7 @@ func DeferredForRequest(items []tools.Tool, options DeferralOptions) []tools.Too
 	builtins := make([]tools.Tool, 0)
 	if builtinDeferralEnabled() {
 		for _, tool := range withoutCatalog {
-			if _, ok := deferredBuiltinTools[tool.Name]; ok {
+			if isDeferredBuiltinFor(tool.Name, options.LargeTask, options.FullMode) {
 				builtins = append(builtins, tool)
 			}
 		}
@@ -301,7 +347,7 @@ func SelectRequestTools(items []tools.Tool, options DeferralOptions) []tools.Too
 	deferBuiltins := false
 	if builtinDeferralEnabled() {
 		for _, tool := range withoutCatalog {
-			if _, ok := deferredBuiltinTools[tool.Name]; ok {
+			if isDeferredBuiltinFor(tool.Name, options.LargeTask, options.FullMode) {
 				deferBuiltins = true
 				break
 			}
@@ -314,8 +360,7 @@ func SelectRequestTools(items []tools.Tool, options DeferralOptions) []tools.Too
 
 	kept := make([]tools.Tool, 0, len(withoutCatalog)+1)
 	for _, tool := range withoutCatalog {
-		_, isBuiltinDeferred := deferredBuiltinTools[tool.Name]
-		if deferBuiltins && isBuiltinDeferred {
+		if deferBuiltins && isDeferredBuiltinFor(tool.Name, options.LargeTask, options.FullMode) {
 			continue
 		}
 		if deferMcp && IsMcpTool(tool.Name) {

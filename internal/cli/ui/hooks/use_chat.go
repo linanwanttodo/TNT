@@ -173,6 +173,11 @@ func UseChat(props UseChatProps) *ChatController {
 		controller.CurrentSession = coreSession.CreateSession([]core.ChatHistoryItem{}, "", coreSession.CreateSessionOptions{})
 	}
 
+	if props.FullMode && !controller.CurrentSession.FullMode {
+		coreSession.SetSessionFullMode(true)
+		controller.CurrentSession.FullMode = true
+	}
+
 	// 聊天历史由 ChatHistoryService 驱动（单一真源）。
 	if services.Services.ChatHistory.IsInitialized() {
 		controller.ChatHistory = services.Services.ChatHistory.GetHistory()

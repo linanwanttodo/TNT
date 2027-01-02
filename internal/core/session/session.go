@@ -914,6 +914,18 @@ func SetSessionPromptProfile(name string) {
 	})
 }
 
+// GetSessionFullMode 返回本会话是否开启全量工具与完整提示。
+func GetSessionFullMode() bool {
+	return GetSessionManager().GetCurrentSession().FullMode
+}
+
+// SetSessionFullMode 设置本会话的全量模式标志并持久化到会话记录。
+func SetSessionFullMode(enabled bool) {
+	GetSessionManager().UpdateCurrent(func(session *core.Session) {
+		session.FullMode = enabled
+	})
+}
+
 // GetSessionActiveTeam 返回本会话激活的团队名。
 func GetSessionActiveTeam() string {
 	return strings.TrimSpace(GetSessionManager().GetCurrentSession().ActiveTeam)

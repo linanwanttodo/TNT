@@ -20,6 +20,8 @@ type UseChatProps struct {
 	Model     *schemas.ModelConfig
 	// MaxSteps 是一轮允许的模型轮数，超出即截断。
 	MaxSteps                *int
+	// FullMode 在会话开始时开启全量工具与完整提示。
+	FullMode                bool
 	OnShowMCPSelector       func()
 	OnShowMcpMarketplace    func()
 	OnShowPluginsBrowser    func()

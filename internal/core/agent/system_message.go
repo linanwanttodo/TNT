@@ -69,6 +69,8 @@ type SystemMessageHost struct {
 	OutputStyles func() []prompt.OutputStyleText
 	// SelectForcedOutputStyle 选择配置强制指定的输出风格。
 	SelectForcedOutputStyle func(styles []prompt.OutputStyleText) *prompt.OutputStyleText
+	// SessionFullMode 报告当前会话是否开启全量工具与完整提示。
+	SessionFullMode func() bool
 }
 
 var systemMessageHost SystemMessageHost
@@ -281,20 +283,29 @@ func pluginOutputStyles() []prompt.OutputStyleText {
 	return systemMessageHost.OutputStyles()
 }
 
+func sessionFullMode() bool {
+	if systemMessageHost.SessionFullMode == nil {
+		return false
+	}
+	return systemMessageHost.SessionFullMode()
+}
+
 func assemblyInput(mode permissions.PermissionMode, additionalRules []string, format *config.OutputFormat, headless bool, profile string) prompt.SystemMessageAssemblyInput {
 	formatText := ""
 	if format != nil {
 		formatText = string(*format)
 	}
+	fullMode := sessionFullMode()
 	return prompt.SystemMessageAssemblyInput{
 		Mode:            string(mode),
 		Format:          formatText,
 		Headless:        headless,
 		Profile:         profile,
-		BaseText:        prompt.BasePromptText(utils.IsMemoryEnabled()),
+		BaseText:        prompt.BasePromptTextForMode(utils.IsMemoryEnabled(), fullMode),
 		EnvironmentText: EnvironmentSection(),
 		OutputStyle:     selectOutputStyle(pluginOutputStyles()),
 		RuleSources:     collectRuleMaterial(additionalRules, profile),
+		FullMode:        fullMode,
 	}
 }
 

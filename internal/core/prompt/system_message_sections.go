@@ -72,6 +72,7 @@ var SystemSectionMarkers = []SystemSectionMarker{
 	{Name: "headless", Marker: "IMPORTANT: You are running in headless mode"},
 	{Name: "jsonOutput", Marker: "IMPORTANT: You are operating in JSON output mode"},
 	{Name: "outputStyle", Marker: `<context name="outputStyle"`},
+	{Name: "fullMode", Marker: `<context name="fullMode">`},
 	{Name: "userRules", Marker: `<context name="userRules">`},
 	{Name: "environment", Marker: "Here is useful information about the environment you are running in:"},
 }

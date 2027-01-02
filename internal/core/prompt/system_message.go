@@ -340,6 +340,7 @@ type SystemMessageAssemblyInput struct {
 	EnvironmentText string
 	OutputStyle     *OutputStyleText
 	RuleSources     []RuleSource
+	FullMode        bool
 }
 
 // BuildOutputStyleSection 渲染输出风格段；没有风格时返回空串。
@@ -453,6 +454,16 @@ func sectionDefinitions() []SectionDefinition {
 			},
 		},
 		{
+			ID:   "fullMode",
+			Kind: SectionKindDiffable,
+			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
+				if !input.FullMode {
+					return nil
+				}
+				return []SystemMessageSection{{Name: "fullMode", Text: "\n\n<context name=\"fullMode\">Full mode is on: all built-in tools are attached directly. Use the planning, delegation, background and verification tools whenever the task benefits, and keep the todo list current.</context>", Volatile: true}}
+			},
+		},
+		{
 			ID:   "environment",
 			Kind: SectionKindDiffable,
 			Build: func(input SystemMessageAssemblyInput) []SystemMessageSection {
@@ -492,12 +503,24 @@ func ConstructSystemMessage(input SystemMessageAssemblyInput) string {
 	return JoinSystemMessageSections(BuildSystemMessageSections(input))
 }
 
-// BasePromptText 返回基础系统提示词；开启项目记忆时追加记忆条款。
+// BasePromptText 返回完整基础系统提示词；开启项目记忆时追加记忆条款。
 func BasePromptText(memoryEnabled bool) string {
 	if memoryEnabled {
 		return llm.TNTAgentSystemPrompt + llm.TNTMemoryClause
 	}
 	return llm.TNTAgentSystemPrompt
+}
+
+// BasePromptTextForMode 按会话是否开启全量模式选择完整或精简提示词。
+func BasePromptTextForMode(memoryEnabled, fullMode bool) string {
+	base := llm.TNTAgentCompactSystemPrompt
+	if fullMode {
+		base = llm.TNTAgentSystemPrompt
+	}
+	if memoryEnabled {
+		return base + llm.TNTMemoryClause
+	}
+	return base
 }
 
 // CacheBoundaryIndex 返回第一段易变段的索引：它之前的所有段在会话内只取决于

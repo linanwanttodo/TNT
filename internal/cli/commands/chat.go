@@ -28,6 +28,7 @@ import (
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/loop"
 	"github.com/linanwanttodo/TNT/internal/core/session"
+	"github.com/linanwanttodo/TNT/internal/core/settings"
 	"github.com/linanwanttodo/TNT/internal/core/stream"
 	"github.com/linanwanttodo/TNT/internal/core/telemetry"
 	"github.com/linanwanttodo/TNT/internal/core/util"
@@ -61,6 +62,7 @@ type TUIChatOptions struct {
 	Resume                  bool
 	SkipOnboarding          bool
 	HasPipedInput           bool
+	FullMode                bool
 }
 
 // ChatRuntime 是 chat 命令对进程级服务与界面的接线口。
@@ -106,6 +108,13 @@ type ChatOptions struct {
 	EventsJSONL bool
 	// FailOnUnverified 在工作被拒绝或就绪未满足时以退出码 3 结束。
 	FailOnUnverified bool
+	// FullMode 开启全量工具与完整系统提示。
+	FullMode bool
+}
+
+func settingsReadFullMode() bool {
+	enabled, _ := settings.ReadSettingsBoolean("fullMode", "", "")
+	return enabled
 }
 
 func chatProcessJSONOutput(response string) string {
@@ -778,6 +787,9 @@ func runHeadlessMode(prompt *string, options ChatOptions) error {
 			return err
 		}
 	}
+	if options.FullMode || settingsReadFullMode() {
+		session.SetSessionFullMode(true)
+	}
 
 	var model schemas.ModelConfig
 	var llmAPI apis.BaseLlmApi
@@ -1070,6 +1082,7 @@ func Chat(prompt *string, options ChatOptions) error {
 		ToolPermissionOverrides: processed.PermissionOverrides,
 		SkipOnboarding:          true,
 		HasPipedInput:           options.HasPipedInput,
+		FullMode:                options.FullMode || settingsReadFullMode(),
 	})
 }
 
