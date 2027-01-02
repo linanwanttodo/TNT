@@ -8,9 +8,19 @@ import (
 )
 
 func TestAgentPromptHonestyContract(t *testing.T) {
+	for name, prompt := range map[string]string{
+		"full":    TNTAgentSystemPrompt,
+		"compact": TNTAgentCompactSystemPrompt,
+	} {
+		t.Run(name, func(t *testing.T) { assertAgentPromptHonestyContract(t, prompt) })
+	}
+}
+
+func assertAgentPromptHonestyContract(t *testing.T, prompt string) {
+	t.Helper()
 	mustContain := func(sub string) {
 		t.Helper()
-		if !strings.Contains(TNTAgentSystemPrompt, sub) {
+		if !strings.Contains(prompt, sub) {
 			t.Errorf("agent prompt missing %q", sub)
 		}
 	}
