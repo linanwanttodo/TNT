@@ -23,6 +23,15 @@ type ModelConfig struct {
 	RequestOptions           *core.RequestOptions   `json:"requestOptions,omitempty"`
 	SourceFile               string                 `json:"sourceFile,omitempty"`
 	IsFromAutoDetect         bool                   `json:"isFromAutoDetect,omitempty"`
+	Pricing                  *ModelPricing          `json:"pricing,omitempty"`
+}
+
+// ModelPricing 是模型配置里的自定义每百万 token 单价（美元），覆盖内置价目表。
+type ModelPricing struct {
+	Input      float64 `json:"input,omitempty"`
+	Output     float64 `json:"output,omitempty"`
+	CacheWrite float64 `json:"cacheWrite,omitempty"`
+	CacheRead  float64 `json:"cacheRead,omitempty"`
 }
 
 // YamlCompletionOptions 是 config.yaml 模型上的 defaultCompletionOptions 投影。

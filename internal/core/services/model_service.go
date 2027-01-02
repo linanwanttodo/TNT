@@ -174,6 +174,7 @@ type ChatModelInfo struct {
 	Provider string
 	Name     string
 	Index    int
+	APIBase  string
 }
 
 // GetAvailableChatModels 返回可用聊天模型列表。
@@ -188,7 +189,7 @@ func (s *ModelService) GetAvailableChatModels() []ChatModelInfo {
 		if name == "" {
 			name = "unnamed"
 		}
-		result = append(result, ChatModelInfo{Provider: model.Provider, Name: name, Index: index})
+		result = append(result, ChatModelInfo{Provider: model.Provider, Name: name, Index: index, APIBase: model.APIBase})
 	}
 	return result
 }

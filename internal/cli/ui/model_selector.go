@@ -30,6 +30,7 @@ type ModelOption struct {
 	DisplaySuffix string
 	Index         int
 	Provider      string
+	APIBase       string
 	ContextLength *int
 }
 
@@ -91,6 +92,16 @@ type ModelSelectorModel struct {
 	lastClickAt      time.Time
 }
 
+// modelEndpointLabel 把模型配置的 API 端点压成可读的 host/path（去掉协议与末尾斜杠）。
+func modelEndpointLabel(apiBase string) string {
+	base := strings.TrimSpace(apiBase)
+	if base == "" {
+		return ""
+	}
+	base = strings.TrimPrefix(strings.TrimPrefix(base, "https://"), "http://")
+	return strings.TrimRight(base, "/")
+}
+
 func uiFormatTokens(count int) string {
 	if count < 1000 {
 		return strconv.Itoa(count)
@@ -139,6 +150,7 @@ func (m *ModelSelectorModel) load() {
 			Name:          info.Name,
 			Index:         info.Index,
 			Provider:      info.Provider,
+			APIBase:       info.APIBase,
 			ContextLength: provider.GetModelContextWindow(info.Index),
 		})
 	}
@@ -420,13 +432,20 @@ func (m *ModelSelectorModel) render() string {
 	}
 
 	providerWidth := 0
+	endpointWidth := 0
 	for _, option := range m.models {
 		if width := ansi.StringWidth(option.Provider); width > providerWidth {
 			providerWidth = width
 		}
+		if width := ansi.StringWidth(modelEndpointLabel(option.APIBase)); width > endpointWidth {
+			endpointWidth = width
+		}
 	}
 	hasCurrent := m.currentOption() != nil
 	rightWidth := providerWidth + 2
+	if endpointWidth > 0 {
+		rightWidth += endpointWidth + 2
+	}
 	if hasCurrent {
 		rightWidth += 1 + ansi.StringWidth(modelCurrentLabel)
 	}
@@ -460,19 +479,24 @@ func (m *ModelSelectorModel) render() string {
 			}
 		} else {
 			providerText := padLeftDisplay(option.Provider, providerWidth)
-			plain := marker + padRightDisplay(name, nameCol) + "  " + providerText
+			endpointText := padLeftDisplay(modelEndpointLabel(option.APIBase), endpointWidth)
+			suffix := "  " + providerText
+			if endpointWidth > 0 {
+				suffix += "  " + endpointText
+			}
+			plain := marker + padRightDisplay(name, nameCol) + suffix
 			if isCurrent {
 				plain += " " + modelCurrentLabel
 			}
 			if isSelected {
-				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Accent, true, false, false) +
-					tuiStyle(providerText, th.Accent, false, false, false)
+				line = tuiStyle(marker+padRightDisplay(name, nameCol), th.Accent, true, false, false) +
+					tuiStyle(suffix, th.Accent, false, false, false)
 				if isCurrent {
 					line += " " + tuiStyle(modelCurrentLabel, th.Accent, false, false, false)
 				}
 			} else {
-				line = tuiStyle(marker+padRightDisplay(name, nameCol)+"  ", th.Text.Primary, false, false, false) +
-					tuiStyle(providerText, th.Text.Secondary, false, false, false)
+				line = tuiStyle(marker+padRightDisplay(name, nameCol), th.Text.Primary, false, false, false) +
+					tuiStyle(suffix, th.Text.Secondary, false, false, false)
 				if isCurrent {
 					line += " " + tuiStyle(modelCurrentLabel, th.Accent, false, false, false)
 				}

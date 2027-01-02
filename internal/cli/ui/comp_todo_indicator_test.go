@@ -69,12 +69,12 @@ func TestTodoIndicator(t *testing.T) {
 			}
 		})
 		folded := c192TodoFrame(c192Todos(tools.Todo{Text: "task 1"}), nil)
-		if !strings.Contains(folded, "· 0/1") || !strings.Contains(folded, "▸") || strings.Contains(folded, "task 1") {
+		if !strings.Contains(folded, "· 0/1") || !strings.Contains(folded, " >") || strings.Contains(folded, "task 1") {
 			t.Fatalf("unexpected folded frame:\n%s", folded)
 		}
 		ToggleTodoExpanded()
 		expanded := c192TodoFrame(c192Todos(tools.Todo{Text: "task 1"}), nil)
-		if !strings.Contains(expanded, "▾") || !strings.Contains(expanded, "☐ task 1") {
+		if !strings.Contains(expanded, " v") || !strings.Contains(expanded, "☐ task 1") {
 			t.Fatalf("unexpected expanded frame:\n%s", expanded)
 		}
 	})

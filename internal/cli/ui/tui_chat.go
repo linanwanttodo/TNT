@@ -1153,10 +1153,10 @@ func (c *TUIChat) composerLines() []string {
 	if goal := session.GetSessionGoal(); strings.TrimSpace(goal) != "" {
 		if c.goalCollapsed {
 			c.goalComposerRow = len(lines)
-			lines = append(lines, "  "+compStyle(i18n.T("goals.badge", nil)+" ▸", th.Accent, "", true, false, false, false, false))
+			lines = append(lines, "  "+compStyle(i18n.T("goals.badge", nil)+" >", th.Accent, "", true, false, false, false, false))
 		} else {
 			c.goalComposerRow = len(lines)
-			lines = append(lines, "  "+RenderGoalIndicator(goal))
+			lines = append(lines, "  "+RenderGoalIndicator(goal)+" "+compStyle("v", th.Accent, "", false, false, false, false, false))
 		}
 	}
 	c.todoComposerRow = -1

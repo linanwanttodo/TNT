@@ -87,9 +87,9 @@ func TestModelTokenPrices(t *testing.T) {
 		}
 	})
 
-	t.Run("has no spread for a provider or model it cannot price", func(t *testing.T) {
-		if got := ModelTokenPrices("openai", "gpt-4o"); got != nil {
-			t.Errorf("prices = %+v, want nil", got)
+	t.Run("prices models.dev models and leaves unknown models unset", func(t *testing.T) {
+		if got := ModelTokenPrices("openai", "gpt-4o"); got == nil || got.Input != 2.5 || got.Output != 10 {
+			t.Errorf("gpt-4o prices = %+v", got)
 		}
 		if got := ModelTokenPrices("anthropic", "some-local-model"); got != nil {
 			t.Errorf("prices = %+v, want nil", got)

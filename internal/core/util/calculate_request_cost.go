@@ -92,6 +92,9 @@ func ModelTokenPrices(provider, model string) *TokenPrices {
 	if prices := configuredModelPrices(model); prices != nil {
 		return prices
 	}
+	if prices := modelsDevModelPrices(model); prices != nil {
+		return prices
+	}
 	if strings.ToLower(provider) != "anthropic" {
 		return nil
 	}
@@ -109,7 +112,11 @@ func ModelTokenPrices(provider, model string) *TokenPrices {
 
 // CacheReadDiscountRatio 返回缓存读取价占输入价的比例（上限 1）；未知模型返回 nil。
 func CacheReadDiscountRatio(model string) *float64 {
-	if prices := configuredModelPrices(model); prices != nil {
+	prices := configuredModelPrices(model)
+	if prices == nil {
+		prices = modelsDevModelPrices(model)
+	}
+	if prices != nil {
 		if prices.Input <= 0 {
 			return nil
 		}
@@ -241,6 +248,9 @@ func CalculateRequestCost(provider, model string, usage core.Usage) *CostBreakdo
 	if prices := configuredModelPrices(model); prices != nil {
 		return calculatePricedCost(model, usage, prices)
 	}
+	if prices := modelsDevModelPrices(model); prices != nil {
+		return calculatePricedCost(model, usage, prices)
+	}
 	switch strings.ToLower(provider) {
 	case "anthropic":
 		return calculateAnthropicCost(model, usage)
@@ -259,6 +269,34 @@ func configuredModelPrices(model string) *TokenPrices {
 		return nil
 	}
 	return ModelPricingProvider(model)
+}
+
+// modelsDevModelPrices 从内嵌的 models.dev 价目表里按模型 id 查价格。
+func modelsDevModelPrices(model string) *TokenPrices {
+	key := strings.ToLower(strings.TrimSpace(model))
+	if key == "" {
+		return nil
+	}
+	if entry, ok := modelsDevPricing[key]; ok {
+		return &entry
+	}
+	if index := strings.LastIndex(key, "/"); index >= 0 {
+		if entry, ok := modelsDevPricing[key[index+1:]]; ok {
+			return &entry
+		}
+	}
+	best := ""
+	var found TokenPrices
+	for id, entry := range modelsDevPricing {
+		if strings.HasPrefix(key, id) && len(id) > len(best) {
+			best = id
+			found = entry
+		}
+	}
+	if best == "" {
+		return nil
+	}
+	return &found
 }
 
 func calculatePricedCost(model string, usage core.Usage, pricing *TokenPrices) *CostBreakdown {

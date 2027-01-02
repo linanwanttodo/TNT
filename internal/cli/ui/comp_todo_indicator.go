@@ -60,9 +60,9 @@ func RenderTodoIndicator(props TodoIndicatorProps) []string {
 		return branch(isLast) + "☐ " + todo.Text
 	}
 	header := func() string {
-		marker := " ▸"
+		marker := " >"
 		if expanded {
-			marker = " ▾"
+			marker = " v"
 		}
 		return fmt.Sprintf("%s · %d/%d%s", i18n.T("todos.badge", nil), len(done), len(todos), marker)
 	}
