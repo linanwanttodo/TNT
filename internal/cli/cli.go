@@ -19,6 +19,7 @@ import (
 	reviewpkg "github.com/linanwanttodo/TNT/internal/cli/commands/review"
 	"github.com/linanwanttodo/TNT/internal/cli/output"
 	"github.com/linanwanttodo/TNT/internal/cli/startup"
+	"github.com/linanwanttodo/TNT/internal/core/builtinskills"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/util"
 	"github.com/linanwanttodo/TNT/internal/version"
@@ -211,6 +212,7 @@ func isSubcommand(name string) bool {
 
 // Run 执行 CLI 并返回进程退出码。
 func Run(args []string, stdout, stderr io.Writer) int {
+	builtinskills.EnsureInstalled()
 	args, format := consumeLeadingOutputFlags(args)
 	output.SetGlobal(format)
 	agentEnv := startup.DetectAgentEnv()

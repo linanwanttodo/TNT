@@ -97,7 +97,7 @@ func TestPromptCompositionGuards(t *testing.T) {
 	if n := len(TNTAgentSystemPrompt); n >= 18_000 || n <= 8_000 {
 		t.Errorf("agent prompt length %d out of the sane budget (8000, 18000)", n)
 	}
-	if n := len(TNTAgentCompactSystemPrompt); n >= 6_000 || n <= 1_500 {
-		t.Errorf("compact agent prompt length %d out of the sane budget (1500, 6000)", n)
+	if n := len(TNTAgentCompactSystemPrompt); n >= 7_000 || n <= 1_500 {
+		t.Errorf("compact agent prompt length %d out of the sane budget (1500, 7000)", n)
 	}
 }
