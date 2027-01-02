@@ -1,6 +1,9 @@
 ---
 name: use-tnt
-description: How to use and configure the TNT CLI: modes, the three tool tiers, Full mode, slash commands, settings, permissions, skills and sessions. Read when the user asks how to use, configure or switch something in TNT.
+description: >-
+  How to use and configure the TNT CLI: modes, the three tool tiers, Full mode,
+  slash commands, settings, permissions, skills and sessions. Read when the user
+  asks how to use, configure or switch something in TNT.
 ---
 
 # Use TNT
