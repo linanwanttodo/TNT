@@ -1814,7 +1814,7 @@ func (c *TUIChat) slashPaletteLines() []string {
 	}
 	parsed, filtered := c.slashPaletteState()
 	if len(filtered) == 0 {
-		if strings.HasPrefix(c.InputBuffer, "/") {
+		if parsed.active && strings.HasPrefix(c.InputBuffer, "/") {
 			return []string{tuiStyle(i18n.T("commands.noMatches", nil), tuiTheme().Text.Secondary, false, false, false)}
 		}
 		return nil

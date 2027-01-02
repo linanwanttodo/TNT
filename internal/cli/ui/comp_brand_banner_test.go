@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	uiutils "github.com/linanwanttodo/TNT/internal/cli/ui/utils"
+	"github.com/linanwanttodo/TNT/internal/core/session"
 )
 
 // brandShadowFree 去掉 ANSI、左边距与描边方块，恢复字标字形行用于比对。
@@ -30,7 +31,16 @@ func brandTestLeftEdge(line string) int {
 	return uiutils.GetCachedStringWidth(plain[:len(plain)-len(trimmed)])
 }
 
+// 隔离会话里的 effort 覆盖，保证横幅断言不依赖用户当前设置。
+func withDefaultEffort(t *testing.T) {
+	t.Helper()
+	orig := bsbGetReasoningOverride
+	bsbGetReasoningOverride = func() *session.ReasoningDepth { return nil }
+	t.Cleanup(func() { bsbGetReasoningOverride = orig })
+}
+
 func TestBrandBanner(t *testing.T) {
+	withDefaultEffort(t)
 	t191SetLocaleEn(t)
 	t.Setenv("NO_COLOR", "")
 
@@ -117,6 +127,7 @@ func TestBrandBanner(t *testing.T) {
 // 三行说明共享同一条左边缘，且贴终端的第 0 列（真实终端里方块字符按一格画，
 // 不能用字标宽度去补空格，否则三行会被推出不同的偏移）。
 func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {
+	withDefaultEffort(t)
 	t191SetLocaleEn(t)
 	t.Setenv("NO_COLOR", "1")
 	model := &ModelStatus{Name: "deepseek-flash", DefaultCompletionOptions: &ModelThinkingOptions{ReasoningEffort: "default"}}
@@ -143,6 +154,7 @@ func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {
 }
 
 func TestBrandBannerInfoLinesStayLeftAlignedUnderAmbiguousWide(t *testing.T) {
+	withDefaultEffort(t)
 	t191SetLocaleEn(t)
 	t.Setenv("NO_COLOR", "1")
 	uiutils.SetAmbiguousCharactersWide(true)
