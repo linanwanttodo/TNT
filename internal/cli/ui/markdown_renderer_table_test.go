@@ -26,6 +26,9 @@ func TestTNT250MarkdownTables(t *testing.T) {
 		if regexp.MustCompile(`\|---`).MatchString(frame) {
 			t.Fatalf("delimiter row leaked:\n%s", frame)
 		}
+		if strings.Count(frame, "├") != 2 {
+			t.Fatalf("body rows should be separated by horizontal rules:\n%s", frame)
+		}
 	})
 
 	t.Run("keeps inline patterns out of the table cells", func(t *testing.T) {

@@ -322,3 +322,73 @@ func TestQuizPrompt(t *testing.T) {
 		}
 	})
 }
+
+func TestQuizPromptCustomAnswerAndMouse(t *testing.T) {
+	t191SetLocaleEn(t)
+	press := func(prompt *QuizPrompt, input string, key Key) { prompt.HandleKey(input, key) }
+
+	t.Run("offers a blank custom answer row and submits blank unanswered questions", func(t *testing.T) {
+		prompt, capture, _ := newQuizPromptForTest(QuizPromptProps{
+			Questions: []QuizPromptQuestion{
+				{Question: "First?", Options: []string{"A1", "A2"}},
+				{Question: "Second?", Options: []string{"B1"}},
+			},
+		})
+		frame := prompt.Render()
+		if !strings.Contains(frame, i18n.T("quiz.customAnswer", nil)) || !strings.Contains(frame, i18n.T("quiz.submit", nil)) {
+			t.Fatalf("frame missing custom answer or submit row:\n%s", frame)
+		}
+		if !prompt.HandleMouse(6, 4, "press") {
+			t.Fatalf("submit row click not handled")
+		}
+		if !capture.called {
+			t.Fatal("submit row did not submit")
+		}
+		if capture.answer != "Q: First?\nA: \n\nQ: Second?\nA: " {
+			t.Fatalf("blank answers = %q", capture.answer)
+		}
+	})
+
+	t.Run("clicks a question tab, a custom answer row and the submit row", func(t *testing.T) {
+		prompt, capture, _ := newQuizPromptForTest(QuizPromptProps{
+			Questions: []QuizPromptQuestion{
+				{Question: "First?", Options: []string{"A1"}, Header: "One"},
+				{Question: "Second?", Options: []string{"B1"}, Header: "Two"},
+			},
+		})
+		prompt.Render()
+		if !prompt.HandleMouse(0, 6, "press") {
+			t.Fatal("tab click not handled")
+		}
+		if !strings.Contains(prompt.Render(), "Second?") {
+			t.Fatalf("tab click did not switch question: %q", prompt.Render())
+		}
+		if !prompt.HandleMouse(4, 4, "press") {
+			t.Fatal("custom row click not handled")
+		}
+		press(prompt, "my own", Key{})
+		press(prompt, "", Key{Return: true})
+		// First? is still unanswered; press the submit row to leave it blank.
+		if !capture.called {
+			prompt.Render()
+			if !prompt.HandleMouse(5, 4, "press") {
+				t.Fatal("submit row click not handled")
+			}
+		}
+		if !capture.called {
+			t.Fatal("answers were not submitted")
+		}
+		found := false
+		for _, answer := range capture.answers {
+			if answer.Question == "Second?" && answer.Answer == "my own" && answer.IsCustomAnswer {
+				found = true
+			}
+			if answer.Question == "First?" && answer.Answer != "" {
+				t.Fatalf("first answer = %q, want blank", answer.Answer)
+			}
+		}
+		if !found {
+			t.Fatalf("custom answer missing: %+v", capture.answers)
+		}
+	})
+}

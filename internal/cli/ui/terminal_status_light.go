@@ -1,4 +1,4 @@
-// 终端标题状态灯：标题标识 TNT、会话名与回合是否运行；运行中交替两个半填充圆，
+// 终端标题状态灯：标题只放会话名与回合是否运行（终端本身会补进程名）；运行中交替两个半填充圆，
 // 让标签页像参考 CLI 一样显示进度。
 //
 // 来源：extensions/cli/src/ui/terminalStatusLight.ts
@@ -39,11 +39,7 @@ var (
 
 // SessionTitle 生成终端标题。
 func SessionTitle(status SessionStatus, sessionName string, elapsedMs ...int64) string {
-	name := strings.TrimSpace(sessionName)
-	label := "TNT"
-	if name != "" {
-		label = name + " \u2014 TNT"
-	}
+	label := strings.TrimSpace(sessionName)
 	if status != SessionStatusWorking {
 		return label
 	}
@@ -52,6 +48,9 @@ func SessionTitle(status SessionStatus, sessionName string, elapsedMs ...int64) 
 		elapsed = elapsedMs[0]
 	}
 	frame := TitleWorkingFrames[(elapsed/TitleAnimationIntervalMs)%int64(len(TitleWorkingFrames))]
+	if label == "" {
+		return frame
+	}
 	return frame + " " + label
 }
 

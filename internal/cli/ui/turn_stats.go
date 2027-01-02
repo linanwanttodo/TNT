@@ -106,4 +106,15 @@ func (c *TUIChat) UpdateTurnStats() {
 		parts = append(parts, tokens)
 	}
 	c.TurnSummary = strings.Join(parts, " · ")
+	for index := len(c.ChatHistory) - 1; index >= 0; index-- {
+		item := c.ChatHistory[index]
+		if item.Hidden || item.Message.Role != "assistant" {
+			continue
+		}
+		if c.turnSummaries == nil {
+			c.turnSummaries = map[string]string{}
+		}
+		c.turnSummaries[turnSummaryKey(item, index)] = c.TurnSummary
+		break
+	}
 }

@@ -6,6 +6,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 
 	"github.com/linanwanttodo/TNT/internal/cli/services"
 	"github.com/linanwanttodo/TNT/internal/cli/stream"
@@ -223,6 +224,55 @@ func (p systemMessagePort) GetSystemMessageSections(mode string) ([]coreengine.S
 	return result, nil
 }
 
+// quizPort 把权限/问答服务适配成引擎的 QuizPort：把引擎问题形状转成问答服务的
+// 问题/答案形状，并等待界面回答（AskQuestion 工具走这里）。
+type quizPort struct{}
+
+func (quizPort) AskQuestions(ctx context.Context, questions []coreengine.QuizQuestion, _ string, signal context.Context) (coreengine.QuizAnswer, error) {
+	service := services.Services.Quiz
+	if service == nil {
+		return nil, errors.New("quiz service is not initialized")
+	}
+	converted := make([]coreservices.QuizQuestion, 0, len(questions))
+	for _, question := range questions {
+		converted = append(converted, coreservices.QuizQuestion{
+			Question:      question.Question,
+			Options:       question.Options,
+			DefaultAnswer: question.DefaultOption,
+			MultiSelect:   question.MultiSelect,
+			FreeText:      question.AllowOther,
+			Header:        question.Header,
+		})
+	}
+	waitCtx := ctx
+	if signal != nil {
+		waitCtx = signal
+	}
+	answer, err := service.AskQuestions(converted, waitCtx)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]any, 0, len(answer.Answers))
+	for _, item := range answer.Answers {
+		selected := make([]any, 0, len(item.Selected))
+		for _, option := range item.Selected {
+			selected = append(selected, option)
+		}
+		items = append(items, map[string]any{
+			"question":       item.Question,
+			"answer":         item.Answer,
+			"isCustomAnswer": item.IsCustomAnswer,
+			"selected":       selected,
+		})
+	}
+	return coreengine.QuizAnswer{
+		"requestId":      answer.RequestID,
+		"answer":         answer.Answer,
+		"isCustomAnswer": answer.IsCustomAnswer,
+		"answers":        items,
+	}, nil
+}
+
 func buildDefaultEngineServices() *coreengine.EngineServices {
 	return &coreengine.EngineServices{
 		ChatHistory:     chatHistoryPort{service: services.Services.ChatHistory},
@@ -230,6 +280,7 @@ func buildDefaultEngineServices() *coreengine.EngineServices {
 		SystemMessage:   systemMessagePort{service: services.Services.SystemMessage},
 		Model:           modelPort{},
 		MCP:             mcpPort{},
+		Quiz:            quizPort{},
 		SessionID:       cliSessionID,
 		QueueMessage:    enqueueAndDrain,
 	}

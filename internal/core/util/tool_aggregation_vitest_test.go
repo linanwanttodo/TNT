@@ -187,7 +187,8 @@ func TestFormatThinkingDuration(t *testing.T) {
 		locale string
 		want   string
 	}{
-		{400, "", "0.4s"},
+		{400, "", "1s"},
+		{0, "", "1s"},
 		{3200, "", "3s"},
 		{45_000, "", "45s"},
 		{216_000, "", "3m 36s"},

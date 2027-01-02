@@ -19,6 +19,11 @@ type ChatModal interface {
 	HandleKey(input string, key KeyState)
 }
 
+// MouseModal 是支持鼠标点击的弹窗（问答提示的问题标签/选项/自定义行/提交行）。
+type MouseModal interface {
+	HandleMouse(row, col int, kind string) bool
+}
+
 // PermissionRequestView 是等待审批的工具权限请求（对应 useChat 的 ActivePermissionRequest）。
 type PermissionRequestView struct {
 	ToolName             string

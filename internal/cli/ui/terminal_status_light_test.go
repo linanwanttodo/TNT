@@ -19,11 +19,11 @@ func TestSessionTitle(t *testing.T) {
 		name   string
 		want   string
 	}{
-		{SessionStatusIdle, "myproject", "myproject — TNT"},
-		{SessionStatusWorking, "myproject", TitleWorkingFrames[0] + " myproject — TNT"},
-		{SessionStatusWaiting, "myproject", "myproject — TNT"},
-		{SessionStatusIdle, "", "TNT"},
-		{SessionStatusWorking, "  ", TitleWorkingFrames[0] + " TNT"},
+		{SessionStatusIdle, "myproject", "myproject"},
+		{SessionStatusWorking, "myproject", TitleWorkingFrames[0] + " myproject"},
+		{SessionStatusWaiting, "myproject", "myproject"},
+		{SessionStatusIdle, "", ""},
+		{SessionStatusWorking, "  ", TitleWorkingFrames[0]},
 	}
 	for _, tc := range cases {
 		if got := SessionTitle(tc.status, tc.name); got != tc.want {
@@ -31,16 +31,16 @@ func TestSessionTitle(t *testing.T) {
 		}
 	}
 
-	if got := SessionTitle(SessionStatusIdle, "tnt", 960); got != "tnt — TNT" {
+	if got := SessionTitle(SessionStatusIdle, "tnt", 960); got != "tnt" {
 		t.Fatalf("idle elapsed = %q", got)
 	}
-	if got := SessionTitle(SessionStatusWaiting, "tnt", 960); got != "tnt — TNT" {
+	if got := SessionTitle(SessionStatusWaiting, "tnt", 960); got != "tnt" {
 		t.Fatalf("waiting elapsed = %q", got)
 	}
-	if got := SessionTitle(SessionStatusWorking, "tnt", 0); got != TitleWorkingFrames[0]+" tnt — TNT" {
+	if got := SessionTitle(SessionStatusWorking, "tnt", 0); got != TitleWorkingFrames[0]+" tnt" {
 		t.Fatalf("working 0 = %q", got)
 	}
-	if got := SessionTitle(SessionStatusWorking, "tnt", 480); got != TitleWorkingFrames[1]+" tnt — TNT" {
+	if got := SessionTitle(SessionStatusWorking, "tnt", 480); got != TitleWorkingFrames[1]+" tnt" {
 		t.Fatalf("working 480 = %q", got)
 	}
 
@@ -67,15 +67,15 @@ func withFakeStdout(t *testing.T, isTTY bool) *[]string {
 
 func TestWriteTerminalTitleTTY(t *testing.T) {
 	written := withFakeStdout(t, true)
-	WriteTerminalTitle("tnt — TNT")
-	if len(*written) != 1 || (*written)[0] != "\x1b]0;tnt — TNT\x07" {
+	WriteTerminalTitle("tnt")
+	if len(*written) != 1 || (*written)[0] != "\x1b]0;tnt\x07" {
 		t.Fatalf("written = %q", *written)
 	}
 }
 
 func TestWriteTerminalTitleNoTTY(t *testing.T) {
 	written := withFakeStdout(t, false)
-	WriteTerminalTitle("tnt — TNT")
+	WriteTerminalTitle("tnt")
 	if len(*written) != 0 {
 		t.Fatalf("written = %q", *written)
 	}
@@ -116,7 +116,7 @@ func TestTerminalStatusLightAnimatesWorking(t *testing.T) {
 	written := withFakeStdout(t, true)
 	light := NewTerminalStatusLight()
 	light.Update(SessionStatusWorking, "tnt")
-	if len(*written) == 0 || (*written)[0] != "\x1b]0;"+TitleWorkingFrames[0]+" tnt — TNT\x07" {
+	if len(*written) == 0 || (*written)[0] != "\x1b]0;"+TitleWorkingFrames[0]+" tnt\x07" {
 		t.Fatalf("written = %q", *written)
 	}
 	if !light.Animating() {
@@ -131,7 +131,7 @@ func TestTerminalStatusLightIdleOnTurnEnd(t *testing.T) {
 	light.Update(SessionStatusWorking, "tnt")
 	light.Update(SessionStatusIdle, "tnt")
 	last := (*written)[len(*written)-1]
-	if last != "\x1b]0;tnt — TNT\x07" {
+	if last != "\x1b]0;tnt\x07" {
 		t.Fatalf("last = %q", last)
 	}
 	if light.Animating() {
@@ -147,7 +147,7 @@ func TestTerminalStatusLightNoAnimationWhenIdle(t *testing.T) {
 	if light.Animating() {
 		t.Fatal("idle must not animate")
 	}
-	if len(*written) != 1 || (*written)[0] != "\x1b]0;tnt — TNT\x07" {
+	if len(*written) != 1 || (*written)[0] != "\x1b]0;tnt\x07" {
 		t.Fatalf("written = %q", *written)
 	}
 }
@@ -158,7 +158,7 @@ func TestTerminalStatusLightRestoresIdleOnStop(t *testing.T) {
 	light.Update(SessionStatusWorking, "tnt")
 	light.Stop()
 	last := (*written)[len(*written)-1]
-	if last != "\x1b]0;tnt — TNT\x07" {
+	if last != "\x1b]0;tnt\x07" {
 		t.Fatalf("last = %q", last)
 	}
 }

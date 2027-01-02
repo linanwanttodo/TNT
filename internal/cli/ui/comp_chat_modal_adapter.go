@@ -108,6 +108,10 @@ func (m *quizModal) HandleKey(input string, key KeyState) {
 	m.prompt.HandleKey(input, modalKey(key))
 }
 
+func (m *quizModal) HandleMouse(row, col int, kind string) bool {
+	return m.prompt.HandleMouse(row, col, kind)
+}
+
 type commandInputModal struct {
 	prompt *CommandInputPrompt
 }

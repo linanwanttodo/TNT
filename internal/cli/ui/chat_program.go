@@ -379,6 +379,12 @@ func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {
 	case tea.MouseLeft:
 		switch msg.(type) {
 		case tea.MouseClickMsg:
+			if m.chat.modal != nil {
+				if m.chat.HandleModalMouse(mouse.Y, mouse.X, "press") {
+					return
+				}
+				return
+			}
 			if m.chat.HandleScreenMouse(mouse.Y, mouse.X, "press") {
 				return
 			}

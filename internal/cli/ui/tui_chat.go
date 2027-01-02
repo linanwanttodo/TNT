@@ -81,6 +81,8 @@ type TUIChat struct {
 	StreamOutputTokens  int
 	StreamTokenRate     float64
 	TurnSummary         string
+	// turnSummaries 把每轮结束后的灰色统计行挂到对应助手消息（消息 id 或 idx:序号），只用于界面。
+	turnSummaries       map[string]string
 	turnStatsActive     bool
 	turnStatsStart      time.Time
 	turnStatsBaseIn     int
@@ -158,6 +160,7 @@ type TUIChat struct {
 	ActiveCommandInput *coreservices.CommandInputRequest
 	modal              ChatModal
 	modalKey           string
+	modalTop           int
 
 	OnSubmit             func(text string)
 	OnSubmitImages       func(text string, images map[string][]byte)
@@ -625,6 +628,16 @@ func (c *TUIChat) transcriptHash() uint64 {
 			writeToolState(state)
 		}
 	}
+	summaryKeys := make([]string, 0, len(c.turnSummaries))
+	for key := range c.turnSummaries {
+		summaryKeys = append(summaryKeys, key)
+	}
+	sort.Strings(summaryKeys)
+	writeUint(uint64(len(summaryKeys)))
+	for _, key := range summaryKeys {
+		writeStr(key)
+		writeStr(c.turnSummaries[key])
+	}
 	for _, notice := range GetSessionNotices() {
 		writeUint(uint64(notice.ID))
 		writeStr(notice.Text)
@@ -692,6 +705,9 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		if len(lines) == 0 {
 			continue
 		}
+		if summary := c.turnSummaries[turnSummaryKey(item, index)]; summary != "" {
+			lines = append(lines, tuiTranscriptLine{text: tuiStyle(summary, th.Text.Secondary, false, false, false)})
+		}
 		rendered = append(rendered, renderedHistory{index: index, lines: lines, key: "h:" + itoa(index)})
 	}
 	visibleCount := 0
@@ -736,11 +752,6 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		if lines := streamProps.RenderLines(); len(lines) > 0 {
 			items = append(items, virtualItemFor("streaming", lines))
 		}
-	}
-	if c.TurnSummary != "" {
-		items = append(items, virtualItemFor("turn-summary", []tuiTranscriptLine{{
-			text: tuiStyle(c.TurnSummary, th.Text.Secondary, false, false, false),
-		}}))
 	}
 	if c.EditSelectorOpen {
 		items = append(items, virtualItemFor("edit-selector", []tuiTranscriptLine{{
@@ -2487,6 +2498,18 @@ func (c *TUIChat) moveComposerCursorTo(point selection.VisualPoint) {
 }
 
 // HandleComposerMouse 处理输入框上的鼠标按下、拖动与松开；坐标是屏幕 0 起行列。
+// HandleModalMouse 把屏幕坐标（0 起行）转发给当前弹窗的鼠标处理。
+func (c *TUIChat) HandleModalMouse(screenRow, col int, kind string) bool {
+	if c.modal == nil {
+		return false
+	}
+	handler, ok := c.modal.(MouseModal)
+	if !ok {
+		return false
+	}
+	return handler.HandleMouse(screenRow-c.modalTop, col, kind)
+}
+
 func (c *TUIChat) HandleComposerMouse(row, col int, kind string) bool {
 	if !c.InputHasFocus() {
 		return false
@@ -3082,7 +3105,7 @@ func (c *TUIChat) View() string {
 	if c.ActiveScreen() {
 		c.lastRowMeta = nil
 		c.lastRendered = true
-		return c.navModel.Render()
+		return padFrameWidth(c.navModel.Render(), c.Props.Columns)
 	}
 	status := c.statusLines()
 	composer := c.composerLines()
@@ -3200,6 +3223,9 @@ func (c *TUIChat) View() string {
 		addLine(line, clickKey)
 	}
 	composerTop := len(lines)
+	if c.modal != nil {
+		c.modalTop = composerTop
+	}
 	skillRowStart := c.composerInputOffset + c.composerInputLineCount
 	for index, line := range composer {
 		clickKey := ""
@@ -3226,7 +3252,30 @@ func (c *TUIChat) View() string {
 	}
 	c.lastRowMeta = meta
 	c.lastRendered = true
+	return padFrameWidth(strings.Join(lines, "\n"), c.Props.Columns)
+}
+
+// padFrameWidth 把整帧每行用空格补足到终端宽度：Bubble Tea v2 只重绘新帧覆盖到的单元格，
+// 行尾短于上一帧时旧内容会留在屏幕上，补满宽度让整行都参与覆盖。
+func padFrameWidth(frame string, width int) string {
+	if width <= 0 {
+		return frame
+	}
+	lines := strings.Split(frame, "\n")
+	for index, line := range lines {
+		if visible := ansi.StringWidth(line); visible < width {
+			lines[index] = line + strings.Repeat(" ", width-visible)
+		}
+	}
 	return strings.Join(lines, "\n")
+}
+
+// turnSummaryKey 是某条历史消息在 turnSummaries 里的键：优先用稳定消息 id，旧消息退回序号。
+func turnSummaryKey(item core.ChatHistoryItem, index int) string {
+	if item.MessageID != "" {
+		return item.MessageID
+	}
+	return "idx:" + itoa(index)
 }
 
 // showCopyToast 在右上角显示短暂的“已复制”提示。

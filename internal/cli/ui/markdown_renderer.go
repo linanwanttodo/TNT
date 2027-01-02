@@ -266,8 +266,11 @@ func mdRenderTable(block mdTableBlock, theme uiThemeTokens) string {
 	lines = append(lines, rule("┌", "┬", "┐"))
 	lines = append(lines, renderRow(block.header)...)
 	lines = append(lines, rule("├", "┼", "┤"))
-	for _, row := range block.rows {
+	for index, row := range block.rows {
 		lines = append(lines, renderRow(row)...)
+		if index < len(block.rows)-1 {
+			lines = append(lines, rule("├", "┼", "┤"))
+		}
 	}
 	lines = append(lines, rule("└", "┴", "┘"))
 	_ = theme
