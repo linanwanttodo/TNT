@@ -172,10 +172,22 @@ func (b *SkillsBrowser) View() string {
 	if len(b.skills) > 0 && len(rows) == 0 {
 		lines = append(lines, uiStyle(i18n.T("plugins.browser.noMatches", nil), th.TextSecondary, "", false, false, false, false, true))
 	}
-	windowStart := maxInt(0, minInt(b.selected-(skillsMaxVisibleRows-1), len(rows)-skillsMaxVisibleRows))
+	capacity := shellBodyCapacity(CurrentTerminalSize().Rows, true, false, true)
+	fixedRows := 2 // 搜索行 + 空行
+	if len(b.diagnostics) > 0 {
+		fixedRows++
+	}
+	if len(b.skills) == 0 || len(rows) == 0 {
+		fixedRows++
+	}
+	maxVisibleRows := (capacity - fixedRows - 2) / 2 // 每项占两行，再留尾部空行与状态行
+	if maxVisibleRows < 1 {
+		maxVisibleRows = skillsMaxVisibleRows
+	}
+	windowStart := maxInt(0, minInt(b.selected-(maxVisibleRows-1), len(rows)-maxVisibleRows))
 	visible := rows
-	if len(rows) > skillsMaxVisibleRows {
-		end := minInt(len(rows), windowStart+skillsMaxVisibleRows)
+	if len(rows) > maxVisibleRows {
+		end := minInt(len(rows), windowStart+maxVisibleRows)
 		visible = rows[windowStart:end]
 	}
 	check := CurrentSymbols().Check

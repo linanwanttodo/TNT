@@ -336,31 +336,6 @@ func defaultTUIChatCommands(includeVoice bool) []SlashCommandUIItem {
 			Category:       "system",
 		})
 	}
-	// 已安装插件贡献的斜杠命令（命名空间由插件提供）与 TUI 扩展命令。
-	if loaded := plugins.LoadAllPlugins(); len(loaded.Commands) > 0 {
-		for _, command := range loaded.Commands {
-			if command.Name == "" || seen[command.Name] {
-				continue
-			}
-			seen[command.Name] = true
-			items = append(items, SlashCommandUIItem{
-				Name:        command.Name,
-				Description: command.Description,
-				Category:    "assistant",
-			})
-		}
-	}
-	for _, command := range plugins.TUICommands() {
-		if command.Name == "" || seen[command.Name] {
-			continue
-		}
-		seen[command.Name] = true
-		items = append(items, SlashCommandUIItem{
-			Name:        command.Name,
-			Description: command.Description,
-			Category:    "assistant",
-		})
-	}
 	return items
 }
 
@@ -1918,6 +1893,24 @@ func (c *TUIChat) appendInlinePaletteEntries(matches []SlashCommand, filter stri
 	for _, item := range SkillSuggestionItems(c.skillSources(), skillQuery) {
 		skillGroup = append(skillGroup, SlashCommand{Name: item.Label, Description: item.Description, Category: "skill"})
 	}
+	needle := strings.ToLower(strings.TrimSpace(pluginQuery))
+	appendPluginCommand := func(name, description string) {
+		if name == "" {
+			return
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(name+" "+description), needle) {
+			return
+		}
+		pluginGroup = append(pluginGroup, SlashCommand{Name: name, Description: description, Category: "plugin"})
+	}
+	if loaded := plugins.LoadAllPlugins(); len(loaded.Commands) > 0 {
+		for _, command := range loaded.Commands {
+			appendPluginCommand(command.Name, command.Description)
+		}
+	}
+	for _, command := range plugins.TUICommands() {
+		appendPluginCommand(command.Name, command.Description)
+	}
 	for _, item := range PluginSuggestionItems(c.pluginSources(), pluginQuery) {
 		pluginGroup = append(pluginGroup, SlashCommand{Name: item.Label, Description: item.Description, Category: "plugin"})
 	}
@@ -1939,7 +1932,7 @@ func slashPaletteGroup(command SlashCommand) string {
 
 // slashPaletteLabel 是补全行的名称：内联条目本身就是 skill:<名称>/plugin:<名称>，命令加前缀 /。
 func slashPaletteLabel(command SlashCommand) string {
-	if command.Category == "skill" || command.Category == "plugin" {
+	if command.Category == "skill" || (command.Category == "plugin" && strings.HasPrefix(command.Name, "plugin:")) {
 		return command.Name
 	}
 	return "/" + command.Name

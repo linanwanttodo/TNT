@@ -174,14 +174,23 @@ func (m *CommandPaletteModel) render() string {
 	if index < 0 {
 		index = 0
 	}
-	first := index - commandPaletteMaxVisible + 1
-	if first > len(matches)-commandPaletteMaxVisible {
-		first = len(matches) - commandPaletteMaxVisible
+	capacity := shellBodyCapacity(CurrentTerminalSize().Rows, true, false, true)
+	fixedRows := 3 // 过滤提示、输入行、空行
+	if len(matches) == 0 {
+		fixedRows++
+	}
+	maxVisible := capacity - fixedRows
+	if maxVisible < 1 {
+		maxVisible = commandPaletteMaxVisible
+	}
+	first := index - maxVisible + 1
+	if first > len(matches)-maxVisible {
+		first = len(matches) - maxVisible
 	}
 	if first < 0 {
 		first = 0
 	}
-	windowEnd := first + commandPaletteMaxVisible
+	windowEnd := first + maxVisible
 	if windowEnd > len(matches) {
 		windowEnd = len(matches)
 	}

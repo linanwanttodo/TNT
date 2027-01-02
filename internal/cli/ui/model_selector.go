@@ -455,7 +455,22 @@ func (m *ModelSelectorModel) render() string {
 	if nameCol < 6 {
 		nameCol = 6
 	}
-	const maxVisible = 9
+	// 列表撑满整屏外壳正文区，不写死可见行数；扣掉标题/搜索/页签、状态行与提示占用的行。
+	capacity := shellBodyCapacity(CurrentTerminalSize().Rows, false, false, true)
+	fixedRows := 5 // title + search + tabs + blank + status
+	if m.loading {
+		fixedRows++
+	}
+	if m.errMessage != "" {
+		fixedRows++
+	}
+	if m.notice != "" && !m.loading {
+		fixedRows++
+	}
+	maxVisible := capacity - fixedRows
+	if maxVisible < 1 {
+		maxVisible = 1
+	}
 	windowStart := 0
 	if len(m.options) > maxVisible {
 		windowStart = maxInt(0, minInt(m.selectedIndex-(maxVisible-1), len(m.options)-maxVisible))
