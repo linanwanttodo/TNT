@@ -124,6 +124,39 @@ func TestBrandBanner(t *testing.T) {
 	})
 }
 
+func TestBrandBannerWordmarkRowsHaveEqualWidth(t *testing.T) {
+	withDefaultEffort(t)
+	t191SetLocaleEn(t)
+	t.Setenv("NO_COLOR", "")
+	for _, columns := range []int{120, 100, 80, 60, 24} {
+		logo := brandLogoFor(columns)
+		gridWidth := 0
+		for _, row := range logo {
+			if n := len([]rune(row)); n > gridWidth {
+				gridWidth = n
+			}
+		}
+		wantWidth := brandLogoLeftMargin + gridWidth
+		for _, frame := range []int{0, 6, BrandAnimationFrames - 1} {
+			lines := strings.Split(ansi.Strip(RenderBrandBanner(BrandBannerProps{Version: "1.0.0", Columns: columns, Frame: frame})), "\n")
+			if len(lines) <= len(logo) {
+				t.Fatalf("columns=%d frame=%d has %d lines for %d logo rows", columns, frame, len(lines), len(logo))
+			}
+			for i := range logo {
+				if got := ansi.StringWidth(lines[i]); got != wantWidth {
+					t.Fatalf("columns=%d frame=%d row %d width = %d, want %d: %q", columns, frame, i, got, wantWidth, lines[i])
+				}
+			}
+			if strings.TrimSpace(lines[len(logo)]) != "" {
+				t.Fatalf("columns=%d frame=%d should keep a blank line after the wordmark: %q", columns, frame, lines[len(logo)])
+			}
+			if !strings.Contains(lines[len(logo)+1], "TNT CLI v1.0.0") {
+				t.Fatalf("columns=%d frame=%d info lines must start below the wordmark: %q", columns, frame, lines[len(logo)+1])
+			}
+		}
+	}
+}
+
 // 三行说明共享同一条左边缘，且贴终端的第 0 列（真实终端里方块字符按一格画，
 // 不能用字标宽度去补空格，否则三行会被推出不同的偏移）。
 func TestBrandBannerInfoLinesShareColumnZero(t *testing.T) {

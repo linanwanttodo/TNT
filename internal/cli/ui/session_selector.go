@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	coreconfig "github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	"github.com/linanwanttodo/TNT/internal/core/session"
 )
@@ -206,7 +207,13 @@ func (s *SessionSelector) View() string {
 		if globalIndex == s.selectedIndex {
 			indicator = "> "
 		}
-		titleLine := indicator + formatSessionMessage(item.Title)
+		displayTitle := formatSessionMessage(item.Title)
+		if item.Title != "" && item.Title != coreconfig.DefaultSessionTitle {
+			displayTitle = session.SessionLabel(item.Title, item.SessionID)
+		} else if item.SessionID != "" {
+			displayTitle = session.SessionIDPrefix(item.SessionID)
+		}
+		titleLine := indicator + displayTitle
 		if item.SessionID != "" && item.SessionID == currentID {
 			titleLine += "  " + check
 		}

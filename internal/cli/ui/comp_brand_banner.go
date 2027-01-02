@@ -167,9 +167,6 @@ func renderBrandWordmark(rows []string, frame int, color bool, th theme.Theme) [
 			glyph := brandGlyphColor(base, r, c, wavePos)
 			cells = append(cells, cell{ch: grid[r][c], token: brandHexToken(glyph)})
 		}
-		for len(cells) > 0 && cells[len(cells)-1].ch == ' ' {
-			cells = cells[:len(cells)-1]
-		}
 		var b strings.Builder
 		b.WriteString(strings.Repeat(" ", brandLogoLeftMargin))
 		for i := 0; i < len(cells); {
@@ -188,7 +185,7 @@ func renderBrandWordmark(rows []string, frame int, color bool, th theme.Theme) [
 			b.WriteString(text)
 			i = j
 		}
-		out = append(out, strings.TrimRight(b.String(), " "))
+		out = append(out, b.String())
 	}
 	return out
 }

@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 	coreusage "github.com/linanwanttodo/TNT/internal/core/usage"
 )
 
@@ -129,6 +130,17 @@ func renderTable(headers []string, rows [][]string, rightAligned []bool) []strin
 		lines = append(lines, formatRow(row))
 	}
 	return lines
+}
+
+func sessionDisplayName(sessionID string) string {
+	if title := coresession.SessionTitleByID(sessionID); title != "" {
+		prefix := coresession.SessionIDPrefix(sessionID)
+		if prefix != "" {
+			return title + " (" + prefix + ")"
+		}
+		return title
+	}
+	return shortSessionID(sessionID)
 }
 
 func shortSessionID(sessionID string) string {
@@ -295,7 +307,7 @@ func sessionTableLines(summary coreusage.UsageSummary) []string {
 	rows := make([][]string, 0, shown)
 	for _, session := range summary.Sessions[:shown] {
 		rows = append(rows, []string{
-			shortSessionID(session.SessionID),
+			sessionDisplayName(session.SessionID),
 			strconv.Itoa(session.Requests),
 			coreusage.FormatUsageTokens(float64(session.TotalTokens)),
 			coreusage.FormatUsageCost(session.Cost),

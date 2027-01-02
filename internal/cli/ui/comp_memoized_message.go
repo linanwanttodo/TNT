@@ -29,7 +29,7 @@ func uiBackgroundOpen(bg string) string {
 func padLineBackground(line, bg string, width int) string {
 	if width > 0 {
 		if visible := ansi.StringWidth(line); visible < width {
-			line += strings.Repeat(" ", width-visible)
+			line += uiStyle(strings.Repeat(" ", width-visible), "", bg, false, false, false, false, false)
 		}
 	}
 	open := uiBackgroundOpen(bg)
@@ -37,6 +37,7 @@ func padLineBackground(line, bg string, width int) string {
 		return line
 	}
 	line = strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+open)
+	line = strings.ReplaceAll(line, "\x1b[m", "\x1b[m"+open)
 	return open + line + "\x1b[0m"
 }
 

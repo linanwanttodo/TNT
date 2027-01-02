@@ -16,6 +16,7 @@ import (
 
 	"github.com/linanwanttodo/TNT/internal/cli/ui/theme"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
+	coresession "github.com/linanwanttodo/TNT/internal/core/session"
 	coreusage "github.com/linanwanttodo/TNT/internal/core/usage"
 )
 
@@ -580,7 +581,15 @@ func renderUsageSessionTable(summary coreusage.UsageSummary, width int, th theme
 		padStartDisplay(costHeader, costW)
 	lines = append(lines, tuiStyle(header, th.Text.Secondary, false, false, true))
 	for index, session := range summary.Sessions[:shown] {
-		name := padRightDisplay(shortUsageSessionID(session.SessionID), nameW)
+		label := shortUsageSessionID(session.SessionID)
+		if title := coresession.SessionTitleByID(session.SessionID); title != "" {
+			if prefix := coresession.SessionIDPrefix(session.SessionID); prefix != "" {
+				label = title + " (" + prefix + ")"
+			} else {
+				label = title
+			}
+		}
+		name := padRightDisplay(label, nameW)
 		lines = append(lines, tuiStyle(name, th.Text.Primary, false, false, false)+" "+
 			tuiStyle(padStartDisplay(rows[index].tokens, tokenW), th.Accent, true, false, false)+" "+
 			tuiStyle(padStartDisplay(rows[index].requests, requestW), th.Text.Primary, false, false, false)+" "+

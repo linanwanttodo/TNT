@@ -146,6 +146,21 @@ func titleModelConfig(model any) schemas.ModelConfig {
 	return schemas.ModelConfig{}
 }
 
+// TitleSessionFromUserMessage 在首条用户消息发出时用消息的一行摘要立即命名未命名会话。
+func TitleSessionFromUserMessage(userMessage string) *string {
+	current := coresession.GetCurrentSession()
+	if current.Title != "" && current.Title != config.DefaultSessionTitle {
+		return nil
+	}
+	text := strings.TrimSpace(userMessage)
+	title := oneLineTitle(&text)
+	if title == "" {
+		return nil
+	}
+	UpdateSessionTitleForTitle(title)
+	return &title
+}
+
 // TitleSessionOptions 是 TitleSessionIfUntitled 的入参。
 type TitleSessionOptions struct {
 	Session           *core.Session

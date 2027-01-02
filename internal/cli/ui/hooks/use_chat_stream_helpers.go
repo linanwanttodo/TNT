@@ -227,6 +227,13 @@ func (b *StreamCallbacksBundle) OnContentComplete(content string) {
 	b.roundReasoning = ""
 	b.completedRoundReasoning = ""
 	b.mu.Unlock()
+	svc := services.Services.ChatHistory
+	useService := svc != nil && svc.IsInitialized()
+	if content != "" && b.options.OnStreamingText != nil {
+		// 先把最终文本钉到覆盖层；界面层会保留它直到历史带上同内容的消息，避免闪出一帧空白。
+		value := content
+		b.options.OnStreamingText(&value)
+	}
 	b.clearStreamOverlay()
 	b.clearReasoningOverlay()
 	if content != "" && b.options.OnAssistantText != nil {
@@ -241,8 +248,6 @@ func (b *StreamCallbacksBundle) OnContentComplete(content string) {
 				util.Logger.Error("Failed to update chat history", map[string]any{"error": recovered})
 			}
 		}()
-		svc := services.Services.ChatHistory
-		useService := svc != nil && svc.IsInitialized()
 		if !useService && content != "" && b.options.SetChatHistory != nil {
 			b.options.SetChatHistory(func(prev []core.ChatHistoryItem) []core.ChatHistoryItem {
 				next := make([]core.ChatHistoryItem, 0, len(prev)+1)

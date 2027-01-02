@@ -10,6 +10,7 @@ import (
 
 	"charm.land/bubbletea/v2"
 
+	"github.com/linanwanttodo/TNT/internal/core/config"
 	"github.com/linanwanttodo/TNT/internal/core/i18n"
 	coreservices "github.com/linanwanttodo/TNT/internal/core/services"
 	"github.com/linanwanttodo/TNT/internal/core/session"
@@ -90,14 +91,15 @@ func waitForUpdate(updates <-chan struct{}) tea.Cmd {
 }
 
 type chatTUIModel struct {
-	props     TUIRootProps
-	chat      *TUIChat
-	bridge    *ChatBridge
-	lastCtrlC time.Time
-	light     *TerminalStatusLight
-	lastTitle SessionStatus
-	titleName string
-	ticking   bool
+	props      TUIRootProps
+	chat       *TUIChat
+	bridge     *ChatBridge
+	lastCtrlC  time.Time
+	light      *TerminalStatusLight
+	lastTitle  SessionStatus
+	titleName  string
+	ticking    bool
+	lastScreen string
 }
 
 func newChatTUIModel(props TUIRootProps) *chatTUIModel {
@@ -120,7 +122,7 @@ func newChatTUIModel(props TUIRootProps) *chatTUIModel {
 	if ChatBridgeFactory != nil {
 		bridge = ChatBridgeFactory(props)
 	}
-	model := &chatTUIModel{props: props, chat: chat, bridge: bridge, light: NewTerminalStatusLight()}
+	model := &chatTUIModel{props: props, chat: chat, bridge: bridge, light: NewTerminalStatusLight(), lastScreen: chat.NavScreen}
 	if bridge != nil {
 		bridge.OpenScreen = chat.OpenScreen
 		bridge.ShowStatusMessage = chat.SetStatusMessage
@@ -259,12 +261,25 @@ func (m *chatTUIModel) updateTitle() {
 		status = SessionStatusWorking
 	}
 	name := filepath.Base(m.chat.Props.Directory)
+	if current := session.GetCurrentSession(); current.Title != "" && current.Title != config.DefaultSessionTitle {
+		name = current.Title
+	}
 	if status == m.lastTitle && name == m.titleName {
 		return
 	}
 	m.lastTitle = status
 	m.titleName = name
 	m.light.Update(status, name)
+}
+
+// screenChangeCmd 在进出全屏屏幕时整屏清一次，避免旧帧（启动字标等）残留在新屏幕上。
+func (m *chatTUIModel) screenChangeCmd() tea.Cmd {
+	screen := m.chat.NavScreen
+	if screen == m.lastScreen {
+		return nil
+	}
+	m.lastScreen = screen
+	return func() tea.Msg { return tea.ClearScreen() }
 }
 
 func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -301,6 +316,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, tea.Quit
 		}
+		return m, tea.Batch(m.scheduleTick(), m.screenChangeCmd())
 	case tea.PasteMsg:
 		m.stopBannerAnimation()
 		if m.chat.modal == nil && !m.chat.ActiveScreen() {
@@ -316,7 +332,7 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.bannerContentChanged() {
 			m.stopBannerAnimation()
 		}
-		return m, tea.Batch(waitForUpdate(m.bridge.Updates), m.scheduleTick())
+		return m, tea.Batch(waitForUpdate(m.bridge.Updates), m.scheduleTick(), m.screenChangeCmd())
 	case bannerTickMsg:
 		if m.chat.bannerFrame != 0 && m.chat.advanceBannerFrame() {
 			return m, m.scheduleBannerTick()
@@ -327,9 +343,9 @@ func (m *chatTUIModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.chat.advanceSpinner()
 		m.sync()
 		m.updateTitle()
-		return m, m.scheduleTick()
+		return m, tea.Batch(m.scheduleTick(), m.screenChangeCmd())
 	}
-	return m, m.scheduleTick()
+	return m, tea.Batch(m.scheduleTick(), m.screenChangeCmd())
 }
 
 func (m *chatTUIModel) handleMouse(msg tea.MouseMsg) {

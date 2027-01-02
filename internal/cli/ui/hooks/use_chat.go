@@ -547,7 +547,16 @@ func (c *ChatController) ExecuteStreamingResponse(newHistory []core.ChatHistoryI
 			c.lastAssistantText = &value
 			c.mu.Unlock()
 		},
-		OnStreamingText:      func(text *string) { c.StreamingText = text; c.notifyChange() },
+		OnStreamingText: func(text *string) {
+			c.mu.Lock()
+			if text == nil && c.StreamingText != nil && *c.StreamingText != "" {
+				// 保留最终文本覆盖层，直到历史里出现同内容的助手消息（避免闪屏）。
+			} else {
+				c.StreamingText = text
+			}
+			c.mu.Unlock()
+			c.notifyChange()
+		},
 		OnStreamingReasoning: func(text *string) { c.StreamingReasoning = text; c.notifyChange() },
 	})
 
@@ -1047,6 +1056,7 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 
 		newHistory := append(append([]core.ChatHistoryItem{}, currentChatHistory...), formattedQueued)
 		c.setChatHistoryValue(newHistory)
+		c.titleSessionFromUserMessage(userText)
 		c.QueuedMessages = removeQueuedMessage(c.QueuedMessages, queuedForDisplay)
 		c.ExecuteStreamingResponse(newHistory, currentCompactionIndex)
 		return
@@ -1119,8 +1129,50 @@ func (c *ChatController) ProcessMessage(message string, imageMap map[string][]by
 
 	newHistory := append(append([]core.ChatHistoryItem{}, currentChatHistory...), newUserMessage)
 	c.setChatHistoryValue(newHistory)
+	c.titleSessionFromUserMessage(userText)
 	c.QueuedMessages = removeQueuedMessage(c.QueuedMessages, compactionQueuedMessage)
 	c.ExecuteStreamingResponse(newHistory, currentCompactionIndex)
+}
+
+// RefreshHistoryFromService 同步服务里的历史，并在助手消息已覆盖流式内容时收起覆盖层。
+func (c *ChatController) RefreshHistoryFromService() {
+	svc := services.Services.ChatHistory
+	if svc == nil {
+		return
+	}
+	history := svc.GetHistory()
+	c.mu.Lock()
+	c.ChatHistory = history
+	if c.StreamingText != nil && streamingTextSettled(history, *c.StreamingText) {
+		c.StreamingText = nil
+	}
+	c.mu.Unlock()
+}
+
+func streamingTextSettled(history []core.ChatHistoryItem, text string) bool {
+	if strings.TrimSpace(text) == "" {
+		return true
+	}
+	for index := len(history) - 1; index >= 0; index-- {
+		item := history[index]
+		if item.Hidden {
+			continue
+		}
+		if item.Message.Role == "assistant" {
+			return strings.TrimSpace(messageContentString(item.Message.Content)) == strings.TrimSpace(text)
+		}
+		if item.Message.Role == "user" {
+			break
+		}
+	}
+	return false
+}
+
+// titleSessionFromUserMessage 在首条用户消息发出时立即命名会话。
+func (c *ChatController) titleSessionFromUserMessage(userText string) {
+	if title := cliSession.TitleSessionFromUserMessage(userText); title != nil && *title != "" {
+		c.notifyChange()
+	}
 }
 
 func (c *ChatController) processQueuedMessage(message string, imageMap map[string][]byte) {

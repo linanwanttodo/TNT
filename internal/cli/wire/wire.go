@@ -445,7 +445,10 @@ func newChatBridge(props ui.TUIRootProps) *ui.ChatBridge {
 		}
 	}
 	if services.Services.ChatHistory != nil {
-		services.Services.ChatHistory.On("stateChanged", func(_ ...any) { notify() })
+		services.Services.ChatHistory.On("stateChanged", func(_ ...any) {
+			controller.RefreshHistoryFromService()
+			notify()
+		})
 	}
 	for _, event := range []string{"messageQueued", "messageDequeued", "messageRemoved", "messageUpdated", "messageCleared"} {
 		clistream.MessageQueueInstance.On(event, func(any) { notify() })

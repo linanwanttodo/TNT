@@ -2050,6 +2050,48 @@ func GetCurrentSession() core.Session {
 	return GetSessionManager().GetCurrentSession()
 }
 
+// SessionTitleByID 返回会话的已存标题；未知会话或默认标题返回空串。
+func SessionTitleByID(sessionID string) string {
+	if sessionID == "" {
+		return ""
+	}
+	manager := GetSessionManager()
+	manager.mu.Lock()
+	var liveTitle string
+	if manager.currentSession != nil && manager.currentSession.SessionID == sessionID {
+		liveTitle = manager.currentSession.Title
+	}
+	manager.mu.Unlock()
+	if liveTitle != "" && liveTitle != config.DefaultSessionTitle {
+		return liveTitle
+	}
+	if meta := SessionStoreSingleton.readMeta(sessionID); meta != nil && meta.Title != "" && meta.Title != config.DefaultSessionTitle {
+		return meta.Title
+	}
+	return ""
+}
+
+// SessionIDPrefix 返回会话 id 的前 8 位。
+func SessionIDPrefix(sessionID string) string {
+	runes := []rune(sessionID)
+	if len(runes) > 8 {
+		return string(runes[:8])
+	}
+	return sessionID
+}
+
+// SessionLabel 组合 "标题 (id 前 8 位)"；无有效标题时只返回 id 前 8 位。
+func SessionLabel(title, sessionID string) string {
+	prefix := SessionIDPrefix(sessionID)
+	if title != "" && title != config.DefaultSessionTitle {
+		if prefix == "" {
+			return title
+		}
+		return title + " (" + prefix + ")"
+	}
+	return prefix
+}
+
 // StartNewSession 开启新会话（先丢弃旧会话的团队状态与租约）。
 func StartNewSession(history []core.ChatHistoryItem) core.Session {
 	if history == nil {
