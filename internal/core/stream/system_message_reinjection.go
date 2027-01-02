@@ -196,6 +196,8 @@ type ReinjectionPlan struct {
 	Appends []string
 	// PerSection 是每个 section 的处置。
 	PerSection []SectionReinjectionVerdict
+	// PrefixRewritten 表示整段前缀被重写，调用方需丢弃旧前缀状态。
+	PrefixRewritten bool
 }
 
 // PlanSectionReinjection 逐 section 决定本轮发送内容：模型已知的 section 沿用基线字节，
@@ -241,6 +243,14 @@ func PlanSectionReinjection(input PlanSectionReinjectionInput) ReinjectionPlan {
 			continue
 		}
 
+		// 基础提示词切换（例如 Full 与精简模式互换）整体重写前缀，避免旧提示词继续留在 system。
+		if section.ID == "base" {
+			forcedRewrite = true
+			perSection = append(perSection, SectionReinjectionVerdict{ID: section.ID, Action: "full"})
+			requestTexts = append(requestTexts, current.Text)
+			continue
+		}
+
 		// 已知但已变化：前缀保留原字节，能走历史就发增量。
 		if !input.CarriesInHistory {
 			forcedRewrite = true
@@ -283,9 +293,10 @@ func PlanSectionReinjection(input PlanSectionReinjectionInput) ReinjectionPlan {
 			perSection[i].Action = "full"
 		}
 		return ReinjectionPlan{
-			PrefixText: strings.Join(prefixParts, ""),
-			Appends:    []string{},
-			PerSection: perSection,
+			PrefixText:      strings.Join(prefixParts, ""),
+			Appends:         []string{},
+			PerSection:      perSection,
+			PrefixRewritten: true,
 		}
 	}
 

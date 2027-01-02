@@ -296,6 +296,12 @@ func runStreamChatResponse(
 				})
 				prefixNext = plan.PrefixText
 				sectionAppends = plan.Appends
+				if plan.PrefixRewritten {
+					state.SystemPrompt.Previous = nil
+					state.SystemPrompt.Request = nil
+					state.SystemPrompt.Updates = nil
+					state.SystemPrompt.UpdateAnchors = nil
+				}
 				for _, verdict := range plan.PerSection {
 					coreutil.SessionLog.Debug("System section " + verdict.ID + ": " + verdict.Action)
 				}

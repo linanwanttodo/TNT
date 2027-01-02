@@ -26,4 +26,15 @@ func TestIsLargeTaskHistory(t *testing.T) {
 	if !selection.IsLargeTaskHistory(followUp) {
 		t.Fatal("a follow-up keeps the large task tier")
 	}
+	reminder := "<system-reminder>\nHere is useful information about the environment you are running in:\n" +
+		strings.Repeat("context ", 60) + "\n</system-reminder>\n\nfix the typo in README"
+	if selection.IsLargeTaskHistory([]core.ChatHistoryItem{userItem(reminder)}) {
+		t.Fatal("harness reminder context must not make a short request large")
+	}
+	if selection.IsLargeTaskHistory([]core.ChatHistoryItem{userItem(strings.Repeat("<system-reminder>context</system-reminder>", 20))}) {
+		t.Fatal("reminder-only messages are not a large task")
+	}
+	if !selection.IsLargeTaskHistory([]core.ChatHistoryItem{userItem("<system-reminder>" + strings.Repeat("context ", 60) + "</system-reminder>\n\nrefactor the module")}) {
+		t.Fatal("large-task keywords in the user's own text still upgrade")
+	}
 }

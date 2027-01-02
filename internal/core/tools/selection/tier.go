@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/linanwanttodo/TNT/internal/core"
+	"github.com/linanwanttodo/TNT/internal/core/utils"
 )
 
 // largeTaskMinChars 是仅凭请求长度判为大任务的下限。
@@ -24,8 +25,8 @@ func IsLargeTaskHistory(history []core.ChatHistoryItem) bool {
 		if item.Hidden || item.Message.Role != "user" {
 			continue
 		}
-		text := messageText(item.Message.Content)
-		if strings.TrimSpace(text) == "" {
+		text := utils.StripServedReminders(messageText(item.Message.Content))
+		if text == "" {
 			continue
 		}
 		if len([]rune(text)) >= largeTaskMinChars {

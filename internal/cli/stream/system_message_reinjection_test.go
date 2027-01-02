@@ -290,6 +290,39 @@ func TestPlanSectionReinjection(t *testing.T) {
 		}
 	})
 
+	t.Run("rewrites the whole prefix when the base prompt changes", func(t *testing.T) {
+		baselines := corestream.CreateSectionBaselines()
+		corestream.PlanSectionReinjection(corestream.PlanSectionReinjectionInput{
+			Sections:         []corestream.SectionInput{{ID: "base", Text: "FULL PROMPT"}, {ID: "fullMode", Text: "FULL CONTEXT"}, {ID: "environment", Text: reinjectionEnvironmentV1}},
+			Baselines:        baselines,
+			RetainedHistory:  "",
+			ExistingUpdates:  []string{},
+			CarriesInHistory: true,
+		})
+		plan := corestream.PlanSectionReinjection(corestream.PlanSectionReinjectionInput{
+			Sections:         []corestream.SectionInput{{ID: "base", Text: "COMPACT PROMPT"}, {ID: "environment", Text: reinjectionEnvironmentV1}},
+			Baselines:        baselines,
+			RetainedHistory:  "",
+			ExistingUpdates:  []string{},
+			CarriesInHistory: true,
+		})
+		if !plan.PrefixRewritten {
+			t.Fatal("base prompt change must rewrite the prefix")
+		}
+		if plan.PrefixText != "COMPACT PROMPT"+reinjectionEnvironmentV1 {
+			t.Fatalf("prefixText = %q", plan.PrefixText)
+		}
+		if len(plan.Appends) != 0 {
+			t.Fatalf("appends = %#v", plan.Appends)
+		}
+		if got := planVerdictActions(plan.PerSection); !equalStrings(got, []string{"full", "full"}) {
+			t.Fatalf("actions = %#v", got)
+		}
+		if _, stale := baselines.ByID["fullMode"]; stale {
+			t.Fatal("dropped fullMode section must not survive the rewrite")
+		}
+	})
+
 	t.Run("clears its baselines idempotently", func(t *testing.T) {
 		baselines := corestream.CreateSectionBaselines()
 		corestream.PlanSectionReinjection(corestream.PlanSectionReinjectionInput{

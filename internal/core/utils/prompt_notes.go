@@ -45,6 +45,11 @@ func ComposeServedPrompt(userText string, notes []string) string {
 	return strings.Join(marked, "\n\n") + "\n\n" + userText
 }
 
+// StripServedReminders 去掉消息里的 harness 注记，只留用户原话。
+func StripServedReminders(text string) string {
+	return strings.TrimSpace(servedReminderPattern.ReplaceAllString(text, ""))
+}
+
 // SplitServedPrompt 把持久化的用户消息拆回用户原话与其前面的 harness 注记。
 func SplitServedPrompt(text string) (userText string, notes []string) {
 	notes = make([]string, 0)
