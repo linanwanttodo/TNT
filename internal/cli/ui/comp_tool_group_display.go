@@ -249,7 +249,7 @@ func (d *ToolItemDisplay) expanded(terminal bool) bool {
 	if d.Override != nil {
 		return *d.Override
 	}
-	return IsToolOutputExpanded() || !terminal
+	return IsToolOutputExpanded()
 }
 
 // Click 切换本次调用的折叠状态。
@@ -283,10 +283,6 @@ func (d *ToolItemDisplay) Render() []string {
 	theme := tuiTheme()
 	state := d.Props.ToolState
 	terminal := isTerminalStatus(state.Status)
-	if terminal && !d.wasTerminal {
-		value := false
-		d.Override = &value
-	}
 	d.wasTerminal = terminal
 	nowMs := time.Now().UnixMilli()
 	if !terminal && d.startedAt == nil {

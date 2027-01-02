@@ -266,19 +266,19 @@ func TestToolItemDisplay(t *testing.T) {
 		}
 	})
 
-	t.Run("folds output again when call finishes", func(t *testing.T) {
+	t.Run("keeps running output folded so the transcript does not flicker", func(t *testing.T) {
 		state := c192MockToolState(func(s *core.ToolCallState) {
 			s.Status = "calling"
 			s.Output = []core.ContextItem{{Name: "Bash", Content: longOutput}}
 		})
 		item := NewToolItemDisplay(ToolItemDisplayProps{ToolState: state})
-		if frame := c192Join(item.Render()); !strings.Contains(frame, "output-line-1") {
-			t.Fatalf("running call should show output:\n%s", frame)
+		if frame := c192Join(item.Render()); strings.Contains(frame, "output-line-1") {
+			t.Fatalf("running call should stay folded:\n%s", frame)
 		}
 		item.Props.ToolState.Status = "done"
 		frame := c192Join(item.Render())
 		if strings.Contains(frame, "output-line-10") || !strings.Contains(frame, "earlier lines, click to expand") {
-			t.Fatalf("finished call should fold:\n%s", frame)
+			t.Fatalf("finished call should stay folded:\n%s", frame)
 		}
 	})
 
@@ -563,7 +563,7 @@ func TestToolGroupDisplay(t *testing.T) {
 		}
 	})
 
-	t.Run("bounds streaming output without dumping every row", func(t *testing.T) {
+	t.Run("keeps streaming output folded until the user expands it", func(t *testing.T) {
 		outputLines := make([]string, 0, 500)
 		for i := 1; i <= 500; i++ {
 			outputLines = append(outputLines, fmt.Sprintf("stream-row-%d", i))
@@ -573,13 +573,11 @@ func TestToolGroupDisplay(t *testing.T) {
 			s.Output = []core.ContextItem{{Name: "Bash", Content: strings.Join(outputLines, "\n")}}
 		})
 		frame := c192Join(RenderToolItemDisplay(ToolItemDisplayProps{ToolState: state}))
-		for _, want := range []string{"stream-row-1", "stream-row-30", "470 more lines omitted while the call runs"} {
-			if !strings.Contains(frame, want) {
-				t.Fatalf("missing %q:\n%s", want, frame)
-			}
+		if strings.Contains(frame, "stream-row-1") || strings.Contains(frame, "stream-row-30") {
+			t.Fatalf("streaming output should stay folded:\n%s", frame)
 		}
-		if strings.Contains(frame, "stream-row-31") || strings.Contains(frame, "full output saved to") {
-			t.Fatalf("unexpected frame:\n%s", frame)
+		if !strings.Contains(frame, "click to expand") {
+			t.Fatalf("folded streaming call should offer expand hint:\n%s", frame)
 		}
 	})
 

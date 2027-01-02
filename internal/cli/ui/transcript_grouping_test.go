@@ -24,10 +24,15 @@ func toolOnlyAssistant(id string) core.ChatHistoryItem {
 
 func TestHistoryItemsAggregatesConsecutiveToolRounds(t *testing.T) {
 	chat := NewTUIChat(TUIChatProps{Columns: 100, Rows: 30})
+	withReasoning := func(item core.ChatHistoryItem) core.ChatHistoryItem {
+		end := int64(1000)
+		item.Reasoning = &core.Reasoning{Text: "thinking", StartAt: 0, EndAt: &end}
+		return item
+	}
 	chat.ChatHistory = []core.ChatHistoryItem{
-		toolOnlyAssistant("m1"),
-		toolOnlyAssistant("m2"),
-		toolOnlyAssistant("m3"),
+		withReasoning(toolOnlyAssistant("m1")),
+		withReasoning(toolOnlyAssistant("m2")),
+		withReasoning(toolOnlyAssistant("m3")),
 	}
 	segments := 0
 	for _, item := range chat.historyItems() {

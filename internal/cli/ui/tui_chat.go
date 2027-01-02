@@ -712,12 +712,62 @@ func (c *TUIChat) historyItems() []VirtualItem {
 		}
 		visible = append(visible, visibleHistory{index: index, item: item})
 	}
-	entries := make([]coreutil.ToolSegmentEntry, len(visible))
-	for i, entry := range visible {
-		entries[i] = transcriptSegmentEntry(entry.item)
+	blocks := make([]coreutil.TranscriptBlock, 0, len(visible))
+	pending := make([]int, 0)
+	flushPending := func() {
+		if len(pending) == 0 {
+			return
+		}
+		toolCount := 0
+		hasThinking := false
+		var thinkingMs *int64
+		var thinkingStartAt *int64
+		for _, index := range pending {
+			item := visible[index].item
+			toolCount += len(item.ToolCallStates)
+			if reasoning := item.Reasoning; reasoning != nil && strings.TrimSpace(reasoning.Text) != "" {
+				hasThinking = true
+				if reasoning.EndAt != nil && *reasoning.EndAt > reasoning.StartAt {
+					diff := *reasoning.EndAt - reasoning.StartAt
+					if thinkingMs != nil {
+						diff += *thinkingMs
+					}
+					thinkingMs = &diff
+				}
+				if reasoning.Active && reasoning.EndAt == nil && thinkingStartAt == nil {
+					value := reasoning.StartAt
+					thinkingStartAt = &value
+				}
+			}
+		}
+		if toolCount > 0 && len(pending) >= 2 {
+			indexes := append([]int(nil), pending...)
+			blocks = append(blocks, coreutil.TranscriptBlock{
+				Type: "segment", Indexes: indexes, HasThinking: hasThinking,
+				ThinkingMs: thinkingMs, ThinkingStartAt: thinkingStartAt, ToolCount: toolCount,
+			})
+		} else {
+			for _, index := range pending {
+				blocks = append(blocks, coreutil.TranscriptBlock{Type: "entry", Index: index})
+			}
+		}
+		pending = pending[:0]
 	}
+	for i, entry := range visible {
+		item := entry.item
+		noText := strings.TrimSpace(messageContentString(item.Message.Content)) == ""
+		hasTools := len(item.ToolCallStates) > 0
+		hasThinking := item.Reasoning != nil && strings.TrimSpace(item.Reasoning.Text) != ""
+		if item.Message.Role == "assistant" && noText && (hasTools || hasThinking) {
+			pending = append(pending, i)
+			continue
+		}
+		flushPending()
+		blocks = append(blocks, coreutil.TranscriptBlock{Type: "entry", Index: i})
+	}
+	flushPending()
 	rendered := make([]renderedHistory, 0, len(visible))
-	for _, block := range coreutil.SegmentToolEntries(entries) {
+	for _, block := range blocks {
 		if block.Type == "entry" {
 			entry := visible[block.Index]
 			props := MemoizedMessageProps{Item: entry.item, Index: entry.index, Width: c.Props.Columns}
