@@ -710,7 +710,7 @@ func quizTabLabel(question QuizPromptQuestion, index int) string {
 
 func (q *QuizPrompt) computeTabRanges() [][2]int {
 	tabs := make([]string, 0, len(q.questions)+2)
-	tabs = append(tabs, "Ask")
+	tabs = append(tabs, "AskQuestion")
 	for index, item := range q.questions {
 		tabs = append(tabs, compSanitizeTerminalText(quizTabLabel(item, index)))
 	}
@@ -735,7 +735,7 @@ func (q *QuizPrompt) Render() string {
 	}
 	theme := tuiTheme()
 	labels := make([]string, 0, len(q.questions)+2)
-	labels = append(labels, "Ask")
+	labels = append(labels, "AskQuestion")
 	for index, item := range q.questions {
 		labels = append(labels, compSanitizeTerminalText(quizTabLabel(item, index)))
 	}

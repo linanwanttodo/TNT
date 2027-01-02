@@ -361,7 +361,7 @@ func TestQuizPromptCustomAnswerAndMouse(t *testing.T) {
 			},
 		})
 		prompt.Render()
-		if !prompt.HandleMouse(0, 6, "press") {
+		if !prompt.HandleMouse(0, 15, "press") {
 			t.Fatal("tab click not handled")
 		}
 		if !strings.Contains(prompt.Render(), "Second?") {
