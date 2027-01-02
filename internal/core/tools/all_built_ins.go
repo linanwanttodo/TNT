@@ -36,6 +36,7 @@ func AllBuiltInTools() []*Tool {
 		HoverTool,
 		ImportGraphTool,
 		listFilesTool,
+		&ManualTool,
 		&multiEditTool,
 		&notebookEditTool,
 		&readFileTool,

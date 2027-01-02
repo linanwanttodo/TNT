@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "domain": "official-docs",
+  "pages": [
+    {
+      "path": "official-docs/databases-networking.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Databases, Networking and Web Servers",
+      "tags": [
+        "postgresql",
+        "mysql",
+        "redis",
+        "sqlite",
+        "networking",
+        "nginx",
+        "tls",
+        "official-docs"
+      ],
+      "symptoms": [
+        "database documentation lookup",
+        "DNS, HTTP, TLS or firewall reference",
+        "Nginx, Apache or Caddy official docs"
+      ],
+      "risk": "low",
+      "summary": "Official references for relational/Redis databases, network protocols, TLS tooling and web servers. Verify server versions and protocol details before applying changes to production.",
+      "keywords": [
+        "postgresql",
+        "mysql",
+        "redis",
+        "sqlite",
+        "networking",
+        "nginx",
+        "tls",
+        "official-docs",
+        "database documentation lookup",
+        "DNS, HTTP, TLS or firewall reference",
+        "Nginx, Apache or Caddy official docs",
+        "Official Documentation: Databases, Networking and Web Servers",
+        "Databases",
+        "Network protocols and TLS",
+        "Web servers and proxies"
+      ]
+    },
+    {
+      "path": "official-docs/deploy-ops.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Deployment and Operations",
+      "tags": [
+        "deploy",
+        "ops",
+        "systemd",
+        "docker",
+        "prometheus",
+        "grafana",
+        "ci-cd",
+        "official-docs"
+      ],
+      "symptoms": [
+        "deployment and operations documentation lookup",
+        "systemd, monitoring or backup reference",
+        "CI/CD and container deployment docs"
+      ],
+      "risk": "medium",
+      "summary": "Official references for deploying and operating services: service managers, containers, CI/CD, monitoring, backup and incident practice. Treat production changes as reversible steps with backups and verification.",
+      "keywords": [
+        "deploy",
+        "ops",
+        "systemd",
+        "docker",
+        "prometheus",
+        "grafana",
+        "ci-cd",
+        "official-docs",
+        "deployment and operations documentation lookup",
+        "systemd, monitoring or backup reference",
+        "CI/CD and container deployment docs",
+        "Official Documentation: Deployment and Operations",
+        "Services and containers",
+        "CI/CD and release",
+        "Monitoring, backup and incident practice"
+      ]
+    },
+    {
+      "path": "official-docs/git-docker-ssh.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Git, Docker and SSH",
+      "tags": [
+        "git",
+        "docker",
+        "ssh",
+        "official-docs",
+        "reference"
+      ],
+      "symptoms": [
+        "need the canonical Git/Docker/OpenSSH documentation",
+        "a blog command disagrees with the official manual",
+        "check current Git, Docker or SSH flags"
+      ],
+      "risk": "low",
+      "summary": "Canonical documentation for Git, Docker/Compose and OpenSSH. Use these sources to confirm flags, configuration precedence, error meanings and version-specific behavior before changing a repository, container host or remote access setup.",
+      "keywords": [
+        "git",
+        "docker",
+        "ssh",
+        "official-docs",
+        "reference",
+        "need the canonical Git/Docker/OpenSSH documentation",
+        "a blog command disagrees with the official manual",
+        "check current Git, Docker or SSH flags",
+        "Official Documentation: Git, Docker and SSH",
+        "Docker and Compose",
+        "SSH and remote copy"
+      ]
+    },
+    {
+      "path": "official-docs/jvm-build-ides.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: JDK, Maven, Gradle and IDEs",
+      "tags": [
+        "jdk",
+        "maven",
+        "gradle",
+        "intellij",
+        "vscode",
+        "official-docs"
+      ],
+      "symptoms": [
+        "need JDK, Maven, Gradle or IDEA documentation",
+        "build tool flags or compatibility matrix",
+        "IDE sync or debugger reference"
+      ],
+      "risk": "low",
+      "summary": "Official references for the JVM, Java build tools and popular IDEs. Use the versioned documentation that matches the installed JDK, Maven/Gradle and IDE release; compatibility matrices change between majors.",
+      "keywords": [
+        "jdk",
+        "maven",
+        "gradle",
+        "intellij",
+        "vscode",
+        "official-docs",
+        "need JDK, Maven, Gradle or IDEA documentation",
+        "build tool flags or compatibility matrix",
+        "IDE sync or debugger reference",
+        "Official Documentation: JDK, Maven, Gradle and IDEs",
+        "JDK and JVM",
+        "IDEs"
+      ]
+    },
+    {
+      "path": "official-docs/learning-and-standards.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Standards, Security and Engineering References",
+      "tags": [
+        "standards",
+        "security",
+        "owasp",
+        "semver",
+        "rfc",
+        "engineering",
+        "official-docs"
+      ],
+      "symptoms": [
+        "engineering standards lookup",
+        "security baseline reference",
+        "semantic versioning, RFC 2119 or OWASP links"
+      ],
+      "risk": "low",
+      "summary": "Standards, specifications and security guidance that the engineering manual relies on. Use these primary sources when a team decision needs a shared definition, normative requirement or security baseline.",
+      "keywords": [
+        "standards",
+        "security",
+        "owasp",
+        "semver",
+        "rfc",
+        "engineering",
+        "official-docs",
+        "engineering standards lookup",
+        "security baseline reference",
+        "semantic versioning, RFC 2119 or OWASP links",
+        "Official Documentation: Standards, Security and Engineering References",
+        "Specifications and conventions",
+        "Security and reliability",
+        "Architecture and documentation"
+      ]
+    },
+    {
+      "path": "official-docs/linux-macos-windows.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Linux, macOS and Windows",
+      "tags": [
+        "linux",
+        "macos",
+        "windows",
+        "systemd",
+        "homebrew",
+        "powershell",
+        "official-docs"
+      ],
+      "symptoms": [
+        "operating-system documentation lookup",
+        "need systemd, Homebrew, PowerShell or WSL reference",
+        "three-platform administration reference"
+      ],
+      "risk": "low",
+      "summary": "Official operating-system and platform documentation for Linux, macOS and Windows. Platform behavior differs for paths, permissions, services, package managers and process tools; always confirm the exact platform and version.",
+      "keywords": [
+        "linux",
+        "macos",
+        "windows",
+        "systemd",
+        "homebrew",
+        "powershell",
+        "official-docs",
+        "operating-system documentation lookup",
+        "need systemd, Homebrew, PowerShell or WSL reference",
+        "three-platform administration reference",
+        "Official Documentation: Linux, macOS and Windows"
+      ]
+    },
+    {
+      "path": "official-docs/node-python-go.md",
+      "domain": "official-docs",
+      "title": "Official Documentation: Node.js, Python and Go",
+      "tags": [
+        "node",
+        "python",
+        "go",
+        "npm",
+        "pip",
+        "uv",
+        "modules",
+        "official-docs"
+      ],
+      "symptoms": [
+        "need Node, Python or Go official docs",
+        "package manager or module reference",
+        "runtime install and version managers"
+      ],
+      "risk": "low",
+      "summary": "Official documentation for Node.js, Python and Go toolchains and their package/module ecosystems. Check the runtime version first; language and package-manager behavior changes frequently.",
+      "keywords": [
+        "node",
+        "python",
+        "go",
+        "npm",
+        "pip",
+        "uv",
+        "modules",
+        "official-docs",
+        "need Node, Python or Go official docs",
+        "package manager or module reference",
+        "runtime install and version managers",
+        "Official Documentation: Node.js, Python and Go",
+        "Node.js"
+      ]
+    }
+  ]
+}

@@ -19,7 +19,7 @@ const ToolSearchName = "ToolSearch"
 // coreBuiltinTools 是每个请求默认内联的最小工具集：读写、编辑、命令与按需检索。
 // 其余内置工具（搜索、待办、计划、子代理、网络、图形界面等）由 ToolSearch 目录按需给出 schema。
 var coreBuiltinTools = map[string]struct{}{
-	"Read": {}, "Write": {}, "Edit": {}, "Bash": {}, ToolSearchName: {},
+	"Read": {}, "Write": {}, "Edit": {}, "Bash": {}, ToolSearchName: {}, "Manual": {},
 }
 
 // CoreBuiltinTools 暴露默认内联的核心工具集合（只读检查用）。

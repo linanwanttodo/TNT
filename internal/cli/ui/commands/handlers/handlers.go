@@ -186,6 +186,9 @@ func CreateCommandHandlers() map[string]CommandHandler {
 		"skills": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleSkills(args)
 		},
+		"manual": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
+			return HandleManual(args)
+		},
 		"import-skill": func(args []string, _ sdk.AssistantConfig) SlashCommandResult {
 			return HandleImportSkill(args)
 		},

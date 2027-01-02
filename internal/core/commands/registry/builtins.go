@@ -162,6 +162,7 @@ var BuiltinCommandDescriptors = []CommandDescriptor{
 	)),
 	// 技能以 `skill:<名称>` 直接出现在斜杠补全里，不再挂二级管理动词。
 	builtin("skills", "cmd.skills"),
+	builtin("manual", "cmd.manual"),
 	builtin("agents", "cmd.agents", withSubcommands(
 		sub("list", "agents.sub.list"),
 	)),

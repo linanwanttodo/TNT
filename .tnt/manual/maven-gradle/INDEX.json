@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "domain": "maven-gradle",
+  "pages": [
+    {
+      "path": "maven-gradle/gradle-dependencies-and-multiproject.md",
+      "domain": "maven-gradle",
+      "title": "Gradle Dependencies, Conflicts, Version Catalogs, and Multi-Project Builds",
+      "tags": [
+        "gradle",
+        "dependencies",
+        "conflict",
+        "dependencyInsight",
+        "catalog",
+        "multi-project",
+        "publishing"
+      ],
+      "symptoms": [
+        "Gradle resolves unexpected dependency versions",
+        "duplicate classes or NoSuchMethodError in a Gradle app",
+        "version catalog or platform/BOM not applied",
+        "multi-project build cannot find a sibling project or task"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when Gradle dependency resolution or multi-project structure misbehaves: conflicting versions, missing transitive dependencies, version catalog issues, composite builds or publishing.",
+      "keywords": [
+        "gradle",
+        "dependencies",
+        "conflict",
+        "dependencyInsight",
+        "catalog",
+        "multi-project",
+        "publishing",
+        "Gradle resolves unexpected dependency versions",
+        "duplicate classes or NoSuchMethodError in a Gradle app",
+        "version catalog or platform/BOM not applied",
+        "multi-project build cannot find a sibling project or task",
+        "Gradle Dependencies, Conflicts, Version Catalogs, and Multi-Project Builds",
+        "Highest-version default",
+        "Platform/BOM not applied",
+        "Version catalog accessors",
+        "Missing `include` or wrong path",
+        "Duplicate classes from fat jars"
+      ]
+    },
+    {
+      "path": "maven-gradle/gradle-wrapper-daemon-cache-toolchains.md",
+      "domain": "maven-gradle",
+      "title": "Gradle Wrapper, Daemon, Caches, Toolchains, and Offline Builds",
+      "tags": [
+        "gradle",
+        "wrapper",
+        "daemon",
+        "cache",
+        "toolchains",
+        "offline",
+        "java"
+      ],
+      "symptoms": [
+        "Gradle daemon fails to start or runs out of memory",
+        "Gradle wrapper downloads wrong version or checksum fails",
+        "Gradle uses the wrong JDK or toolchain is unavailable",
+        "Gradle build cache or dependency cache behaves unexpectedly"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when Gradle wrapper, daemon, JVM toolchains, dependency/build caches or offline builds fail. Check `./gradlew --version` first; the wrapper version and Java version determine behavior.",
+      "keywords": [
+        "gradle",
+        "wrapper",
+        "daemon",
+        "cache",
+        "toolchains",
+        "offline",
+        "java",
+        "Gradle daemon fails to start or runs out of memory",
+        "Gradle wrapper downloads wrong version or checksum fails",
+        "Gradle uses the wrong JDK or toolchain is unavailable",
+        "Gradle build cache or dependency cache behaves unexpectedly",
+        "Gradle Wrapper, Daemon, Caches, Toolchains, and Offline Builds",
+        "Daemon JVM mismatch",
+        "Wrapper download failure",
+        "Toolchain not found",
+        "Cache/daemon corruption",
+        "Memory pressure"
+      ]
+    },
+    {
+      "path": "maven-gradle/maven-build-lifecycle-plugins-wrapper.md",
+      "domain": "maven-gradle",
+      "title": "Maven Build Lifecycle, Plugins, Profiles, Wrapper, and Multi-Module Builds",
+      "tags": [
+        "maven",
+        "lifecycle",
+        "plugins",
+        "profiles",
+        "wrapper",
+        "multi-module",
+        "toolchains"
+      ],
+      "symptoms": [
+        "Maven runs the wrong plugin version or skips tests unexpectedly",
+        "multi-module build fails in reactor order or cannot find sibling module",
+        "wrapper downloads wrong Maven version or fails checksum",
+        "profile activates on the wrong OS/JDK or properties do not apply"
+      ],
+      "risk": "medium",
+      "summary": "Use this page to understand Maven phases/plugins, pin Maven with the wrapper, configure profiles/toolchains, or debug multi-module reactor builds.",
+      "keywords": [
+        "maven",
+        "lifecycle",
+        "plugins",
+        "profiles",
+        "wrapper",
+        "multi-module",
+        "toolchains",
+        "Maven runs the wrong plugin version or skips tests unexpectedly",
+        "multi-module build fails in reactor order or cannot find sibling module",
+        "wrapper downloads wrong Maven version or fails checksum",
+        "profile activates on the wrong OS/JDK or properties do not apply",
+        "Maven Build Lifecycle, Plugins, Profiles, Wrapper, and Multi-Module Builds",
+        "Plugin version drift",
+        "Surefire vs Failsafe",
+        "Reactor resolution",
+        "Profile activation",
+        "Wrapper distribution URL"
+      ]
+    },
+    {
+      "path": "maven-gradle/maven-dependencies-conflicts.md",
+      "domain": "maven-gradle",
+      "title": "Maven Dependency Conflicts, Exclusions, BOMs, and Classpath Errors",
+      "tags": [
+        "maven",
+        "dependencies",
+        "conflict",
+        "dependency-tree",
+        "enforcer",
+        "bom",
+        "classpath"
+      ],
+      "symptoms": [
+        "NoSuchMethodError or ClassNotFoundException at runtime",
+        "multiple versions of the same library on the classpath",
+        "dependency:tree shows unexpected transitive versions",
+        "BOM or dependencyManagement not taking effect"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when a Maven build succeeds but runtime fails with missing/duplicate classes or methods, when transitive dependencies pull conflicting versions, or when a BOM/exclusion does not behave as expected.",
+      "keywords": [
+        "maven",
+        "dependencies",
+        "conflict",
+        "dependency-tree",
+        "enforcer",
+        "bom",
+        "classpath",
+        "NoSuchMethodError or ClassNotFoundException at runtime",
+        "multiple versions of the same library on the classpath",
+        "dependency:tree shows unexpected transitive versions",
+        "BOM or dependencyManagement not taking effect",
+        "Maven Dependency Conflicts, Exclusions, BOMs, and Classpath Errors",
+        "Nearest-wins mediation",
+        "BOM import scope",
+        "Exclusions hide required transitive deps",
+        "Classpath ordering and provided scope",
+        "Duplicate classes from shaded/uber jars"
+      ]
+    },
+    {
+      "path": "maven-gradle/maven-gradle-ci-performance-errors.md",
+      "domain": "maven-gradle",
+      "title": "Maven and Gradle in CI: Caching, Parallelism, Reproducibility, and Common Errors",
+      "tags": [
+        "maven",
+        "gradle",
+        "ci",
+        "cache",
+        "performance",
+        "reproducible",
+        "errors"
+      ],
+      "symptoms": [
+        "CI builds are slow or download dependencies every run",
+        "build passes locally but fails in CI",
+        "Maven or Gradle fails with memory, lock or daemon errors in containers",
+        "need reproducible builds and dependency caching guidance"
+      ],
+      "risk": "medium",
+      "summary": "Use this page to speed up Maven/Gradle CI builds, make them reproducible, and troubleshoot CI-only failures such as memory limits, cache misses, lock contention and JDK mismatch.",
+      "keywords": [
+        "maven",
+        "gradle",
+        "ci",
+        "cache",
+        "performance",
+        "reproducible",
+        "errors",
+        "CI builds are slow or download dependencies every run",
+        "build passes locally but fails in CI",
+        "Maven or Gradle fails with memory, lock or daemon errors in containers",
+        "need reproducible builds and dependency caching guidance",
+        "Maven and Gradle in CI: Caching, Parallelism, Reproducibility, and Common Errors",
+        "Missing or miskeyed cache",
+        "Daemon/container memory",
+        "Parallel build races",
+        "JDK mismatch",
+        "Reproducibility gaps"
+      ]
+    },
+    {
+      "path": "maven-gradle/maven-settings-mirrors-proxies-auth.md",
+      "domain": "maven-gradle",
+      "title": "Maven settings.xml: Mirrors, Proxies, Credentials, and Offline Builds",
+      "tags": [
+        "maven",
+        "settings",
+        "mirror",
+        "proxy",
+        "repository",
+        "auth",
+        "offline"
+      ],
+      "symptoms": [
+        "Maven cannot download dependencies or returns 401/403/407",
+        "repository blocked by mirror or HTTP blocked error",
+        "need corporate proxy or private repository credentials in settings.xml",
+        "Maven ignores settings or uses the wrong local repository"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when Maven resolves from the wrong repository, fails through a proxy or mirror, rejects private-repository credentials, or needs an offline/reproducible local repository. Applies to Maven 3.9+ and Maven 4; verify the exact ver",
+      "keywords": [
+        "maven",
+        "settings",
+        "mirror",
+        "proxy",
+        "repository",
+        "auth",
+        "offline",
+        "Maven cannot download dependencies or returns 401/403/407",
+        "repository blocked by mirror or HTTP blocked error",
+        "need corporate proxy or private repository credentials in settings.xml",
+        "Maven ignores settings or uses the wrong local repository",
+        "Maven settings.xml: Mirrors, Proxies, Credentials, and Offline Builds",
+        "Mirror matches too broadly",
+        "Proxy configuration not inherited",
+        "Credentials not attached to the repository id",
+        "Stale `.lastUpdated` and partial artifacts",
+        "HTTP blocked or TLS trust failure"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "domain": "go",
+  "pages": [
+    {
+      "path": "go/build-test-vet-race-ci.md",
+      "domain": "go",
+      "title": "Go Build, Test, Vet, Race Detector, and CI Caching",
+      "tags": [
+        "go",
+        "build",
+        "test",
+        "vet",
+        "race",
+        "ci",
+        "cache",
+        "linker"
+      ],
+      "symptoms": [
+        "go build fails with undefined or package errors",
+        "go test is flaky, cached, or slow",
+        "DATA RACE or race detector requires cgo",
+        "go vet failures or linker out of memory in CI"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when `go build`, `go test`, `go vet` or `go test -race` fails or behaves differently between local and CI, when tests appear cached or flaky, or when a Go pipeline needs reliable caching and resource settings. It covers Go 1.2",
+      "keywords": [
+        "go",
+        "build",
+        "test",
+        "vet",
+        "race",
+        "ci",
+        "cache",
+        "linker",
+        "go build fails with undefined or package errors",
+        "go test is flaky, cached, or slow",
+        "DATA RACE or race detector requires cgo",
+        "go vet failures or linker out of memory in CI",
+        "Go Build, Test, Vet, Race Detector, and CI Caching",
+        "Build and package errors",
+        "Test cache and flaky tests",
+        "Vet failures",
+        "Race detector",
+        "CI cache and linker memory"
+      ]
+    },
+    {
+      "path": "go/cross-compile-cgo-and-performance.md",
+      "domain": "go",
+      "title": "Go Cross-Compilation, cgo, Benchmarks, pprof, and Trace",
+      "tags": [
+        "go",
+        "cross-compile",
+        "cgo",
+        "benchmarks",
+        "pprof",
+        "trace",
+        "performance",
+        "profiling"
+      ],
+      "symptoms": [
+        "exec format error or wrong GOOS/GOARCH binary",
+        "cgo: C compiler gcc not found or missing headers",
+        "need static binary or DNS resolver differences in containers",
+        "CPU or memory high; need benchmarks, pprof or execution trace"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when building Go binaries for another OS/architecture, when cgo or C libraries fail, when a container binary needs static linking or a specific DNS resolver, or when profiling CPU, memory, allocation and latency with benchmark",
+      "keywords": [
+        "go",
+        "cross-compile",
+        "cgo",
+        "benchmarks",
+        "pprof",
+        "trace",
+        "performance",
+        "profiling",
+        "exec format error or wrong GOOS/GOARCH binary",
+        "cgo: C compiler gcc not found or missing headers",
+        "need static binary or DNS resolver differences in containers",
+        "CPU or memory high; need benchmarks, pprof or execution trace",
+        "Go Cross-Compilation, cgo, Benchmarks, pprof, and Trace",
+        "Wrong binary or `exec format error`",
+        "cgo failures",
+        "Static linking and DNS",
+        "Performance investigation",
+        "change code"
+      ]
+    },
+    {
+      "path": "go/go-env-paths-and-proxy.md",
+      "domain": "go",
+      "title": "Go environment, caches, proxy, and checksum database",
+      "tags": [
+        "go",
+        "goenv",
+        "gopath",
+        "gomodcache",
+        "gocache",
+        "goproxy",
+        "gosumdb",
+        "checksum"
+      ],
+      "symptoms": [
+        "go env -w setting has no effect or every go command fails",
+        "module download times out, returns 404/410, or checksum mismatch",
+        "disk full in GOPATH, GOMODCACHE, or GOCACHE; stale build or test cache",
+        "verifying module: checksum mismatch or SECURITY ERROR"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when module downloads fail or hang, `go env` settings do not stick, caches consume disk, offline builds are needed, or Go reports a checksum mismatch. It covers `GOENV`, `GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOPROXY`, `GOSUMDB`,",
+      "keywords": [
+        "go",
+        "goenv",
+        "gopath",
+        "gomodcache",
+        "gocache",
+        "goproxy",
+        "gosumdb",
+        "checksum",
+        "go env -w setting has no effect or every go command fails",
+        "module download times out, returns 404/410, or checksum mismatch",
+        "disk full in GOPATH, GOMODCACHE, or GOCACHE; stale build or test cache",
+        "verifying module: checksum mismatch or SECURITY ERROR",
+        "Go environment, caches, proxy, and checksum database",
+        "DANGER: deletes all downloaded modules; ensure GOPROXY/private auth works first."
+      ]
+    },
+    {
+      "path": "go/install-and-upgrade-go.md",
+      "domain": "go",
+      "title": "Install, upgrade, and select Go toolchains",
+      "tags": [
+        "go",
+        "install",
+        "upgrade",
+        "gotoolchain",
+        "path",
+        "goroot"
+      ],
+      "symptoms": [
+        "go: command not found or an old Go version runs from /usr/bin/go",
+        "go: go.mod requires go >= ... (running go ...; GOTOOLCHAIN=local)",
+        "go: downloading go1.27.2 fails or toolchain not available",
+        "GOROOT mismatch or multiple Go installations conflict"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when Go is missing, an upgrade is needed, `go version` shows an unexpected version, or a build fails because `go.mod` requires a newer toolchain. Examples use Go 1.27.2 on Linux amd64; substitute your release and platform arch",
+      "keywords": [
+        "go",
+        "install",
+        "upgrade",
+        "gotoolchain",
+        "path",
+        "goroot",
+        "go: command not found or an old Go version runs from /usr/bin/go",
+        "go: go.mod requires go >= ... (running go ...; GOTOOLCHAIN=local)",
+        "go: downloading go1.27.2 fails or toolchain not available",
+        "GOROOT mismatch or multiple Go installations conflict",
+        "Install, upgrade, and select Go toolchains",
+        "or: export GOTOOLCHAIN=go1.27.2 # exact version, may download via GOPROXY",
+        "DANGER: removes the new toolchain; confirm the backup exists first."
+      ]
+    },
+    {
+      "path": "go/modules-tidy-vendor-workspaces.md",
+      "domain": "go",
+      "title": "Modules — tidy, vendor, workspaces, and version selection",
+      "tags": [
+        "go",
+        "go-mod",
+        "go-sum",
+        "tidy",
+        "vendor",
+        "go-work",
+        "replace",
+        "versions"
+      ],
+      "symptoms": [
+        "missing go.sum entry or updates to go.mod needed",
+        "inconsistent vendoring in ... or vendor/modules.txt mismatch",
+        "go.work workspace selects the wrong module or replace is ignored",
+        "unexpected dependency version upgrades, conflicts, or module path mismatch"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when `go mod tidy`, `go build`, `go test`, or `go mod vendor` reports module graph errors, when `vendor/` is inconsistent, when a `go.work` workspace behaves unexpectedly, or when you need to upgrade, downgrade, replace, or ex",
+      "keywords": [
+        "go",
+        "go-mod",
+        "go-sum",
+        "tidy",
+        "vendor",
+        "go-work",
+        "replace",
+        "versions",
+        "missing go.sum entry or updates to go.mod needed",
+        "inconsistent vendoring in ... or vendor/modules.txt mismatch",
+        "go.work workspace selects the wrong module or replace is ignored",
+        "unexpected dependency version upgrades, conflicts, or module path mismatch",
+        "Modules — tidy, vendor, workspaces, and version selection",
+        "If a replace is truly needed:"
+      ]
+    },
+    {
+      "path": "go/private-modules-and-auth.md",
+      "domain": "go",
+      "title": "Private modules and authentication",
+      "tags": [
+        "go",
+        "private-modules",
+        "goprivate",
+        "git",
+        "ssh",
+        "authentication",
+        "proxy"
+      ],
+      "symptoms": [
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+        "401 Unauthorized, 403 Forbidden, 404 Not Found, or 410 Gone for an internal module",
+        "Permission denied (publickey) or ssh: handshake failed",
+        "sum.golang.org lookup 404 or checksum error for a private module"
+      ],
+      "risk": "high",
+      "summary": "Use this page when `go get`, `go mod tidy`, `go mod download`, or CI cannot fetch modules from a private Git host, or when private modules trigger proxy, sumdb, or Git authentication errors. It covers `GOPRIVATE`/`GONOPROXY`/`GONOSUMDB`, Gi",
+      "keywords": [
+        "go",
+        "private-modules",
+        "goprivate",
+        "git",
+        "ssh",
+        "authentication",
+        "proxy",
+        "fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+        "401 Unauthorized, 403 Forbidden, 404 Not Found, or 410 Gone for an internal module",
+        "Permission denied (publickey) or ssh: handshake failed",
+        "sum.golang.org lookup 404 or checksum error for a private module",
+        "Private modules and authentication"
+      ]
+    }
+  ]
+}

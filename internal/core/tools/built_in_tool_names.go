@@ -28,6 +28,7 @@ var BuiltInToolNamesList = []string{
 	"Hover",
 	"ImportGraph",
 	"List",
+	"Manual",
 	"MultiEdit",
 	"NotebookEdit",
 	"Read",

@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "domain": "ide",
+  "pages": [
+    {
+      "path": "ide/ide-common-errors-performance.md",
+      "domain": "ide",
+      "title": "IDE Common Errors, Performance, Language Servers, and WSL/Remote Issues",
+      "tags": [
+        "ide",
+        "intellij",
+        "vscode",
+        "performance",
+        "language-server",
+        "wsl",
+        "remote"
+      ],
+      "symptoms": [
+        "IDE shows red errors that command-line builds do not",
+        "language server crashes or stops responding",
+        "IDE is slow in WSL or remote development",
+        "need a cross-IDE troubleshooting checklist"
+      ],
+      "risk": "low",
+      "summary": "Use this page for cross-IDE problems: stale diagnostics, language server failures, slow indexing/watchers, remote/WSL performance, and deciding whether the problem is the IDE or the toolchain.",
+      "keywords": [
+        "ide",
+        "intellij",
+        "vscode",
+        "performance",
+        "language-server",
+        "wsl",
+        "remote",
+        "IDE shows red errors that command-line builds do not",
+        "language server crashes or stops responding",
+        "IDE is slow in WSL or remote development",
+        "need a cross-IDE troubleshooting checklist",
+        "IDE Common Errors, Performance, Language Servers, and WSL/Remote Issues",
+        "Stale index/language server",
+        "Toolchain mismatch",
+        "Generated/excluded files",
+        "Remote/WSL filesystem overhead",
+        "Resource limits"
+      ]
+    },
+    {
+      "path": "ide/intellij-indexes-caches-performance.md",
+      "domain": "ide",
+      "title": "IntelliJ IDEA: Indexes, Caches, Plugins, and Performance Tuning",
+      "tags": [
+        "intellij",
+        "idea",
+        "indexes",
+        "caches",
+        "performance",
+        "plugins",
+        "memory"
+      ],
+      "symptoms": [
+        "IDEA is slow, freezes or constantly indexes files",
+        "classes or methods show red after code changes",
+        "Invalidate Caches did not fix errors",
+        "high memory usage or heap warnings in IntelliJ"
+      ],
+      "risk": "low",
+      "summary": "Use this page when IntelliJ IDEA is slow, indexes endlessly, reports stale red errors, or runs out of memory. Exclude generated/vendor directories before increasing heap.",
+      "keywords": [
+        "intellij",
+        "idea",
+        "indexes",
+        "caches",
+        "performance",
+        "plugins",
+        "memory",
+        "IDEA is slow, freezes or constantly indexes files",
+        "classes or methods show red after code changes",
+        "Invalidate Caches did not fix errors",
+        "high memory usage or heap warnings in IntelliJ",
+        "IntelliJ IDEA: Indexes, Caches, Plugins, and Performance Tuning",
+        "Large generated/vendor directories indexed",
+        "Plugin conflict or runaway plugin",
+        "Corrupted caches/indexes",
+        "Low heap for large monorepos",
+        "File watcher limits"
+      ]
+    },
+    {
+      "path": "ide/intellij-jdk-project-sync.md",
+      "domain": "ide",
+      "title": "IntelliJ IDEA: JDK, Project SDK, Maven/Gradle Sync, and Module Resolution",
+      "tags": [
+        "intellij",
+        "idea",
+        "jdk",
+        "maven",
+        "gradle",
+        "sync",
+        "modules"
+      ],
+      "symptoms": [
+        "IDEA shows wrong Java version or language level",
+        "Maven/Gradle sync fails or modules are missing",
+        "classes resolve in terminal but not in IntelliJ",
+        "Project SDK is not configured or cannot be found"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when IntelliJ IDEA cannot resolve imports, uses the wrong JDK/language level, or fails to sync Maven/Gradle projects. Applies to IntelliJ IDEA Community/Ultimate on Linux, macOS and Windows; menu paths may differ slightly by v",
+      "keywords": [
+        "intellij",
+        "idea",
+        "jdk",
+        "maven",
+        "gradle",
+        "sync",
+        "modules",
+        "IDEA shows wrong Java version or language level",
+        "Maven/Gradle sync fails or modules are missing",
+        "classes resolve in terminal but not in IntelliJ",
+        "Project SDK is not configured or cannot be found",
+        "IntelliJ IDEA: JDK, Project SDK, Maven/Gradle Sync, and Module Resolution",
+        "Wrong Project SDK",
+        "Language level mismatch",
+        "Incomplete Maven/Gradle sync",
+        "Excluded module or wrong source root",
+        "Annotation processing / generated sources"
+      ]
+    },
+    {
+      "path": "ide/intellij-plugins-licensing-offline.md",
+      "domain": "ide",
+      "title": "IntelliJ IDEA: Plugins, Licensing, Offline Use, Proxy, and Settings Sync",
+      "tags": [
+        "intellij",
+        "idea",
+        "plugins",
+        "license",
+        "offline",
+        "proxy",
+        "settings-sync"
+      ],
+      "symptoms": [
+        "plugin marketplace does not load or plugin is incompatible",
+        "IDEA license activation fails or offline activation needed",
+        "corporate proxy/TLS blocks plugin downloads or updates",
+        "settings sync or backup/restore issues"
+      ],
+      "risk": "low",
+      "summary": "Use this page when IntelliJ plugin installation, license activation, proxy/TLS access, offline environments or settings sync fail. Verify IDEA version before installing plugins.",
+      "keywords": [
+        "intellij",
+        "idea",
+        "plugins",
+        "license",
+        "offline",
+        "proxy",
+        "settings-sync",
+        "plugin marketplace does not load or plugin is incompatible",
+        "IDEA license activation fails or offline activation needed",
+        "corporate proxy/TLS blocks plugin downloads or updates",
+        "settings sync or backup/restore issues",
+        "IntelliJ IDEA: Plugins, Licensing, Offline Use, Proxy, and Settings Sync",
+        "Plugin incompatible with IDE build",
+        "Proxy/TLS trust failure",
+        "Offline environment",
+        "License activation limits",
+        "Settings sync conflicts"
+      ]
+    },
+    {
+      "path": "ide/intellij-run-debug-configs.md",
+      "domain": "ide",
+      "title": "IntelliJ IDEA: Run Configurations, Debugger, Breakpoints, and Remote Debug",
+      "tags": [
+        "intellij",
+        "idea",
+        "debugger",
+        "run-configuration",
+        "breakpoints",
+        "remote-debug",
+        "jvm"
+      ],
+      "symptoms": [
+        "IDEA debugger does not stop at breakpoints or cannot connect",
+        "run configuration fails with classpath or main class errors",
+        "remote JVM debug port not listening or connection refused",
+        "hot swap / reload classes not working"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when IntelliJ run/debug configurations fail, breakpoints are skipped, or remote JVM debugging cannot attach. Check the run configuration and JDK first.",
+      "keywords": [
+        "intellij",
+        "idea",
+        "debugger",
+        "run-configuration",
+        "breakpoints",
+        "remote-debug",
+        "jvm",
+        "IDEA debugger does not stop at breakpoints or cannot connect",
+        "run configuration fails with classpath or main class errors",
+        "remote JVM debug port not listening or connection refused",
+        "hot swap / reload classes not working",
+        "IntelliJ IDEA: Run Configurations, Debugger, Breakpoints, and Remote Debug",
+        "Wrong module or classpath",
+        "JDK mismatch",
+        "Breakpoints skipped",
+        "Remote JDWP not listening",
+        "Hot swap limits"
+      ]
+    },
+    {
+      "path": "ide/vscode-extensions-remote.md",
+      "domain": "ide",
+      "title": "VS Code: Extensions, Remote SSH/Containers/WSL, Tasks, and Debugging",
+      "tags": [
+        "vscode",
+        "extensions",
+        "remote-ssh",
+        "devcontainers",
+        "wsl",
+        "debugging",
+        "tasks"
+      ],
+      "symptoms": [
+        "VS Code extension cannot connect to Remote SSH or install on remote host",
+        "interpreter/runtime not found in VS Code terminal or debugger",
+        "debug configuration fails or tasks do not run",
+        "remote container/WSL file watcher or extension issues"
+      ],
+      "risk": "medium",
+      "summary": "Use this page when VS Code extensions, Remote Development (SSH, Containers, WSL), tasks, debugging or interpreter selection misbehave. Local UI and remote workspace settings are separate; check which side is failing.",
+      "keywords": [
+        "vscode",
+        "extensions",
+        "remote-ssh",
+        "devcontainers",
+        "wsl",
+        "debugging",
+        "tasks",
+        "VS Code extension cannot connect to Remote SSH or install on remote host",
+        "interpreter/runtime not found in VS Code terminal or debugger",
+        "debug configuration fails or tasks do not run",
+        "remote container/WSL file watcher or extension issues",
+        "VS Code: Extensions, Remote SSH/Containers/WSL, Tasks, and Debugging",
+        "Extension installed locally vs remotely",
+        "Remote server download blocked",
+        "Wrong interpreter/runtime",
+        "Debug config missing program/args",
+        "Remote file watcher limits"
+      ]
+    }
+  ]
+}

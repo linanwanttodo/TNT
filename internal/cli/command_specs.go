@@ -246,4 +246,15 @@ var commandSpecs = []commandSpec{
 			"tnt skills update --global",
 		},
 	},
+	{
+		Name:      "manual",
+		Signature: "tnt manual [query] [--domain <name>]",
+		Summary:   "搜索内置工程手册；不带关键词时显示总索引",
+		Flags:     []string{"--domain"},
+		Examples: []string{
+			"tnt manual",
+			"tnt manual git lost commit",
+			"tnt manual --domain docker port already in use",
+		},
+	},
 }

@@ -39,3 +39,33 @@ func TestRequestToolsTiered(t *testing.T) {
 		t.Fatalf("full mode tools = %d, want all five built-ins inline", len(full))
 	}
 }
+
+func TestManualIsAttachedInCoreTier(t *testing.T) {
+	if _, ok := selection.CoreBuiltinTools["Manual"]; !ok {
+		t.Fatal("Manual must be a core built-in so every request sees it")
+	}
+	previousProvider := selection.AvailableToolsProvider
+	previousPermission := selection.CheckToolPermissionFn
+	defer func() {
+		selection.AvailableToolsProvider = previousProvider
+		selection.CheckToolPermissionFn = previousPermission
+	}()
+	selection.CheckToolPermissionFn = nil
+	selection.AvailableToolsProvider = func(bool, bool) []tools.Tool {
+		return []tools.Tool{
+			requestTool("Read", "read"),
+			requestTool("Manual", "search the manual"),
+			selection.ToolSearchTool,
+		}
+	}
+	small := selection.GetRequestToolsTiered(false, nil, true, nil, false)
+	found := false
+	for _, tool := range small {
+		if tool.Function.Name == "Manual" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("Manual should be attached for a small task")
+	}
+}

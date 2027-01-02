@@ -456,6 +456,8 @@ func runSubcommand(name string, args []string, stdout, stderr io.Writer) (int, b
 		return commands.RunLoginCLI(args, stdout, stderr), true
 	case "skills":
 		return RunSkillsCLI(args, stdout, stderr), true
+	case "manual":
+		return RunManualCLI(args, stdout, stderr), true
 	}
 	return 0, false
 }

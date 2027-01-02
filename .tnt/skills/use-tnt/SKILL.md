@@ -40,11 +40,12 @@ TNT sends only the tools a task needs. There are three levels; the first two sha
 
 | Level | Prompt | Attached tools | How it switches |
 |---|---|---|---|
-| 1. Core (default) | compact | Read, Write, Edit, Bash, ToolSearch | Every request starts here. |
+| 1. Core (default) | compact | Read, Write, Edit, Bash, ToolSearch, Manual | Every request starts here. |
 | 2. Engineering | compact | Core plus Search, Glob, Todo, planning (EnterPlanMode, ExitPlanMode, UpdatePlan), subagents/tasks, background checks, codebase search, diff, checklist, web search, fetch, skills and similar | Automatic: the user's own message is ≥300 characters or contains a large-task keyword (refactor, migrate, architecture, multiple files, across the codebase, end-to-end, rewrite, project-wide, whole repo, 重构, 迁移, 架构, 多文件, 跨文件, 全仓库, 端到端, 重写). Once one user message qualifies, later short follow-ups stay in Engineering for that session. |
 | 3. Full | full | All built-in tools, including GUI, LSP, notebook and computer tools | Explicit: `/full`, `/full on`, `tnt --full`, or `"fullMode": true` in settings. |
 
 - **ToolSearch** is always attached in Core and Engineering. Call it with a capability query (for example `search the web` or `plan a refactor`) or `select:Name1,Name2` to get a withheld tool's schema; after that the tool can be called by name even though it was not advertised. `ToolSearch` only returns schemas — it does not change the next request's advertised tool list.
+- **Manual** is always attached in Core, Engineering and Full. Call it before answering toolchain, OS, engineering-practice or error questions; it searches `.tnt/manual` (project first) and `~/.tnt/manual` through `index.json` and returns compact matching page paths plus excerpts, so only the chosen page needs `Read`. The manual is not loaded into context automatically and ships in the release `.tnt` payload. Humans can use `/manual` (root index), `/manual <topic>` (ask the model to consult the manual), `tnt manual [keywords] [--domain <name>]`, or read `~/.tnt/manual/INDEX.md` / `<domain>/INDEX.md`. Content stays Markdown; `index.json` and `<domain>/INDEX.json` hold compact metadata for search.
 - **Full mode** is session-scoped and persisted in the session record. `/full` toggles; `/full on` and `/full off` set it explicitly. The footer shows a red `Full-` prefix on the mode label; `/status` shows `Tools: full (all tools)` or `Tools: core (5 + ToolSearch)`. The switch applies from the next request, keeps history, and rewrites the system prompt (the prompt cache misses once). `/full off` returns to Core.
 - To make new sessions default to Full, set `"fullMode": true` in `~/.tnt/settings.json` (or `/config set fullMode true`; `/config unset fullMode` turns it off).
 - Cost: Core is cheapest; Engineering adds tool schemas only when the task is large; Full sends the full prompt and every tool schema on every request. Suggest Full for whole-repo refactors, architecture migrations or long workflows that need planning, subagents and verification — and tell the user it costs more tokens per step.
@@ -112,6 +113,7 @@ Commands with `[on|off]` or subcommands accept them; bare forms open a selector 
 ### Skills, agents, hooks and integrations
 
 - `/skills` — open the skills browser; `/skills list` — list all skills and diagnostics; `/skills <name>` or `/skills:<name>` — run a skill; `/skills enable|disable <name>` — toggle a skill.
+- `/manual` — print the engineering manual root index; `/manual <topic or error>` — ask the model to consult the manual through the Manual tool.
 - `/import-skill` — generate instructions for importing a skill.
 - `/agents list` — list available agents; `/hooks list|enable|disable` — manage hooks.
 - `/mcp list|market|search|install|remove|enable|disable` — manage MCP servers.
@@ -141,6 +143,7 @@ Commands with `[on|off]` or subcommands accept them; bare forms open a selector 
 | `tnt mcp <list\|get\|add\|remove\|enable\|disable\|status>` | Manage `mcp.json` servers (applies to next session). |
 | `tnt plugin <install\|uninstall\|update\|list\|search\|enable\|disable\|marketplace>` | Manage plugins and marketplaces. |
 | `tnt skills <preview\|add\|update> [--global]` | Generate/install the CLI cheat-sheet skill. |
+| `tnt manual [query] [--domain <name>]` | Search the built-in engineering manual; no query prints the root index. Example: `tnt manual git lost commit`. |
 | `tnt review [--base <ref>\|--uncommitted\|--pr <n>\|--range ...] [--fix] [--format text\|json]` | Run local AI review over a diff or PR. |
 | `tnt checks [action] [--pr <url>]` | Inspect or trigger repository checks. |
 | `tnt audit [--session [id]] [--since t] [--until t] [--json]` | Read permission-decision audit log. |
@@ -169,6 +172,7 @@ Commands with `[on|off]` or subcommands accept them; bare forms open a selector 
   - `.tnt/mcp.json` — project MCP servers (also `tnt mcp`).
   - `.tnt/agents/`, `.tnt/assistants/`, `.tnt/configs/` — local agent/profile YAML.
   - `.tnt/rules/`, `.tnt/prompts/`, `.tnt/context/`, `.tnt/workflows/` — project rules, prompts, context and saved workflows.
+  - `.tnt/manual/` — project engineering manual pages; project pages override global `~/.tnt/manual/` pages with the same path. Each domain has `INDEX.md` plus `INDEX.json`, and the root has `INDEX.md` plus `index.json` for fast metadata search.
 - Built-in `use-tnt` skill: this repository ships a copy at `.tnt/skills/use-tnt/SKILL.md`, and every TNT startup also installs/refreshes it at `~/.tnt/skills/use-tnt/SKILL.md` so any workspace gets it. A copy with the `<!-- builtin:use-tnt` marker is refreshed by new versions; a user-rewritten copy without the marker is preserved. Duplicate copies with identical content are loaded once without a duplicate warning.
 - Built-in `tnt-cli` cheat sheet: `tnt skills preview`; install with `tnt skills add [--global]` (writes `.agents/skills/tnt-cli/SKILL.md` or `~/.agents/skills/tnt-cli/SKILL.md`).
 
@@ -193,4 +197,4 @@ When the user asks "what can TNT do", "how do I ...", "what command ...", or "ho
 - MCP/plugin issues: `/mcp list`, `tnt mcp status`, `/plugins`, `tnt debug agents`; changes apply to the next session.
 - Health and cleanup: `tnt doctor`, `tnt storage`, `tnt debug paths`; logs live under `~/.tnt/logs/`.
 
-<!-- builtin:use-tnt v2 -->
+<!-- builtin:use-tnt v3 -->

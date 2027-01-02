@@ -27,12 +27,12 @@ type frozenSpine struct {
 	digest string
 }
 
-// 2026-01-02：默认会话改用精简提示词（完整提示词在 Full 模式下使用），四个形态全部移动。
+// 2026-01-02：默认会话改用精简提示词，并加入常驻 Manual 工具与触发说明，四个形态随之更新。
 var frozenSpineValues = []frozenSpine{
-	{label: "tui", names: "base", chars: 8500, digest: "9aa8ef3b708c83b9"},
-	{label: "tui-json", names: "base,jsonOutput", chars: 8916, digest: "a7dc1a356090172b"},
-	{label: "headless", names: "base,headless", chars: 9007, digest: "89cf73308cfaa064"},
-	{label: "headless-json", names: "base,headless,jsonOutput", chars: 9423, digest: "73dab2c1b8357450"},
+	{label: "tui", names: "base", chars: 8926, digest: "9e81f82d0d1dd206"},
+	{label: "tui-json", names: "base,jsonOutput", chars: 9342, digest: "d6ea4a58ef818b2f"},
+	{label: "headless", names: "base,headless", chars: 9433, digest: "a071497dae0d9e0e"},
+	{label: "headless-json", names: "base,headless,jsonOutput", chars: 9849, digest: "9b1137d5389aa263"},
 }
 
 func pinStaticSpineEnv(t *testing.T) {

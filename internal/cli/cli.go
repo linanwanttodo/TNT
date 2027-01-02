@@ -49,13 +49,14 @@ Options:
   -v, --version          Print the version
 
 Commands:
-  ls, schedule, goals, remote, usage, stats, models, session, debug, auth, ssh, serve, acp, checks, review, audit, doctor, storage, uninstall, plugin, mcp, voice, graph, subagent, config, trust, skills
+  ls, schedule, goals, remote, usage, stats, models, session, debug, auth, ssh, serve, acp, checks, review, audit, doctor, storage, uninstall, plugin, mcp, voice, graph, subagent, config, trust, skills, manual
 
 Examples:
   tnt -p "summarize the current diff"
   tnt ls --json | jq '.sessions[].id'
   tnt schedule list -q
   tnt skills preview
+  tnt manual git lost commit
 `
 
 var (
